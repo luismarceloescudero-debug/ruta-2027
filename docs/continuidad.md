@@ -14,18 +14,23 @@
   los tests. No GitHub Pages: el repo es privado y el plan gratis no lo permite.
 - Repo: github.com/luismarceloescudero-debug/ruta-2027 (privado).
 
+**Fase 1 hecha** (tests de lo crítico, `tests/js/plan.test.js`):
+- `ruta` (línea recta x1,25 y paso más corto a Chile), `precioNoche` (ARS, USD, por persona, por semana, habitaciones,
+  precios irreales), `alertas` (paso en invierno, finde largo) y `evaluar` con `S` simulado (bases, tope, orden).
+- 16 tests en verde, sin dependencias. Corren en GitHub Actions en cada push.
+
 ## Decisiones del dueño
 
 - Backend: Cloudflare (ya tiene cuenta y la usa en La Pichincha).
 - Nada depende de la PC: repo en GitHub, CI en GitHub Actions, backend en Cloudflare.
 - REA = Reverse Engineer Apps.
+- Trabajar sin pedir confirmaciones ni permisos; seguir las reglas de Karpathy.
 - Herramientas a reutilizar de La Pichincha: Worker desplegado con `wrangler` desde Actions (secretos
   `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), app Android como TWA con Bubblewrap, tests con `node --test`.
 
 ## Qué sigue
 
-- **Fase 1 (tests de lo crítico):** ampliar a `ruta`, `precioNoche`, `evaluar` (con `S` simulado) y `alertas`.
-- **Fase 2:** `platform.js`: misma interfaz que `window.claude.use` (`db`, `user`, `sample`, `mcp`, `assets`), usando
+- **Fase 2 (la que sigue):** `platform.js`: misma interfaz que `window.claude.use` (`db`, `user`, `sample`, `mcp`, `assets`), usando
   `window.claude` dentro de Claude y el Worker afuera.
 - **Fase 3:** Worker en Cloudflare: login, datos (D1), `/ia` (Claude API), `/web` (Firecrawl). REA: ver cómo
   Wanderlog/TripIt resuelven login y sincronización.
