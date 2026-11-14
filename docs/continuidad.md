@@ -40,8 +40,10 @@
 
 ## Qué sigue
 
-- **Fase 3 (la que sigue):** Worker en Cloudflare: login, datos (D1), `/ia` (Claude API), `/web` (Firecrawl). REA: ver cómo
-  Wanderlog/TripIt resuelven login y sincronización.
+- **Fase 3 (la que sigue):** búsqueda web (`/api/web` con Firecrawl), agendar con `.ics` en vez de Google Calendar, y
+  fotos en R2. **Antes de cargar `ANTHROPIC_API_KEY`:** `/api/ia` acepta cualquier código bien formado y cualquiera puede
+  inventar uno; hay que limitarla a una lista de códigos permitidos (secreto `IA_USUARIOS` con los hashes) para que nadie
+  gaste la cuenta. Igual para `/api/web`. También poner un tope total de datos por código y de códigos nuevos por día.
 - **Fase 4:** PWA (manifest, service worker, fuentes locales, CSP, `.ics`).
 - **Fase 5:** Android como TWA (como La Pichincha); iOS después.
 - **Fase 6:** auditoría de seguridad y deploy.
