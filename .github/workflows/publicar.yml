@@ -34,3 +34,13 @@ jobs:
             -H "content-type: text/html" --data-binary @index.html
       - name: Comprobar que se ve
         run: curl -fsS "$SITIO/" | grep -q "Ruta 2027"
+      - name: Probar la API en vivo (sincronización)
+        run: |
+          curl -fsS "$SITIO/api/estado" | jq -e 'has("ia")'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$SITIO/api/datos")" = 401
+          clave=$(head -c 64 /dev/urandom | base32 | tr -dc 'A-Z2-7' | head -c 26)
+          h="Authorization: Clave $clave"
+          curl -fsS -X PUT "$SITIO/api/datos/p_ci" -H "$h" -H "content-type: application/json" -d '{"id":"p_ci","kind":"place","nombre":"CI"}'
+          curl -fsS "$SITIO/api/datos" -H "$h" | jq -e '.docs | length == 1 and .[0].nombre == "CI"'
+          curl -fsS -X DELETE "$SITIO/api/datos/p_ci" -H "$h"
+          curl -fsS "$SITIO/api/datos" -H "$h" | jq -e '.docs | length == 0'

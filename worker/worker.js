@@ -1,4 +1,5 @@
 // Ruta 2027: sirve index.html desde KV y lo actualiza solo cuando lo pide la CI del repo.
+// Fuera de Claude, /api guarda los datos en D1 por "codigo de sincronizacion" y hace de puente con la API de Claude.
 // Sin secretos: la CI se identifica con el token OIDC de GitHub Actions (firmado por GitHub), y aca se verifica
 // la firma, el repo, la rama y el destinatario.
 const ISS = "https://token.actions.githubusercontent.com";
@@ -25,6 +26,72 @@ export async function verificar(jwt, jwks, ahora = Date.now() / 1000) {
     typeof cl.exp === "number" && cl.exp > ahora && (cl.nbf || 0) <= ahora + 60;
 }
 
+const MODELO = "claude-sonnet-5-5";
+const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
+
+export const claveValida = (c) => /^[A-Z2-7]{26}$/.test(String(c || ""));
+async function usuario(req) {
+  const c = (req.headers.get("authorization") || "").replace(/^Clave\s+/i, "");
+  if (!claveValida(c)) return null;
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ruta2027:" + c));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const resp = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+// Toma el primer JSON (objeto o arreglo) de una respuesta de texto del modelo.
+export function primerJSON(t) {
+  const s = String(t || "").replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+  try { return JSON.parse(s); } catch {}
+  const i = s.search(/[[{]/);
+  if (i < 0) return null;
+  for (let j = s.length; j > i; j--) {
+    if (s[j - 1] !== "}" && s[j - 1] !== "]") continue;
+    try { return JSON.parse(s.slice(i, j)); } catch {}
+  }
+  return null;
+}
+
+async function api(req, env, url) {
+  if (url.pathname === "/api/estado") return resp({ ia: !!env.ANTHROPIC_API_KEY });
+  const u = await usuario(req);
+  if (!u) return resp({ code: "sin_clave" }, 401);
+  const m = url.pathname.match(/^\/api\/datos(?:\/([^/]{1,80}))?$/);
+  if (m && req.method === "GET" && !m[1]) {
+    const r = await env.DB.prepare("SELECT data FROM docs WHERE u = ?").bind(u).all();
+    return resp({ docs: r.results.map((x) => JSON.parse(x.data)) });
+  }
+  if (m && m[1] && req.method === "PUT") {
+    const id = decodeURIComponent(m[1]), txt = await req.text();
+    if (txt.length > MAX_DOC) return resp({ code: "quota_exceeded" }, 413);
+    let d; try { d = JSON.parse(txt); } catch { return resp({ code: "invalido" }, 400); }
+    if (!d || typeof d !== "object" || d.id !== id) return resp({ code: "invalido" }, 400);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs WHERE u = ?").bind(u).first();
+    if (n.n >= MAX_DOCS) return resp({ code: "quota_exceeded" }, 413);
+    await env.DB.prepare("INSERT INTO docs (u, id, data) VALUES (?, ?, ?) ON CONFLICT(u, id) DO UPDATE SET data = excluded.data").bind(u, id, txt).run();
+    return resp({ ok: true });
+  }
+  if (m && m[1] && req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM docs WHERE u = ? AND id = ?").bind(u, decodeURIComponent(m[1])).run();
+    return resp({ ok: true });
+  }
+  if (url.pathname === "/api/ia" && req.method === "POST") {
+    if (!env.ANTHROPIC_API_KEY) return resp({ code: "sin_ia" }, 503);
+    let b; try { b = await req.json(); } catch { return resp({ code: "invalido" }, 400); }
+    const imgs = (Array.isArray(b.images) ? b.images : []).slice(0, 5).filter((x) => x && /^image\/(png|jpeg|webp|gif)$/.test(x.type) && typeof x.data === "string");
+    const content = [...imgs.map((x) => ({ type: "image", source: { type: "base64", media_type: x.type, data: x.data } })),
+      { type: "text", text: String(b.prompt || "").slice(0, 60000) + "\n\nRespondé solo con JSON válido, sin texto antes ni después." }];
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: MODELO, max_tokens: 8000, messages: [{ role: "user", content }] }) });
+    if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
+    if (!r.ok) return resp({ code: "ia_error" }, 502);
+    const j = await r.json();
+    const out = primerJSON((j.content || []).filter((c) => c.type === "text").map((c) => c.text).join(""));
+    return out === null ? resp({ code: "invalid_json" }, 502) : resp({ result: out });
+  }
+  return resp({ code: "no_encontrado" }, 404);
+}
+
 const CABECERAS = {
   "content-type": "text/html; charset=utf-8",
   "x-content-type-options": "nosniff",
@@ -44,6 +111,7 @@ export default {
       await env.SITIO.put("index.html", html);
       return new Response("publicado " + html.length);
     }
+    if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
     const html = await env.SITIO.get("index.html");
     if (!html) return new Response("Ruta 2027 se está publicando. Probá en un minuto.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });

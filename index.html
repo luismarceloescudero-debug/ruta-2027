@@ -419,9 +419,39 @@ async function removeItem(item){
   }
 }
 
+/* ---------- Fuera de Claude: datos por código de sincronización e IA vía el Worker ---------- */
+const CLAVE_K="ruta2027_clave";
+const claveGuardada=()=>{try{return localStorage.getItem(CLAVE_K)||"";}catch{return "";}};
+const nuevaClave=()=>{const A="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";return [...crypto.getRandomValues(new Uint8Array(26))].map(x=>A[x&31]).join("");};
+async function apiFetch(m,ruta,body){
+  const r=await fetch(ruta,{method:m,headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+  let j=null;try{j=await r.json();}catch{}
+  if(!r.ok)throw {code:(j&&j.code)||"network"};
+  return j;
+}
+function fueraDeClaude(){
+  if(!claveGuardada()||!/^https?:$/.test(location.protocol))return async()=>null;
+  const subs=[];let timer=null;
+  const tirar=async()=>{try{const j=await apiFetch("GET","/api/datos");const snap={metadata:{fromCache:false},docs:j.docs.map(d=>({data:()=>d}))};subs.forEach(x=>x.cb(snap));}catch(e){subs.forEach(x=>x.err&&x.err(e));}};
+  const tras=async p=>{await p;tirar();};
+  const db={collection:()=>({
+    doc:id=>({set:d=>tras(apiFetch("PUT","/api/datos/"+encodeURIComponent(id),d)),delete:()=>tras(apiFetch("DELETE","/api/datos/"+encodeURIComponent(id)))}),
+    onSnapshot(cb,err){subs.push({cb,err});tirar();if(!timer)timer=setInterval(()=>{if(!document.hidden)tirar();},30000);return()=>{};}})};
+  const leer=f=>new Promise((ok,mal)=>{const r=new FileReader();r.onload=()=>ok({type:f.type,data:String(r.result).split(",")[1]});r.onerror=mal;r.readAsDataURL(f);});
+  const sample={limits:async()=>({images:{maxCount:5}}),
+    json:async(prompt,o)=>{const images=o&&o.images?await Promise.all([...o.images].slice(0,5).map(leer)):[];return (await apiFetch("POST","/api/ia",{prompt,images})).result;}};
+  let ia=null;
+  return async n=>{
+    if(n==="db")return db;
+    if(n==="user")return {id:async()=>"sync"};
+    if(n==="sample"){if(ia===null){try{ia=!!(await apiFetch("GET","/api/estado")).ia;}catch{ia=false;}}return ia?sample:null;}
+    return null;
+  };
+}
+
 async function init(){
   render();
-  const use=window.claude&&window.claude.use?n=>window.claude.use(n):async()=>null;
+  const use=window.claude&&window.claude.use?n=>window.claude.use(n):fueraDeClaude();
   const [db,user,sample,mcp,perm,assets]=await Promise.all([use("db"),use("user"),use("sample"),use("mcp"),use("permissions"),use("assets")]);
   S.mcp=mcp||null;S.assets=assets||null;
   if(mcp){S.gcal.mcp=mcp;let st="prompt";try{if(perm)st=await perm.state("mcp:"+GCAL);}catch{}
@@ -441,7 +471,7 @@ async function init(){
     });
   }else{
     S.mode="local";
-    setNotice("Modo local: tus lugares se guardan solo en este navegador. Abrí la app desde Claude con tu cuenta para sincronizarlos.");
+    setNotice(window.claude&&window.claude.use?"Modo local: tus lugares se guardan solo en este navegador. Abrí la app desde Claude con tu cuenta para sincronizarlos.":"Modo local: tus lugares se guardan solo en este navegador. Para tenerlos en todos tus dispositivos, creá un código en Cuentas.");
     loadLocal();
   }
   if(sample){
@@ -538,7 +568,26 @@ function viewCuentas(){
 function respaldoHTML(){
   return `<section class="card"><h2>Copia de seguridad</h2><p class="sub">Bajá tus lugares y viajes en un archivo, o recuperalos desde uno. Importar suma y actualiza; no borra nada.</p>
   <div class="actions"><button class="btn" id="bkExp">Exportar</button><button class="btn" id="bkImpB">Importar</button><input type="file" id="bkImp" accept="application/json,.json" hidden></div>
-  <div class="status" id="bkSt" aria-live="polite"></div></section>`;
+  ${syncHTML()}<div class="status" id="bkSt" aria-live="polite"></div></section>`;
+}
+function syncHTML(){
+  if(window.claude&&window.claude.use)return "";
+  const c=claveGuardada();
+  return `<h2 style="margin-top:18px">Tus dispositivos</h2>`+(c?`<p class="sub">Sincronizado con el código <b>${esc(c.replace(/(.{4})/g,"$1 ").trim())}</b>. Usalo en otro celular o compu para ver lo mismo. Guardalo como una contraseña: es la única llave de tus datos.</p>
+  <div class="actions"><button class="btn" id="syOff">Dejar de sincronizar acá</button></div>`
+  :`<p class="sub">Creá un código para tener tus lugares en el celular y en la compu. Quien tenga el código ve tus datos: guardalo como una contraseña.</p>
+  <div class="actions"><button class="btn" id="syNew">Crear código</button></div>
+  <label for="syIn">¿Ya tenés uno?</label><input class="field" id="syIn" autocomplete="off" autocapitalize="characters" placeholder="ABCD EFGH IJKL …">
+  <div class="actions"><button class="btn" id="syUse">Usar código</button></div>`);
+}
+async function activarClave(c){
+  const st=$("#bkSt");c=String(c||"").toUpperCase().replace(/[^A-Z2-7]/g,"");
+  if(!/^[A-Z2-7]{26}$/.test(c)){st.textContent="Ese código no es válido: son 26 letras y números.";return;}
+  try{localStorage.setItem(CLAVE_K,c);}catch{st.textContent="Este navegador no deja guardar el código.";return;}
+  st.textContent="Conectando…";
+  try{for(const d of [...S.places,...S.trips])await apiFetch("PUT","/api/datos/"+encodeURIComponent(d.id),d);}
+  catch{try{localStorage.removeItem(CLAVE_K);}catch{}st.textContent="No pude conectar. Revisá la conexión y probá de nuevo.";return;}
+  location.reload();
 }
 function bindRespaldo(){
   const ex=$("#bkExp"),ib=$("#bkImpB"),inp=$("#bkImp"),st=$("#bkSt");if(!ex)return;
@@ -549,6 +598,10 @@ function bindRespaldo(){
     st.textContent=`Exportado${data.docs.length===1?"":"s"}: ${data.docs.length}.`;
   };
   ib.onclick=()=>inp.click();
+  const sn=$("#syNew"),su=$("#syUse"),so=$("#syOff");
+  if(sn)sn.onclick=()=>activarClave(nuevaClave());
+  if(su)su.onclick=()=>activarClave($("#syIn").value);
+  if(so)so.onclick=()=>{try{localStorage.removeItem(CLAVE_K);}catch{}location.reload();};
   inp.onchange=async()=>{
     const f=inp.files&&inp.files[0];if(!f)return;
     let docs;try{docs=respaldoValidar(JSON.parse(await f.text()));}catch{st.textContent="Ese archivo no es una copia de Ruta 2027.";return;}

@@ -22,6 +22,13 @@
   precios irreales), `alertas` (paso en invierno, finde largo) y `evaluar` con `S` simulado (bases, tope, orden).
 - 16 tests en verde, sin dependencias. Corren en GitHub Actions en cada push.
 
+**Fase 2 hecha** (la app fuera de Claude, ver `docs/specs/fase-2.md`):
+- `fueraDeClaude()` imita `window.claude.use` con el Worker: datos en D1 por código de sincronización (pestaña Cuentas,
+  "Tus dispositivos": crear código / usar código), IA por `/api/ia`.
+- Worker con D1 `ruta-2027` (tabla `docs`) y KV `ruta-2027-sitio`. La CI prueba la API en vivo después de publicar.
+- La IA fuera de Claude queda apagada hasta cargar el secreto `ANTHROPIC_API_KEY` en el Worker (tiene costo por uso;
+  decisión del dueño). Sin él, la app oculta esas funciones.
+
 ## Decisiones del dueño
 
 - Backend: Cloudflare (ya tiene cuenta y la usa en La Pichincha).
@@ -33,9 +40,7 @@
 
 ## Qué sigue
 
-- **Fase 2 (la que sigue):** `platform.js`: misma interfaz que `window.claude.use` (`db`, `user`, `sample`, `mcp`, `assets`), usando
-  `window.claude` dentro de Claude y el Worker afuera.
-- **Fase 3:** Worker en Cloudflare: login, datos (D1), `/ia` (Claude API), `/web` (Firecrawl). REA: ver cómo
+- **Fase 3 (la que sigue):** Worker en Cloudflare: login, datos (D1), `/ia` (Claude API), `/web` (Firecrawl). REA: ver cómo
   Wanderlog/TripIt resuelven login y sincronización.
 - **Fase 4:** PWA (manifest, service worker, fuentes locales, CSP, `.ics`).
 - **Fase 5:** Android como TWA (como La Pichincha); iOS después.

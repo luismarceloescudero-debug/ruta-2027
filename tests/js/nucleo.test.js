@@ -36,3 +36,10 @@ test("respaldoValidar acepta un arreglo suelto y rechaza otra cosa", () => {
   assert.throws(() => respaldoValidar({ hola: 1 }));
   assert.throws(() => respaldoValidar(null));
 });
+
+test("nuevaClave da 26 caracteres base32 distintos cada vez", () => {
+  const { nuevaClave } = cargar(["nuevaClave"], { crypto: globalThis.crypto });
+  const a = nuevaClave(), b = nuevaClave();
+  assert.match(a, /^[A-Z2-7]{26}$/);
+  assert.notEqual(a, b);
+});

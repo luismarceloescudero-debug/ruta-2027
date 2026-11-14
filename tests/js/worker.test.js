@@ -31,3 +31,13 @@ test("verificar acepta solo el token de la CI de main de este repo", async () =>
   assert.equal(await verificar("basura", ok.jwks), false);
   assert.equal(await verificar("", ok.jwks), false);
 });
+
+test("claveValida y primerJSON", async () => {
+  const { claveValida, primerJSON } = await import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js")));
+  assert.equal(claveValida("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), true);
+  for (const c of ["", "abc", "ABCDEFGHIJKLMNOPQRSTUVWXY1", "ABCDEFGHIJKLMNOPQRSTUVWXYZA", null]) assert.equal(claveValida(c), false, String(c));
+  assert.deepEqual(primerJSON('{"a":1}'), { a: 1 });
+  assert.deepEqual(primerJSON('```json\n[1,2]\n```'), [1, 2]);
+  assert.deepEqual(primerJSON('Acá va: {"titulo":"X"} listo'), { titulo: "X" });
+  assert.equal(primerJSON("nada"), null);
+});
