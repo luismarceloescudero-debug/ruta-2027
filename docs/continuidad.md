@@ -10,7 +10,9 @@
   coherencia de feriados 2027. 11 en verde.
 - Probado en Chromium (390 px): sin errores de JS, link malicioso no se renderiza, exportar → borrar → importar
   devuelve los datos.
-- CI: `tests.yml` en cada push; `pages.yml` publica `index.html` en GitHub Pages si pasan los tests.
+- CI: `tests.yml` en cada push; `publicar.yml` publica `index.html` en Cloudflare Pages (proyecto `ruta-2027`) si pasan
+  los tests. No GitHub Pages: el repo es privado y el plan gratis no lo permite.
+- Repo: github.com/luismarceloescudero-debug/ruta-2027 (privado).
 
 ## Decisiones del dueño
 
@@ -32,5 +34,10 @@
 - **Fase 6:** auditoría de seguridad y deploy.
 
 ## Pendientes
+
+- El dueño carga en el repo los secretos `CLOUDFLARE_API_TOKEN` (permiso Cloudflare Pages: Edit) y
+  `CLOUDFLARE_ACCOUNT_ID`; hasta entonces el deploy queda en verde sin publicar.
+- La app viva sigue siendo el artifact de Claude «Ruta 2027» (con los datos en Claude). Los arreglos de la Fase 0 se
+  copian ahí desde un chat abierto desde la página del artifact (esta sesión no podía editarlo).
 
 - Feriados puente 2027: el decreto no estaba publicado al 14/11/2026. Actualizar `FERIADOS`/`FINDES` cuando salga.
