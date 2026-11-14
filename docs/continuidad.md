@@ -10,8 +10,11 @@
   coherencia de feriados 2027. 11 en verde.
 - Probado en Chromium (390 px): sin errores de JS, link malicioso no se renderiza, exportar → borrar → importar
   devuelve los datos.
-- CI: `tests.yml` en cada push; `publicar.yml` publica `index.html` en Cloudflare Pages (proyecto `ruta-2027`) si pasan
-  los tests. No GitHub Pages: el repo es privado y el plan gratis no lo permite.
+- CI: `tests.yml` en cada push; `publicar.yml` sube `index.html` al Worker `ruta-2027` de Cloudflare si pasan los tests.
+  URL: https://ruta-2027.mescudero-remitos-internos.workers.dev
+- El Worker (`worker/worker.js`, KV `ruta-2027-sitio`) acepta publicaciones solo con el token OIDC de GitHub Actions de
+  este repo y rama main: no hay secretos. GitHub Pages no sirve (repo privado) y conectar Cloudflare Pages al repo dio
+  404 en GitHub. Si cambia `worker/worker.js`, se redespliega por la API de Cloudflare (conector) o con wrangler.
 - Repo: github.com/luismarceloescudero-debug/ruta-2027 (privado).
 
 **Fase 1 hecha** (tests de lo crítico, `tests/js/plan.test.js`):
@@ -40,8 +43,6 @@
 
 ## Pendientes
 
-- El dueño carga en el repo los secretos `CLOUDFLARE_API_TOKEN` (permiso Cloudflare Pages: Edit) y
-  `CLOUDFLARE_ACCOUNT_ID`; hasta entonces el deploy queda en verde sin publicar.
 - La app viva sigue siendo el artifact de Claude «Ruta 2027» (con los datos en Claude). Los arreglos de la Fase 0 se
   copian ahí desde un chat abierto desde la página del artifact (esta sesión no podía editarlo).
 
