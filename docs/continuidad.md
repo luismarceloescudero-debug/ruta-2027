@@ -1,0 +1,36 @@
+# Continuidad — Ruta 2027
+
+## Estado al 14/11/2026
+
+**Fase 0 hecha** (repo y red de seguridad):
+- `safeUrl()` bloquea links `javascript:`, `data:`, `http:` y otros en reels guardados, lugares importados por IA y
+  respaldos (hallazgo A1 de la auditoría).
+- Copia de seguridad en la pestaña Cuentas: Exportar / Importar JSON (A3). Importar suma y actualiza, no borra.
+- Tests sin dependencias (`node --test`): `safeUrl`, respaldo, cálculos (`nights`, `mesesDe`, `hav`, `aARS`) y
+  coherencia de feriados 2027. 11 en verde.
+- Probado en Chromium (390 px): sin errores de JS, link malicioso no se renderiza, exportar → borrar → importar
+  devuelve los datos.
+- CI: `tests.yml` en cada push; `pages.yml` publica `index.html` en GitHub Pages si pasan los tests.
+
+## Decisiones del dueño
+
+- Backend: Cloudflare (ya tiene cuenta y la usa en La Pichincha).
+- Nada depende de la PC: repo en GitHub, CI en GitHub Actions, backend en Cloudflare.
+- REA = Reverse Engineer Apps.
+- Herramientas a reutilizar de La Pichincha: Worker desplegado con `wrangler` desde Actions (secretos
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), app Android como TWA con Bubblewrap, tests con `node --test`.
+
+## Qué sigue
+
+- **Fase 1 (tests de lo crítico):** ampliar a `ruta`, `precioNoche`, `evaluar` (con `S` simulado) y `alertas`.
+- **Fase 2:** `platform.js`: misma interfaz que `window.claude.use` (`db`, `user`, `sample`, `mcp`, `assets`), usando
+  `window.claude` dentro de Claude y el Worker afuera.
+- **Fase 3:** Worker en Cloudflare: login, datos (D1), `/ia` (Claude API), `/web` (Firecrawl). REA: ver cómo
+  Wanderlog/TripIt resuelven login y sincronización.
+- **Fase 4:** PWA (manifest, service worker, fuentes locales, CSP, `.ics`).
+- **Fase 5:** Android como TWA (como La Pichincha); iOS después.
+- **Fase 6:** auditoría de seguridad y deploy.
+
+## Pendientes
+
+- Feriados puente 2027: el decreto no estaba publicado al 14/11/2026. Actualizar `FERIADOS`/`FINDES` cuando salga.

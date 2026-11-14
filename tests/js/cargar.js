@@ -1,0 +1,33 @@
+// Carga funciones sueltas del <script> de index.html en un contexto aislado, sin DOM.
+// La app sigue siendo un solo archivo (cambio minimo); los tests leen de ahi lo que prueban.
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const html = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+const src = scripts.reduce((a, b) => (b.length > a.length ? b : a), "");
+
+// Devuelve el texto de una declaracion de primer nivel: `const X=...;` (una linea) o `function X(...){...}`.
+function declaracion(nombre) {
+  const fn = src.match(new RegExp(`^(async )?function ${nombre}\\(`, "m"));
+  if (fn) {
+    let i = src.indexOf("{", fn.index), prof = 0;
+    for (let j = i; j < src.length; j++) {
+      if (src[j] === "{") prof++;
+      else if (src[j] === "}" && --prof === 0) return src.slice(fn.index, j + 1);
+    }
+  }
+  const c = src.match(new RegExp(`^const ${nombre}=[\\s\\S]*?;\\n(?=\\S|$)`, "m"));
+  if (c) return c[0];
+  throw new Error(`No encontre ${nombre} en index.html`);
+}
+
+function cargar(nombres, globales = {}) {
+  const ctx = vm.createContext({ URL, ...globales });
+  const codigo = nombres.map(declaracion).join("\n") +
+    `\n;({${nombres.map((n) => `${n}:typeof ${n}!=="undefined"?${n}:undefined`).join(",")}})`;
+  return vm.runInContext(codigo, ctx);
+}
+
+module.exports = { cargar, declaracion };
