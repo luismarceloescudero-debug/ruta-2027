@@ -11,7 +11,7 @@
 - Probado en Chromium (390 px): sin errores de JS, link malicioso no se renderiza, exportar → borrar → importar
   devuelve los datos.
 - CI: `tests.yml` en cada push; `publicar.yml` sube `index.html` al Worker `ruta-2027` de Cloudflare si pasan los tests.
-  URL: https://ruta-2027.mescudero-remitos-internos.workers.dev
+  URL: https://ruta-2027.mescudero.workers.dev
 - El Worker (`worker/worker.js`, KV `ruta-2027-sitio`) acepta publicaciones solo con el token OIDC de GitHub Actions de
   este repo y rama main: no hay secretos. GitHub Pages no sirve (repo privado) y conectar Cloudflare Pages al repo dio
   404 en GitHub. Si cambia `worker/worker.js`, se redespliega por la API de Cloudflare (conector) o con wrangler.

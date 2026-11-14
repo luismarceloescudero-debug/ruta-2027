@@ -1,6 +1,6 @@
 name: Publicar
 
-# Publica index.html en el Worker ruta-2027 de Cloudflare (ruta-2027.mescudero-remitos-internos.workers.dev),
+# Publica index.html en el Worker ruta-2027 de Cloudflare (ruta-2027.mescudero.workers.dev),
 # solo si pasan los tests. Sin secretos: el Worker acepta el token OIDC que GitHub firma para este repo y rama main.
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
     needs: [tests]
     runs-on: ubuntu-latest
     env:
-      SITIO: https://ruta-2027.mescudero-remitos-internos.workers.dev
+      SITIO: https://ruta-2027.mescudero.workers.dev
     steps:
       - uses: actions/checkout@v4
       - name: Subir index.html al Worker

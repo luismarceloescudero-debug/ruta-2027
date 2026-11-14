@@ -3,7 +3,7 @@
 ## Objetivo
 
 Que la misma `index.html` funcione dentro de Claude (como hasta ahora) y fuera, en
-https://ruta-2027.mescudero-remitos-internos.workers.dev, con los datos sincronizados entre dispositivos.
+https://ruta-2027.mescudero.workers.dev, con los datos sincronizados entre dispositivos.
 
 ## REA: cómo lo resuelven otras apps
 
