@@ -80,3 +80,9 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - PR #1 mergeado; IA_USUARIOS = ID del dueño; Cuentas muestra «La IA está activa para tu código».
 - `msgIA(código, qué, por defecto)` en index.html unifica errores (tope_diario, ia_no_autorizada, sin_imagenes, rate_limited, not_granted). Test: tests/js/msgia.test.js.
 - Sigue sin andar fuera de Claude: buscar precios/reels (usa búsqueda web de Claude) → falta `/api/web` (Fase 3).
+
+## 16/11 — App sin lugares guardados + pantalla ancha
+- Causa: la app web arranca sin `S.places` (los guardados viven en el artefacto de Claude) → zonas en 0 y «no quedan lugares».
+- Ahora: `hayBase()` deja armar sin lugares (la IA elige destinos); `zonasAR()` precarga las 7 regiones de Argentina como zonas; el prompt avisa catálogo vacío.
+- Pantalla ancha (≥1000 px): `main` 1120 px y formulario de Planear en 2 columnas (`.plan-cols`). Falta revisar a ojo en el navegador.
+- Pendiente: traer los lugares del artefacto (Exportar allá → Importar en Cuentas), zonas de otros países, `/api/web`.

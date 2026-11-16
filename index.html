@@ -66,6 +66,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .lane{position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--ruta) 0 34px,transparent 34px 60px) center/100% 4px no-repeat}
 
 main{max-width:760px;margin:0 auto;padding:16px 16px 140px}
+@media (min-width:1000px){main{max-width:1120px}.plan-cols{columns:2;column-gap:18px}.plan-cols>*{break-inside:avoid}}
 .notice{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--muted);margin-bottom:14px}
 .notice:empty{display:none}
 
@@ -1082,6 +1083,8 @@ function subDe(p){return paisDe(p)==="Argentina"?(p.provincia||"Sin provincia"):
 function enZonas(p){const P=S.plan,pa=paisDe(p);if(!(P.paises||[]).includes(pa))return false;
   const zk=zonaKey(p),zs=(P.zonas||[]).filter(z=>z.startsWith(pa+"|"));if(zs.length&&!zs.includes(zk))return false;
   const subs=(P.subzonas||[]).filter(x=>x.startsWith(zk+"|"));return !subs.length||subs.includes(zk+"|"+subDe(p));}
+function hayBase(){return !S.places.length||baseList().length>0;}
+function zonasAR(){return AR_REG.map(r=>"Argentina|"+r);}
 function baseList(){return S.places.filter(p=>p.tipo!=="tip"&&enZonas(p)&&!excluido(p));}
 function destTexto(){const P=S.plan;
   const t=(P.paises||[]).map(pa=>{const zs=(P.zonas||[]).filter(z=>z.startsWith(pa+"|")).map(z=>{const sb=(P.subzonas||[]).filter(x=>x.startsWith(z+"|")).map(x=>x.split("|")[2]);return z.split("|")[1]+(sb.length?` [${sb.join(", ")}]`:"");});return zs.length?`${pa} (solo ${zs.join(", ")})`:pa;}).join("; ")||"Argentina";
@@ -1100,10 +1103,11 @@ async function destacados(z){
 function paisesHTML(){
   const P=S.plan,cnt={},zc={};
   S.places.forEach(p=>{if(p.tipo==="tip"||excluido(p))return;const pa=paisDe(p);cnt[pa]=(cnt[pa]||0)+1;const k=zonaKey(p);zc[k]=(zc[k]||0)+1;});
+  if(!Object.keys(zc).some(k=>k.startsWith("Argentina|")))zonasAR().forEach(k=>{zc[k]=0;});
   const lista=[...PAISES,"Más lejos",...(cnt["A confirmar"]?["A confirmar"]:[])];
-  const pch=lista.map(pa=>`<button class="pchip" data-pais="${esc(pa)}" aria-pressed="${(P.paises||[]).includes(pa)}">${esc(pa==="Más lejos"?"Más lejos (Europa, Caribe…)":pa)}<span>${cnt[pa]||0}</span></button>`).join("");
+  const pch=lista.map(pa=>`<button class="pchip" data-pais="${esc(pa)}" aria-pressed="${(P.paises||[]).includes(pa)}">${esc(pa==="Más lejos"?"Más lejos (Europa, Caribe…)":pa)}${S.places.length?`<span>${cnt[pa]||0}</span>`:""}</button>`).join("");
   const grupos=(P.paises||[]).map(pa=>{const zs=Object.keys(zc).filter(k=>k.startsWith(pa+"|")).sort((a,b)=>zc[b]-zc[a]);if(zs.length<2)return "";
-    return `<div class="zgroup"><b>Zonas de ${esc(pa)}</b><div class="pchips">${zs.map(z=>`<button class="pchip" data-zona="${esc(z)}" aria-pressed="${(P.zonas||[]).includes(z)}">${esc(z.split("|")[1])}<span>${zc[z]}</span></button>`).join("")}</div></div>`;}).join("");
+    return `<div class="zgroup"><b>Zonas de ${esc(pa)}</b><div class="pchips">${zs.map(z=>`<button class="pchip" data-zona="${esc(z)}" aria-pressed="${(P.zonas||[]).includes(z)}">${esc(z.split("|")[1])}${S.places.length?`<span>${zc[z]}</span>`:""}</button>`).join("")}</div></div>`;}).join("");
   const subs=(P.zonas||[]).map(z=>{const sc={};S.places.forEach(p=>{if(p.tipo==="tip"||excluido(p)||zonaKey(p)!==z)return;const k=z+"|"+subDe(p);sc[k]=(sc[k]||0)+1;});
     const ks=Object.keys(sc).sort((a,b)=>sc[b]-sc[a]);const zn=z.split("|")[1];
     const d=(P.dest||{})[z];
@@ -1130,7 +1134,7 @@ function viewPlanear(){
   const busy=(P.lv||[]).some(Boolean);
   const E=P.excl||[];
   return `<div class="plan-top"><h2 class="wide">Armá tu escapada</h2>${dirty?`<button class="btn ghost" id="pClear">Limpiar todo</button>`:""}</div>
-  <section class="card c-money">
+  <div class="plan-cols"><section class="card c-money">
     <h2>¿Cuánto querés gastar?</h2><p class="sub">Total del viaje para todos: traslados, alojamiento, comidas y actividades.</p>
     <div class="seg" role="group" aria-label="Tipo de presupuesto"><button data-modo="max" aria-pressed="${P.modo==="max"}">Tope máximo</button><button data-modo="aprox" aria-pressed="${P.modo==="aprox"}">Aproximado</button></div>
     <div class="money"><input class="field" id="pMonto" inputmode="numeric" placeholder="Ej: 800000" value="${esc(P.monto)}" aria-label="Presupuesto">
@@ -1154,7 +1158,7 @@ function viewPlanear(){
   ${P.foco?`<div class="focus"><span class="meta">Base fijada para las 3 opciones:</span><button class="xchip" id="focoX" aria-label="Quitar base fijada ${esc(P.foco)}">${esc(P.foco)} ✕</button></div>`:""}
   <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(P.ops?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
   ${!S.sample?`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos, abrí la app desde Claude o creá tu código en Cuentas."}</p>`:""}
-  <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div>
+  <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
   ${P.ops?opsHTML():""}`;
 }
 const money=(v,c)=>`${c} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
@@ -1259,11 +1263,11 @@ function levelPrompt(i){
   const excl=(P.excl||[]).length?`\nNo pongas la base ni el destino en: ${P.excl.map(z=>z.startsWith("l:")?"la localidad "+z.slice(2):z.startsWith("p:")?"la provincia "+z.slice(2):z).join(", ")}. El resto de esa región o país sigue disponible.`:"";
   const lean=["Priorizá destinos cercanos al punto de salida.","Priorizá destinos a distancia media.","Priorizá el destino más atractivo que entre en el presupuesto."][i];
   const tope=P.modo==="max"?`TOPE MÁXIMO ${P.moneda} ${P.monto}: el total tiene que ser menor o igual; si no entra, achicá alojamiento, actividades o elegí un destino más cercano.`:`APROXIMADO ${P.moneda} ${P.monto}, hasta un 15% arriba o abajo.`;
-  return `Planificá UNA escapada "${NIVELES[i][0]}" (${NIVEL_REGLA[i]}) para una persona de Argentina, usando lugares que guardó en Instagram. ${P.personas} ${P.personas==1?"persona":"personas"}, del ${P.desde} al ${P.hasta} (${n} noches), saliendo desde ${P.salida||"no indicado"}. Destino: ${destTxt}. Presupuesto total: ${tope} ${lean}${prev}${otrosTxt}${excl}
+  return `Planificá UNA escapada "${NIVELES[i][0]}" (${NIVEL_REGLA[i]}) para una persona de Argentina, ${list.length?"usando lugares que guardó en Instagram":"eligiendo vos destinos reales y conocidos"}. ${P.personas} ${P.personas==1?"persona":"personas"}, del ${P.desde} al ${P.hasta} (${n} noches), saliendo desde ${P.salida||"no indicado"}. Destino: ${destTxt}. Presupuesto total: ${tope} ${lean}${prev}${otrosTxt}${excl}
 ${rankPrompt()}
 Transporte: ${P.transporte==="auto"?`auto, máximo ${P.horas} horas de manejo por día`:P.transporte==="micro"?"micro de larga distancia":"avión más traslados locales"}.
 Catálogo (id|nombre|localidad|provincia|región|tipo|precio del reel):
-${catalog(list)}
+${list.length?catalog(list):"(vacío: elegí vos destinos y alojamientos reales; \"lugares\" va vacío y los id de alojamientos también)"}
 Alojamiento: si la ida supera ${P.horas} h, UNA noche de paso en una localidad concreta (nombrala) a ${P.horas} h o menos; igual a la vuelta. En el destino UN alojamiento base y excursiones de día; dos bases solo si es más barato o hay lugares a más de 2 h 30 de la base (explicalo en resumen). Las noches suman exactamente ${n}. Preferí alojamientos del catálogo (con id); si no hay, poné tipo y localidad sin inventar nombres.
 Usá solo ids del catálogo. Costos realistas de hoy en ${P.moneda} para todo el grupo (traslado, alojamiento, comidas, actividades). Si no alcanza, lo más cercano con entra en false. En ruta, horas y km son del tramo anterior; lat/lng aproximadas.
 Respondé SOLO con JSON: {"titulo":"","destino":"localidades, provincia","fechas":"texto corto","resumen":"2 frases","lugares":["id"],"costos":[{"concepto":"","monto":0}],"total":0,"moneda":"${P.moneda}","entra":true,"alojamientos":[{"rol":"Noche de paso ida|Base|Segunda base|Noche de paso vuelta","nombre":"","localidad":"localidad, provincia","noches":1,"id":"","precio_noche":0}],"ruta":{"ida":[{"lugar":"localidad, provincia","lat":0,"lng":0,"tipo":"salida|paso|base","horas":0,"km":0}],"vuelta":[{"lugar":"","lat":0,"lng":0,"tipo":"base|paso|llegada","horas":0,"km":0}]},"itinerario":"día por día, texto plano, máximo 90 palabras","reservas":["máximo 4"],"ahorro":"un truco concreto"}`;
@@ -1315,7 +1319,7 @@ async function armar(){
   const P=S.plan;
   if(!P.monto){P.err="Poné cuánto querés gastar.";render();return;}
   if(!P.desde||!P.hasta){P.err="Elegí las fechas: un finde largo o dos días del calendario.";render();return;}
-  if(!baseList().length){P.err="Con esos filtros y zonas descartadas no quedan lugares. Volvé a incluir alguna zona.";render();return;}
+  if(!hayBase()){P.err="Con esos filtros y zonas descartadas no quedan lugares. Volvé a incluir alguna zona.";render();return;}
   P.err="";
   const prompts=[0,1,2].map(levelPrompt);
   P.ops=[null,null,null];P.nivel=0;
