@@ -104,3 +104,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Incógnito: una página web no puede forzarlo; la app lo explica (clic derecho / mantener apretado / copiar enlace).
 - Riesgos: OSRM demo y tiles de OSM son servicios públicos sin garantía; al vender, cambiar de proveedor. `ht_id` de Booking por región sin verificar (no se usa).
 - Falta: probar con red real el mapa (en el sandbox se simuló OSRM), Safari/iOS, y la parte de diseño con Remotion (3 direcciones).
+
+## Tres direcciones de diseño (Remotion, fuera del repo)
+- Skills elegidas tras buscar las mejores: frontend-design (Anthropic), impeccable (pbakaus), apple-design (Emil Kowalski).
+- A «Cuaderno de ruta» (papel, serif, sellos, sombra dura, cortina roja); B «Instrumento» (limpio, números tabulares, movimiento seco y corto); C «Cristal» (oscuro translúcido, resortes con rebote, desenfoque).
+- Videos de 17 s renderizados en /tmp/remo (no se commitean). Falta que el dueño elija; recién ahí se aplica a index.html (una fase aparte).
