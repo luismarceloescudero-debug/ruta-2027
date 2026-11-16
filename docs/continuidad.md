@@ -86,3 +86,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Ahora: `hayBase()` deja armar sin lugares (la IA elige destinos); `zonasAR()` precarga las 7 regiones de Argentina como zonas; el prompt avisa catálogo vacío.
 - Pantalla ancha (≥1000 px): `main` 1120 px y formulario de Planear en 2 columnas (`.plan-cols`). Falta revisar a ojo en el navegador.
 - Pendiente: traer los lugares del artefacto (Exportar allá → Importar en Cuentas), zonas de otros países, `/api/web`.
+
+## 16/11 — Migración de datos del artefacto a la web
+- Se copiaron del artefacto de Claude a D1 (cuenta del dueño): 455 lugares (kind "place"), 2 viajes (kind "trip") y el doc "geo_cache". No pasó por GitHub (repo público, datos personales).
+- Las notas se resumieron (no son las originales del reel). Los datos viven solo en D1; no hay export en el repo.
+- Pendiente: mergear PR #3 (zonas sin lugares + layout ancho), recargar la web y revisar a ojo; zonas de otros países; `/api/web`.
