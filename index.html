@@ -423,6 +423,14 @@ async function removeItem(item){
 const CLAVE_K="ruta2027_clave";
 const claveGuardada=()=>{try{return localStorage.getItem(CLAVE_K)||"";}catch{return "";}};
 const nuevaClave=()=>{const A="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";return [...crypto.getRandomValues(new Uint8Array(26))].map(x=>A[x&31]).join("");};
+function msgIA(c,que,por){
+  if(c==="rate_limited")return "La IA está ocupada. Esperá un minuto y probá de nuevo.";
+  if(c==="tope_diario")return "Llegaste al tope de consultas de hoy. Probá mañana.";
+  if(c==="ia_no_autorizada")return "La IA no está activa para tu código. Mirá Cuentas.";
+  if(c==="sin_imagenes")return "Por ahora la IA fuera de Claude no lee capturas. Escribí el texto.";
+  if(c==="not_granted")return "Para "+que+" tenés que permitir que la app use Claude.";
+  return por||"No salió. Probá de nuevo.";
+}
 async function apiFetch(m,ruta,body){
   const r=await fetch(ruta,{method:m,headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   let j=null;try{j=await r.json();}catch{}
@@ -792,7 +800,7 @@ async function geoGo(){
       (d&&Array.isArray(d.r)?d.r:[]).forEach(x=>{const k=x&&lote[parseInt(x.k,10)];if(!k)return;x.k=k;const la=+x.lat,lo=+x.lng;
         G.map[x.k]=isFinite(la)&&isFinite(lo)&&x.lat!==null&&Math.abs(la)<=90&&Math.abs(lo)<=180?[la,lo,String(x.pais||""),need[x.k][0]?"loc":"prov"]:[null,null,String(x.pais||""),"x"];});
       G.msg=`Ubicados ${Math.min(i+60,keys.length)} de ${keys.length}…`;render();
-    }catch(e){fallos++;G.msg=e&&e.code==="rate_limited"?"Claude está ocupado. Esperá un minuto y tocá de nuevo.":e&&e.code==="not_granted"?"Para ubicar lugares tenés que permitir que la app use Claude.":"No pude ubicar parte de los lugares. Tocá de nuevo para seguir.";break;}
+    }catch(e){fallos++;G.msg=msgIA(e&&e.code,"ubicar lugares","No pude ubicar parte de los lugares. Tocá de nuevo para seguir.");break;}
   }
   G.busy=false;if(!fallos)G.msg="";
   try{if(S.col)await S.col.doc("geo_cache").set({kind:"geo",id:"geo_cache",map:G.map});else localStorage.setItem("ruta2027_geo",JSON.stringify(G.map));}catch{}
@@ -1145,7 +1153,7 @@ function viewPlanear(){
   ${rankHTML()}
   ${P.foco?`<div class="focus"><span class="meta">Base fijada para las 3 opciones:</span><button class="xchip" id="focoX" aria-label="Quitar base fijada ${esc(P.foco)}">${esc(P.foco)} ✕</button></div>`:""}
   <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(P.ops?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
-  ${!S.sample?`<p class="hint">Para armar presupuestos, abrí la app desde Claude.</p>`:""}
+  ${!S.sample?`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos, abrí la app desde Claude o creá tu código en Cuentas."}</p>`:""}
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div>
   ${P.ops?opsHTML():""}`;
 }
@@ -1290,7 +1298,7 @@ async function runLevel(i,prompt){
       o._t=Date.now();P.ops[i]=o;setTimeout(()=>reelsBuscar(o),0);break;
     }catch(e){
       const c=e&&e.code;P.ops[i]=null;
-      P.lvErr[i]=c==="not_granted"?"Para armar presupuestos tenés que permitir que la app use Claude.":c==="rate_limited"?"Claude está ocupado. Esperá un minuto y probá de nuevo.":"No salió esta opción.";
+      P.lvErr[i]=msgIA(c,"armar presupuestos","No salió esta opción.");
       break;
     }
   }
@@ -1465,7 +1473,7 @@ Usá solo estos datos; si algo no está, decilo. Respondé SOLO con JSON: {"resp
     A.ids=(r&&Array.isArray(r.ids)?r.ids:[]).filter(id=>S.places.some(p=>p.id===id)).slice(0,25);
   }catch(e){
     const c=e&&e.code;
-    A.err=c==="not_granted"?"Para consultar tenés que permitir que la app use Claude.":c==="rate_limited"?"Claude está ocupado. Esperá un minuto.":"No pude responder. Probá con otra pregunta.";
+    A.err=msgIA(c,"consultar","No pude responder. Probá con otra pregunta.");
   }
   A.loading=false;render();
 }
@@ -1589,8 +1597,7 @@ async function extract(){
   }catch(e){
     go.disabled=false;
     const c=e&&e.code;
-    st.textContent=c==="not_granted"?"Para leer capturas tenés que permitir que la app use Claude."
-      :c==="rate_limited"?"Claude está ocupado. Esperá un minuto y probá de nuevo."
+    st.textContent=(c==="not_granted"||c==="rate_limited"||c==="tope_diario"||c==="ia_no_autorizada"||c==="sin_imagenes")?msgIA(c,"leer capturas")
       :c==="image_rejected"?"Alguna imagen no se pudo leer. Probá con capturas PNG o JPG."
       :"No se pudo leer. Probá de nuevo o cargalo a mano.";
   }
@@ -1711,8 +1718,7 @@ Si un lugar tiene ubicación a confirmar o queda muy lejos del resto, decilo y s
     st.textContent="Itinerario guardado en el viaje.";gen.textContent="Rehacer itinerario";
   }catch(e){
     const c=e&&e.code;
-    st.textContent=c==="not_granted"?"Para armar itinerarios tenés que permitir que la app use Claude."
-      :c==="rate_limited"?"Claude está ocupado. Esperá un minuto y probá de nuevo.":"No se pudo armar el itinerario. Probá de nuevo.";
+    st.textContent=msgIA(c,"armar itinerarios","No se pudo armar el itinerario. Probá de nuevo.");
   }
   gen.disabled=false;
 }
