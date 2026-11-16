@@ -397,6 +397,10 @@ dialog{border-radius:20px}
 .kpis b{display:block;font-size:1.6rem;color:var(--ruta);line-height:1.1}
 .kpis span{color:var(--muted);font-size:.85rem}
 .aud{padding:8px 0;border-bottom:1px solid var(--line)}
+/* Texto largo (códigos, IDs, enlaces) nunca ensancha la página */
+html,body{overflow-x:hidden}
+.card,.card p,.card li,.hint,.card h2,.card h3{overflow-wrap:anywhere;min-width:0}
+.idlargo{display:block;margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--paper);color:var(--ink);font:0.8125rem/1.4 ui-monospace,Consolas,monospace;word-break:break-all;user-select:all}
 </style>
 </head>
 <body>
@@ -718,7 +722,7 @@ function bindRespaldo(){
   };
   ib.onclick=()=>inp.click();
   const sn=$("#syNew"),su=$("#syUse"),so=$("#syOff"),si=$("#syIa");
-  if(si)apiFetch("GET","/api/estado").then(e=>{si.textContent=e.ia?"La IA está activa para tu código.":(e.id?"La IA está apagada para tu código. Para activarla, pasale este ID al dueño de la app: "+e.id:"");}).catch(()=>{});
+  if(si)apiFetch("GET","/api/estado").then(e=>{si.innerHTML=e.ia?"La IA está activa para tu código.":(e.id?`La IA está apagada para tu código. Para activarla, pasale este ID al dueño de la app: <code class="idlargo">${esc(e.id)}</code> <button type="button" class="clearf" data-copy="${esc(e.id)}">Copiar ID</button>`:"");}).catch(()=>{});
   if(sn)sn.onclick=()=>activarClave(nuevaClave());
   if(su)su.onclick=()=>activarClave($("#syIn").value);
   if(so)so.onclick=()=>{try{localStorage.removeItem(CLAVE_K);}catch{}location.reload();};
