@@ -109,3 +109,10 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Skills elegidas tras buscar las mejores: frontend-design (Anthropic), impeccable (pbakaus), apple-design (Emil Kowalski).
 - A «Cuaderno de ruta» (papel, serif, sellos, sombra dura, cortina roja); B «Instrumento» (limpio, números tabulares, movimiento seco y corto); C «Cristal» (oscuro translúcido, resortes con rebote, desenfoque).
 - Videos de 17 s renderizados en /tmp/remo (no se commitean). Falta que el dueño elija; recién ahí se aplica a index.html (una fase aparte).
+
+## Búsqueda en vivo, auditoría, chequeo diario, mapa real y diseño C (PR #3)
+- Worker (`worker/worker.js`, redeploy por API de Cloudflare con `keep_bindings`): `/api/web` (Tavily o Firecrawl con secreto `TAVILY_API_KEY`/`FIRECRAWL_API_KEY`, caché KV 1 h, tope `WEB_TOPE_DIA`=60, solo códigos de `IA_USUARIOS`), `/api/auditoria` (propias), `/api/salud` (pública, sin datos personales), cron `17 8 * * *` UTC que corre `correrChequeos` (d1, kv, mapa_embebido, redireccion, busqueda, enlaces de los últimos 3 días, datos) y guarda en la tabla `salud`. Tablas `auditoria` y `salud` creadas en D1.
+- FALTA para búsqueda real: cargar la clave del buscador como secreto del Worker (hoy responde `sin_buscador`). Sin clave el chequeo diario "busqueda" marca falla a propósito.
+- App: botones de búsqueda funcionan también fuera de Claude (`puedeWeb`), panel «Auditoría de búsquedas» en Cuentas (copiar para auditar con otra IA), mapa de Google incrustado con rutas principal/directa/por Chile (sin OSRM ni tiles: se borraron).
+- Diseño C aplicado: tokens «Cristal» por defecto (modo claro intacto), texto nunca blanco en oscuro, badges y bloques sólidos, `font-size` en rem con base fluida `clamp(16px,14px+.45vw,20px)`.
+- No verificado: iframe de Google (mi red no lo carga), `/api/*` en vivo (mi red bloquea el dominio), cron real hasta mañana 08:17 UTC. Revisar `/api/salud` mañana.

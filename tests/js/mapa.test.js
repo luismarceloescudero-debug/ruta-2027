@@ -2,33 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const M = cargar(["mercator", "encuadre", "aPixel", "tilesDe", "viaChile", "variantesRuta", "urlOSRM", "hav", "PASOS", "TILE"], {});
+const M = cargar(["viaChile", "variantesRuta", "urlEmbed", "gmDirLL", "llTxt", "llOk", "hav", "PASOS", "enc"], {});
 const MZA = [-32.8895, -68.8458], TRAFUL = [-40.6486, -71.4], BOLSON = [-41.9667, -71.5333];
 
-test("mercator: el origen del mundo cae en el tile 0 y el ecuador en la mitad", () => {
-  const [x, y] = M.mercator(0, -180, 1);
-  assert.strictEqual(x, 0);
-  assert.ok(Math.abs(y - 1) < 1e-9);
-});
-test("encuadre: todos los puntos quedan dentro del recuadro con margen", () => {
-  const pts = [MZA, TRAFUL];
-  const e = M.encuadre(pts, 640, 320, 28);
-  for (const p of pts) {
-    const [px, py] = M.aPixel(p, e);
-    assert.ok(px >= 28 - 1 && px <= 640 - 28 + 1, "x " + px);
-    assert.ok(py >= 28 - 1 && py <= 320 - 28 + 1, "y " + py);
-  }
-});
-test("encuadre: un solo punto no se acerca de más", () => {
-  assert.ok(M.encuadre([MZA], 640, 320, 28).z <= 14);
-});
-test("tilesDe: cubre el recuadro entero y no repite tiles", () => {
-  const e = M.encuadre([MZA, TRAFUL], 640, 320, 28);
-  const t = M.tilesDe(e, 640, 320);
-  assert.ok(t.length >= 2);
-  assert.strictEqual(new Set(t.map((x) => x.x + "," + x.y)).size, t.length);
-  assert.ok(Math.min(...t.map((x) => x.left)) <= 0 && Math.max(...t.map((x) => x.left)) + 256 >= 640);
-});
 test("viaChile: Mendoza a Villa Traful sale por Cristo Redentor y entra por Cardenal Samoré", () => {
   const v = M.viaChile(MZA, TRAFUL);
   assert.strictEqual(v.sal[0], "Cristo Redentor");
@@ -38,20 +14,30 @@ test("viaChile: un destino al norte del origen no ofrece cruzar a Chile", () => 
   assert.strictEqual(M.viaChile(TRAFUL, MZA), null);
   assert.strictEqual(M.viaChile(MZA, [-32.3, -65.0]), null);
 });
-test("variantesRuta: con paradas intermedias hay principal, alternativas y Chile", () => {
-  const v = M.variantesRuta([MZA, [-36.6, -64.3], BOLSON]);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(v.map((x) => x.id))), ["principal", "alternativas", "chile"]);
+test("variantesRuta: con paradas hay principal, directa y por Chile", () => {
+  const v = JSON.parse(JSON.stringify(M.variantesRuta([MZA, [-36.6, -64.3], BOLSON])));
+  assert.deepStrictEqual(v.map((x) => x.id), ["principal", "directa", "chile"]);
+  assert.strictEqual(v[0].coords.length, 3);
   assert.strictEqual(v[1].coords.length, 2);
   assert.strictEqual(v[2].coords.length, 4);
+  assert.deepStrictEqual(v.map((x) => x.nombre), ["Ruta principal", "Directa", "Por Chile"]);
+  assert.strictEqual(v[2].sal, "Cristo Redentor");
 });
-test("variantesRuta: con dos puntos una sola consulta trae las alternativas", () => {
-  const v = M.variantesRuta([MZA, [-32.3, -65.0]]);
-  assert.strictEqual(v.length, 1);
-  assert.strictEqual(v[0].alt, true);
+test("variantesRuta: con solo origen y destino no repite la directa", () => {
+  const v = M.variantesRuta([MZA, BOLSON]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(v.map((x) => x.id))), ["principal", "chile"]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(M.variantesRuta([MZA, [-32.3, -65.0]]).map((x) => x.id))), ["principal"]);
 });
-test("urlOSRM: pone lng,lat separados por punto y coma y pide geojson", () => {
-  const u = M.urlOSRM([[-32.9, -68.8], [-40.6, -71.4]], true);
-  assert.match(u, /^https:\/\/router\.project-osrm\.org\/route\/v1\/driving\/-68\.80000,-32\.90000;-71\.40000,-40\.60000\?/);
-  assert.match(u, /geometries=geojson/);
-  assert.match(u, /alternatives=true/);
+test("urlEmbed: mapa de Google con ruta real, en español, con las paradas encadenadas", () => {
+  const u = M.urlEmbed([[-32.8895, -68.8458], [-36.62, -64.29], [-41.9667, -71.5333]]);
+  assert.match(u, /^https:\/\/maps\.google\.com\/maps\?saddr=-32\.88950%2C-68\.84580&daddr=-36\.62000%2C-64\.29000%20to:-41\.96670%2C-71\.53330&hl=es&output=embed$/);
+});
+test("urlEmbed: no se puede inyectar texto ni salir de Google", () => {
+  const u = M.urlEmbed([["x&y=1", "2"], [-41, -71]]);
+  assert.strictEqual(u, null);
+  assert.strictEqual(M.urlEmbed([MZA]), null);
+});
+test("gmDirLL: enlace para abrir la misma ruta en Google Maps", () => {
+  const u = M.gmDirLL([MZA, [-36.6, -64.3], BOLSON]);
+  assert.match(u, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&origin=-32\.88950,-68\.84580&destination=-41\.96670,-71\.53330&waypoints=-36\.60000%2C-64\.30000&travelmode=driving$/);
 });
