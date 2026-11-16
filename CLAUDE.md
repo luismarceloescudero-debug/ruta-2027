@@ -18,6 +18,7 @@ copia, lo que se descarta y por qué. Se toma la idea, nunca código, marcas ni 
 2. Simplicidad primero: el mínimo código que resuelve. Sin frameworks ni dependencias si no hacen falta.
 3. Cambios quirúrgicos: tocar solo lo que la tarea pide. No reordenar ni "mejorar" código vecino.
 4. Por objetivos: cada tarea con un criterio de éxito verificable (test o prueba) y repetir hasta cumplirlo.
+5. Terminar es publicar: al cerrar una tarea con tests en verde, subir la rama, abrir el PR y mergearlo a `main` sin preguntar, y confirmar que "Publicar" salió bien. Nunca dejar commits fuera de `main` ni avisar "listo" antes de eso.
 
 ## ECC (Everything Claude Code)
 

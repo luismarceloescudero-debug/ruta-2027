@@ -116,3 +116,7 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - App: botones de búsqueda funcionan también fuera de Claude (`puedeWeb`), panel «Auditoría de búsquedas» en Cuentas (copiar para auditar con otra IA), mapa de Google incrustado con rutas principal/directa/por Chile (sin OSRM ni tiles: se borraron).
 - Diseño C aplicado: tokens «Cristal» por defecto (modo claro intacto), texto nunca blanco en oscuro, badges y bloques sólidos, `font-size` en rem con base fluida `clamp(16px,14px+.45vw,20px)`.
 - No verificado: iframe de Google (mi red no lo carga), `/api/*` en vivo (mi red bloquea el dominio), cron real hasta mañana 08:17 UTC. Revisar `/api/salud` mañana.
+
+## Desborde de textos largos (16/11)
+- El ID de la IA (hash de 64 caracteres) en Cuentas ensanchaba la página en el celular. Ahora va en `<code class="idlargo">` con botón "Copiar ID"; `.card`, `.hint` y títulos parten palabras largas y `html,body` no hacen scroll horizontal.
+- Revisado a 360 px en las 6 pestañas: sin desborde.
