@@ -75,3 +75,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
   copian ahí desde un chat abierto desde la página del artifact (esta sesión no podía editarlo).
 
 - Feriados puente 2027: el decreto no estaba publicado al 14/11/2026. Actualizar `FERIADOS`/`FINDES` cuando salga.
+
+## 16/11 — Mensajes de IA fuera de Claude
+- PR #1 mergeado; IA_USUARIOS = ID del dueño; Cuentas muestra «La IA está activa para tu código».
+- `msgIA(código, qué, por defecto)` en index.html unifica errores (tope_diario, ia_no_autorizada, sin_imagenes, rate_limited, not_granted). Test: tests/js/msgia.test.js.
+- Sigue sin andar fuera de Claude: buscar precios/reels (usa búsqueda web de Claude) → falta `/api/web` (Fase 3).
