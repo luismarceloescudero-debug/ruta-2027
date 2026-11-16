@@ -120,3 +120,9 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 ## Desborde de textos largos (16/11)
 - El ID de la IA (hash de 64 caracteres) en Cuentas ensanchaba la página en el celular. Ahora va en `<code class="idlargo">` con botón "Copiar ID"; `.card`, `.hint` y títulos parten palabras largas y `html,body` no hacen scroll horizontal.
 - Revisado a 360 px en las 6 pestañas: sin desborde.
+
+## Auditoría 16/11 (web publicada)
+- Diseño Cristal, tabs y 375 px verificados en vivo en el navegador: sin desborde, sin errores propios en consola.
+- Causa de "no funciona": el código de sincronización de un celular no está en `IA_USUARIOS`, así que no hay presupuestos ni "Ubicar mis lugares". Se arregla agregando el ID que muestra Cuentas a ese secreto del Worker (lo hace el dueño o se autoriza).
+- Textos que mandaban a "abrir la app desde Claude" ahora explican el paso real (código en Cuentas + IA activada).
+- `/api/salud` marca `viejo` hasta la primera corrida del cron (08:17 UTC).
