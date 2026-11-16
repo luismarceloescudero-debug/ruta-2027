@@ -86,3 +86,33 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Ahora: `hayBase()` deja armar sin lugares (la IA elige destinos); `zonasAR()` precarga las 7 regiones de Argentina como zonas; el prompt avisa catálogo vacío.
 - Pantalla ancha (≥1000 px): `main` 1120 px y formulario de Planear en 2 columnas (`.plan-cols`). Falta revisar a ojo en el navegador.
 - Pendiente: traer los lugares del artefacto (Exportar allá → Importar en Cuentas), zonas de otros países, `/api/web`.
+
+## 16/11 — Migración de datos del artefacto a la web
+- Se copiaron del artefacto de Claude a D1 (cuenta del dueño): 455 lugares (kind "place"), 2 viajes (kind "trip") y el doc "geo_cache". No pasó por GitHub (repo público, datos personales).
+- Las notas se resumieron (no son las originales del reel). Los datos viven solo en D1; no hay export en el repo.
+- Pendiente: mergear PR #3 (zonas sin lugares + layout ancho), recargar la web y revisar a ojo; zonas de otros países; `/api/web`.
+
+## 16/11 — Exportar presupuestos + diseño por dispositivo (PR #3)
+- Exportar: `exportarOpciones(plan, lugares, web, fecha)` arma JSON + Markdown con pedido de auditoría, suma real de costos vs total declarado, alojamientos, lugares y resultados de búsqueda (links por `safeUrl`). Botones «Copiar las 3 opciones» y «Descargar archivo» bajo cada opción. Test: tests/js/exportar.test.js. Para auditar: adjuntar el JSON en el chat.
+- Diseño (skill impeccable, comando adapt): teléfono <768 barra inferior; tablet ≥768 riel lateral de 92 px y formulario en 2 columnas; compu ≥1200 menú lateral de 236 px, Planear en dos paneles (formulario fijo a la izquierda, 3 presupuestos a la derecha) y Lugares/Tips/Viajes en grilla. Verificado con Chrome en 390/820/1440 px: sin desborde horizontal.
+- Detector: 2 avisos viejos (borde izquierdo de `.trip`, franjas de la ruta del hero). No se tocaron.
+- No verificado: gestos táctiles reales, Safari/iOS, landscape de teléfono.
+
+## Mapa de la ruta + búsquedas de alojamiento filtradas (PR #3)
+- Hecho: miniatura del mapa en «Zona de la base» (`mapaSlot`/`mapaCargar`/`mapaInner`): tiles de OpenStreetMap + SVG, rutas de OSRM público (principal, alternativas y «Por Chile» por `PASOS` con `viaChile`), chips para elegir ruta, enlace a Google Maps por ruta y aviso de paso fronterizo. Funciones puras con tests en `tests/js/mapa.test.js`.
+- Hecho: `busquedaAloj` arma Booking/Airbnb con filtros según el nivel (puntaje, estrellas, orden, tope de precio = precio por noche x1,3). Botones «Copiar enlace». Worker `/ir?u=` (solo https, sin usuario ni puerto, hosts Booking/Airbnb/Google Maps; no-referrer, no-store).
+- Incógnito: una página web no puede forzarlo; la app lo explica (clic derecho / mantener apretado / copiar enlace).
+- Riesgos: OSRM demo y tiles de OSM son servicios públicos sin garantía; al vender, cambiar de proveedor. `ht_id` de Booking por región sin verificar (no se usa).
+- Falta: probar con red real el mapa (en el sandbox se simuló OSRM), Safari/iOS, y la parte de diseño con Remotion (3 direcciones).
+
+## Tres direcciones de diseño (Remotion, fuera del repo)
+- Skills elegidas tras buscar las mejores: frontend-design (Anthropic), impeccable (pbakaus), apple-design (Emil Kowalski).
+- A «Cuaderno de ruta» (papel, serif, sellos, sombra dura, cortina roja); B «Instrumento» (limpio, números tabulares, movimiento seco y corto); C «Cristal» (oscuro translúcido, resortes con rebote, desenfoque).
+- Videos de 17 s renderizados en /tmp/remo (no se commitean). Falta que el dueño elija; recién ahí se aplica a index.html (una fase aparte).
+
+## Búsqueda en vivo, auditoría, chequeo diario, mapa real y diseño C (PR #3)
+- Worker (`worker/worker.js`, redeploy por API de Cloudflare con `keep_bindings`): `/api/web` (Tavily o Firecrawl con secreto `TAVILY_API_KEY`/`FIRECRAWL_API_KEY`, caché KV 1 h, tope `WEB_TOPE_DIA`=60, solo códigos de `IA_USUARIOS`), `/api/auditoria` (propias), `/api/salud` (pública, sin datos personales), cron `17 8 * * *` UTC que corre `correrChequeos` (d1, kv, mapa_embebido, redireccion, busqueda, enlaces de los últimos 3 días, datos) y guarda en la tabla `salud`. Tablas `auditoria` y `salud` creadas en D1.
+- FALTA para búsqueda real: cargar la clave del buscador como secreto del Worker (hoy responde `sin_buscador`). Sin clave el chequeo diario "busqueda" marca falla a propósito.
+- App: botones de búsqueda funcionan también fuera de Claude (`puedeWeb`), panel «Auditoría de búsquedas» en Cuentas (copiar para auditar con otra IA), mapa de Google incrustado con rutas principal/directa/por Chile (sin OSRM ni tiles: se borraron).
+- Diseño C aplicado: tokens «Cristal» por defecto (modo claro intacto), texto nunca blanco en oscuro, badges y bloques sólidos, `font-size` en rem con base fluida `clamp(16px,14px+.45vw,20px)`.
+- No verificado: iframe de Google (mi red no lo carga), `/api/*` en vivo (mi red bloquea el dominio), cron real hasta mañana 08:17 UTC. Revisar `/api/salud` mañana.

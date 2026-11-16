@@ -63,10 +63,147 @@ export function primerJSON(t) {
   return null;
 }
 
+// ---------- Búsqueda web en tiempo real + auditoría + chequeos diarios ----------
+// Proveedor: TAVILY_API_KEY (plan gratis recurrente) o FIRECRAWL_API_KEY. La clave vive solo como secreto del Worker.
+const TOPE_WEB = 60; // búsquedas por código y por día (WEB_TOPE_DIA)
+const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const proveedorWeb = (env) => (env.TAVILY_API_KEY ? "tavily" : env.FIRECRAWL_API_KEY ? "firecrawl" : null);
+const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+export function normalizarWeb(prov, j, limite = 5, excluir = []) {
+  const crudo = prov === "firecrawl" ? (j && j.data && (j.data.web || (Array.isArray(j.data) ? j.data : []))) : j && j.results;
+  const vistos = new Set(), out = [];
+  for (const r of Array.isArray(crudo) ? crudo : []) {
+    let d; try { d = new URL(String(r && r.url)); } catch { continue; }
+    if (d.protocol !== "https:" || d.username || d.password) continue;
+    const h = d.hostname.replace(/^www\./, "");
+    if (excluir.some((e) => h === e || h.endsWith("." + e))) continue;
+    if (vistos.has(d.href)) continue;
+    vistos.add(d.href);
+    out.push({ titulo: String(r.title || h).slice(0, 160), url: d.href, resumen: String(r.content || r.description || "").slice(0, 400) });
+    if (out.length >= limite) break;
+  }
+  return out;
+}
+
+export async function buscarWeb(env, q, limite = 5, excluir = []) {
+  const prov = proveedorWeb(env);
+  if (!prov) throw new Error("sin_proveedor");
+  const r = prov === "tavily"
+    ? await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(15000), headers: { authorization: "Bearer " + env.TAVILY_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify({ query: q, max_results: Math.min(limite + excluir.length * 2, 10), search_depth: "basic", exclude_domains: excluir }) })
+    : await fetch("https://api.firecrawl.dev/v2/search", { method: "POST", signal: AbortSignal.timeout(20000), headers: { authorization: "Bearer " + env.FIRECRAWL_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify({ query: q, limit: Math.min(limite + excluir.length * 2, 10), sources: ["web"] }) });
+  if (!r.ok) throw new Error("http_" + r.status);
+  return { prov, resultados: normalizarWeb(prov, await r.json(), limite, excluir) };
+}
+
+export function resumenAuditoria(filas) {
+  const total = filas.length;
+  if (!total) return { total: 0, ok: 0, vacias: 0, errores: 0, tasaOk: 0, msMedio: 0, dominios: [], alertas: [] };
+  const ok = filas.filter((f) => f.estado === "ok" || f.estado === "cache").length;
+  const vacias = filas.filter((f) => f.estado === "vacio").length, errores = filas.filter((f) => f.estado === "error").length;
+  const dom = new Map();
+  for (const f of filas) { let us = []; try { us = JSON.parse(f.urls || "[]"); } catch {} for (const x of us) { const h = hostDe(x.u); if (h) dom.set(h, (dom.get(h) || 0) + 1); } }
+  const dominios = [...dom].map(([dominio, n]) => ({ dominio, n })).sort((a, b) => b.n - a.n || a.dominio.localeCompare(b.dominio)).slice(0, 10);
+  const alertas = [];
+  if (vacias / total >= 0.2) alertas.push(`Muchas búsquedas vacías: ${vacias} de ${total}. Revisá cómo se arman las consultas.`);
+  if (errores > 0) alertas.push(`Hubo ${errores} error${errores === 1 ? "" : "es"} del buscador.`);
+  return { total, ok, vacias, errores, tasaOk: ok / total, msMedio: Math.round(filas.reduce((s, f) => s + (+f.ms || 0), 0) / total), dominios, alertas };
+}
+
+export function estadoSalud(filas, ahora = Date.now()) {
+  if (!filas.length) return { ok: false, fallas: [], viejo: true, ts: 0, chequeos: [] };
+  const ts = Math.max(...filas.map((f) => f.ts)), run = filas.filter((f) => f.ts === ts);
+  const fallas = run.filter((f) => !f.ok).map((f) => f.chequeo), viejo = ahora - ts > 36 * 3600e3;
+  return { ok: !viejo && !fallas.length, fallas, viejo, ts, chequeos: run.map((f) => ({ chequeo: f.chequeo, ok: !!f.ok, ms: f.ms, detalle: f.detalle })) };
+}
+
+async function registrar(env, u, o) {
+  try {
+    await env.DB.prepare("INSERT INTO auditoria (id, u, ts, tipo, q, prov, ms, n, estado, urls) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), u, Date.now(), o.tipo, o.q, o.prov, o.ms, o.n, o.estado, JSON.stringify((o.resultados || []).map((r) => ({ t: r.titulo, u: r.url })))).run();
+  } catch {}
+}
+
+// Revisión diaria (cron del Worker): servicios de los que depende la app, enlaces ya devueltos, y estado de los datos.
+export async function correrChequeos(env, ahora = Date.now()) {
+  const out = [];
+  const medir = async (chequeo, fn) => {
+    const t = Date.now();
+    try { const [ok, detalle] = await fn(); out.push({ chequeo, ok: ok ? 1 : 0, ms: Date.now() - t, detalle: String(detalle).slice(0, 300) }); }
+    catch (e) { out.push({ chequeo, ok: 0, ms: Date.now() - t, detalle: "falló: " + String(e && e.message || e).slice(0, 120) }); }
+  };
+  await medir("d1", async () => { await env.DB.prepare("SELECT 1 AS x").first(); return [true, "responde"]; });
+  await medir("kv", async () => { const h = await env.SITIO.get("index.html"); return [/^<!DOCTYPE html>/i.test(h || ""), h ? `página publicada (${h.length} bytes)` : "no hay página publicada"]; });
+  await medir("mapa_embebido", async () => { const r = await fetch("https://maps.google.com/maps?saddr=-32.88950%2C-68.84580&daddr=-36.62000%2C-64.29000&hl=es&output=embed", { signal: AbortSignal.timeout(12000) }); return [r.ok, "HTTP " + r.status]; });
+  await medir("redireccion", async () => {
+    const f = (u) => ir(new Request("https://x.test/ir?u=" + encodeURIComponent(u)), new URL("https://x.test/ir?u=" + encodeURIComponent(u))).status;
+    const a = f("https://www.booking.com/searchresults.es.html?ss=Merlo"), b = f("https://evil.example/");
+    return [a === 302 && b === 400, `permitido ${a}, ajeno ${b}`];
+  });
+  await medir("busqueda", async () => {
+    if (!proveedorWeb(env)) return [false, "no hay clave de buscador cargada"];
+    const r = await buscarWeb(env, "alojamientos Merlo San Luis", 3, []);
+    return [r.resultados.length > 0, `${r.prov}: ${r.resultados.length} resultados`];
+  });
+  await medir("enlaces", async () => {
+    const rs = (await env.DB.prepare("SELECT urls FROM auditoria WHERE ts > ? ORDER BY ts DESC LIMIT 40").bind(ahora - 3 * 86400e3).all()).results || [];
+    const us = [...new Set(rs.flatMap((r) => { try { return JSON.parse(r.urls || "[]").map((x) => x.u); } catch { return []; } }))].slice(0, 15);
+    if (!us.length) return [true, "sin enlaces nuevos para revisar"];
+    const vivos = (await Promise.all(us.map(async (u) => { try { const r = await fetch(u, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(8000) }); return r.status < 400 || [401, 403, 405, 429].includes(r.status); } catch { return false; } }))).filter(Boolean).length;
+    return [vivos / us.length >= 0.6, `${vivos} de ${us.length} responden`];
+  });
+  await medir("datos", async () => {
+    const rs = (await env.DB.prepare("SELECT data FROM docs LIMIT 6000").all()).results || []; let roto = 0, ins = 0;
+    for (const r of rs) { try { const d = JSON.parse(r.data); if (d && typeof d.link === "string" && d.link && !/^https:\/\//i.test(d.link)) ins++; } catch { roto++; } }
+    return [roto === 0, `${rs.length} documentos; ${roto} roto${roto === 1 ? "" : "s"}; ${ins} con enlace inseguro`];
+  });
+  for (const o of out) await env.DB.prepare("INSERT INTO salud (ts, chequeo, ok, ms, detalle) VALUES (?, ?, ?, ?, ?)").bind(ahora, o.chequeo, o.ok, o.ms, o.detalle).run();
+  try {
+    await env.DB.prepare("DELETE FROM auditoria WHERE ts < ?").bind(ahora - 90 * 86400e3).run();
+    await env.DB.prepare("DELETE FROM salud WHERE ts < ?").bind(ahora - 60 * 86400e3).run();
+  } catch {}
+  return out;
+}
+
 async function api(req, env, url) {
   const u = await usuario(req);
   if (url.pathname === "/api/estado") return resp(u ? { ia: hayIA(env) && permitidos(env).has(u), id: u } : { ia: false });
+  if (url.pathname === "/api/salud") {
+    const r = await env.DB.prepare("SELECT ts, chequeo, ok, ms, detalle FROM salud ORDER BY ts DESC LIMIT 60").all();
+    return resp(estadoSalud(r.results || []));
+  }
   if (!u) return resp({ code: "sin_clave" }, 401);
+  if (url.pathname === "/api/auditoria" && req.method === "GET") {
+    const r = await env.DB.prepare("SELECT ts, tipo, q, prov, ms, n, estado, urls FROM auditoria WHERE u = ? ORDER BY ts DESC LIMIT 200").bind(u).all();
+    const filas = (r.results || []).map((x) => { let us = []; try { us = JSON.parse(x.urls || "[]"); } catch {} return { ...x, urls: us }; });
+    return resp({ resumen: resumenAuditoria(r.results || []), filas });
+  }
+  if (url.pathname === "/api/web" && req.method === "POST") {
+    if (!permitidos(env).has(u)) return resp({ code: "ia_no_autorizada" }, 403);
+    if (!proveedorWeb(env)) return resp({ code: "sin_buscador" }, 503);
+    let b; try { b = await req.json(); } catch { return resp({ code: "invalido" }, 400); }
+    const q = String(b.q || "").trim().slice(0, 300);
+    if (q.length < 3) return resp({ code: "invalido" }, 400);
+    const limite = Math.max(1, Math.min(+b.limite || 4, 8)), ex = (Array.isArray(b.ex) ? b.ex : []).map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9.-]{3,60}$/.test(x)).slice(0, 8);
+    const tipo = String(b.tipo || "web").slice(0, 30), clave = "web:" + (await sha([q.toLowerCase(), ex.join(","), limite].join("|")));
+    if (!b.fresco) {
+      const c = await env.SITIO.get(clave);
+      if (c) { let d = null; try { d = JSON.parse(c); } catch {} if (d) { await registrar(env, u, { tipo, q, prov: d.prov, ms: 0, n: d.resultados.length, estado: "cache", resultados: d.resultados }); return resp({ resultados: d.resultados, cache: true, prov: d.prov }); } }
+    }
+    if ((await usoHoy(env, u + ":web")) > (Number(env.WEB_TOPE_DIA) || TOPE_WEB)) return resp({ code: "tope_diario" }, 429);
+    const t0 = Date.now();
+    try {
+      const d = await buscarWeb(env, q, limite, ex);
+      await registrar(env, u, { tipo, q, prov: d.prov, ms: Date.now() - t0, n: d.resultados.length, estado: d.resultados.length ? "ok" : "vacio", resultados: d.resultados });
+      if (d.resultados.length) await env.SITIO.put(clave, JSON.stringify(d), { expirationTtl: 3600 });
+      return resp({ resultados: d.resultados, cache: false, prov: d.prov });
+    } catch (e) {
+      await registrar(env, u, { tipo, q, prov: proveedorWeb(env), ms: Date.now() - t0, n: 0, estado: "error", resultados: [] });
+      return resp({ code: "web_error" }, 502);
+    }
+  }
   const m = url.pathname.match(/^\/api\/datos(?:\/([^/]{1,80}))?$/);
   if (m && req.method === "GET" && !m[1]) {
     const r = await env.DB.prepare("SELECT data FROM docs WHERE u = ?").bind(u).all();
@@ -120,6 +257,21 @@ async function api(req, env, url) {
   return resp({ code: "no_encontrado" }, 404);
 }
 
+// /ir?u=<enlace>: redirige a la búsqueda ya armada sin pasar el origen (Referrer-Policy: no-referrer).
+// Solo https, sin usuario ni puerto, y solo estos sitios. No guarda nada ni usa la sesión.
+const IR_HOSTS = new Set(["www.booking.com", "www.airbnb.com.ar", "www.airbnb.com", "www.google.com"]);
+function ir(req, url) {
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
+  const mal = () => new Response("enlace no permitido", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const u = url.searchParams.get("u") || "";
+  if (u.length > 2000) return mal();
+  let d;
+  try { d = new URL(u); } catch { return mal(); }
+  if (d.protocol !== "https:" || d.username || d.password || d.port || !IR_HOSTS.has(d.hostname)) return mal();
+  if (d.hostname === "www.google.com" && !d.pathname.startsWith("/maps")) return mal();
+  return new Response(null, { status: 302, headers: { location: d.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
+}
+
 const CABECERAS = {
   "content-type": "text/html; charset=utf-8",
   "x-content-type-options": "nosniff",
@@ -139,10 +291,12 @@ export default {
       await env.SITIO.put("index.html", html);
       return new Response("publicado " + html.length);
     }
+    if (url.pathname === "/ir") return ir(req, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
     const html = await env.SITIO.get("index.html");
     if (!html) return new Response("Ruta 2027 se está publicando. Probá en un minuto.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
     return new Response(req.method === "HEAD" ? null : html, { headers: CABECERAS });
   },
+  async scheduled(_ev, env, ctx) { ctx.waitUntil(correrChequeos(env)); },
 };
