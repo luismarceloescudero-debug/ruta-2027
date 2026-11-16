@@ -574,6 +574,7 @@ function syncHTML(){
   if(window.claude&&window.claude.use)return "";
   const c=claveGuardada();
   return `<h2 style="margin-top:18px">Tus dispositivos</h2>`+(c?`<p class="sub">Sincronizado con el código <b>${esc(c.replace(/(.{4})/g,"$1 ").trim())}</b>. Usalo en otro celular o compu para ver lo mismo. Guardalo como una contraseña: es la única llave de tus datos.</p>
+  <p class="sub" id="syIa" aria-live="polite"></p>
   <div class="actions"><button class="btn" id="syOff">Dejar de sincronizar acá</button></div>`
   :`<p class="sub">Creá un código para tener tus lugares en el celular y en la compu. Quien tenga el código ve tus datos: guardalo como una contraseña.</p>
   <div class="actions"><button class="btn" id="syNew">Crear código</button></div>
@@ -598,7 +599,8 @@ function bindRespaldo(){
     st.textContent=`Exportado${data.docs.length===1?"":"s"}: ${data.docs.length}.`;
   };
   ib.onclick=()=>inp.click();
-  const sn=$("#syNew"),su=$("#syUse"),so=$("#syOff");
+  const sn=$("#syNew"),su=$("#syUse"),so=$("#syOff"),si=$("#syIa");
+  if(si)apiFetch("GET","/api/estado").then(e=>{si.textContent=e.ia?"La IA está activa para tu código.":(e.id?"La IA está apagada para tu código. Para activarla, pasale este ID al dueño de la app: "+e.id:"");}).catch(()=>{});
   if(sn)sn.onclick=()=>activarClave(nuevaClave());
   if(su)su.onclick=()=>activarClave($("#syIn").value);
   if(so)so.onclick=()=>{try{localStorage.removeItem(CLAVE_K);}catch{}location.reload();};
