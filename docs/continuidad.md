@@ -97,3 +97,10 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Diseño (skill impeccable, comando adapt): teléfono <768 barra inferior; tablet ≥768 riel lateral de 92 px y formulario en 2 columnas; compu ≥1200 menú lateral de 236 px, Planear en dos paneles (formulario fijo a la izquierda, 3 presupuestos a la derecha) y Lugares/Tips/Viajes en grilla. Verificado con Chrome en 390/820/1440 px: sin desborde horizontal.
 - Detector: 2 avisos viejos (borde izquierdo de `.trip`, franjas de la ruta del hero). No se tocaron.
 - No verificado: gestos táctiles reales, Safari/iOS, landscape de teléfono.
+
+## Mapa de la ruta + búsquedas de alojamiento filtradas (PR #3)
+- Hecho: miniatura del mapa en «Zona de la base» (`mapaSlot`/`mapaCargar`/`mapaInner`): tiles de OpenStreetMap + SVG, rutas de OSRM público (principal, alternativas y «Por Chile» por `PASOS` con `viaChile`), chips para elegir ruta, enlace a Google Maps por ruta y aviso de paso fronterizo. Funciones puras con tests en `tests/js/mapa.test.js`.
+- Hecho: `busquedaAloj` arma Booking/Airbnb con filtros según el nivel (puntaje, estrellas, orden, tope de precio = precio por noche x1,3). Botones «Copiar enlace». Worker `/ir?u=` (solo https, sin usuario ni puerto, hosts Booking/Airbnb/Google Maps; no-referrer, no-store).
+- Incógnito: una página web no puede forzarlo; la app lo explica (clic derecho / mantener apretado / copiar enlace).
+- Riesgos: OSRM demo y tiles de OSM son servicios públicos sin garantía; al vender, cambiar de proveedor. `ht_id` de Booking por región sin verificar (no se usa).
+- Falta: probar con red real el mapa (en el sandbox se simuló OSRM), Safari/iOS, y la parte de diseño con Remotion (3 direcciones).

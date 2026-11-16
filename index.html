@@ -143,6 +143,24 @@ body{padding-left:var(--rail)}
 }
 @media (min-width:1200px) and (min-height:900px){.hero .stats{padding-bottom:70px}}
 
+/* Mapa de la ruta */
+.mapa{margin:10px 0 4px}
+.mchips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:thin}
+.mchip{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px;padding:7px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);cursor:pointer;font-size:13px;color:var(--muted);text-align:left}
+.mchip b{color:var(--ink);font-size:14px}
+.mchip[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.mapa-vp{position:relative;aspect-ratio:2/1;overflow:hidden;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
+.mapa-vp img{position:absolute;display:block;max-width:none;user-select:none;-webkit-user-drag:none}
+.mapa-vp svg{position:absolute;inset:0;width:100%;height:100%}
+.mapa-vp .r-on{fill:none;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px #fff)}
+.mapa-vp .r-off{fill:none;stroke:#667085;stroke-width:3;stroke-dasharray:2 7;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.85}
+.mapa-vp .r-aprox{stroke-dasharray:8 8}
+.mapa-vp .pt{fill:#fff;stroke:#172033;stroke-width:3;vector-effect:non-scaling-stroke}
+.mapa-vp .p1{fill:var(--ruta)}
+.mapa-vp text{font:700 17px Archivo,system-ui,sans-serif;fill:#172033;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.mapa-info{margin:8px 0 0;font-size:14.5px}
+.mapa-info a,.check a{color:var(--lake);font-weight:700}
+
 /* Hojas */
 dialog{border:0;border-radius:16px;padding:0;width:min(560px,100vw - 24px);max-height:88vh;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(15,25,31,.55)}
@@ -1433,6 +1451,126 @@ function gmDir(pts){
   const o=pts[0].lugar,d=pts[pts.length-1].lugar,w=pts.slice(1,-1).map(x=>x.lugar).join("|");
   return `https://www.google.com/maps/dir/?api=1&origin=${enc(o)}&destination=${enc(d)}${w?"&waypoints="+enc(w):""}&travelmode=driving`;
 }
+/* ---------- Mapa de la ruta: tiles de OpenStreetMap + rutas de OSRM, sin librerías ---------- */
+const TILE=256,MAPW=640,MAPH=320;
+const COL_RUTA=["#0E7C86","#B86E00","#5A4FA0","#B23A27"];
+function mercator(lat,lng,z){const n=2**z,la=Math.max(-85.0511,Math.min(85.0511,lat))*Math.PI/180;return [(lng+180)/360*n,(1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n];}
+function encuadre(pts,w,h,pad){
+  pad=pad==null?28:pad;
+  for(let z=14;z>=2;z--){
+    const m=pts.map(p=>mercator(p[0],p[1],z)),xs=m.map(q=>q[0]*TILE),ys=m.map(q=>q[1]*TILE);
+    const x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
+    if(x2-x1<=w-2*pad&&y2-y1<=h-2*pad)return {z,x0:(x1+x2)/2-w/2,y0:(y1+y2)/2-h/2};
+  }
+  const m=mercator(pts[0][0],pts[0][1],2);return {z:2,x0:m[0]*TILE-w/2,y0:m[1]*TILE-h/2};
+}
+function aPixel(p,e){const m=mercator(p[0],p[1],e.z);return [m[0]*TILE-e.x0,m[1]*TILE-e.y0];}
+function tilesDe(e,w,h){
+  const n=2**e.z,out=[];
+  for(let ty=Math.floor(e.y0/TILE);ty<=Math.floor((e.y0+h-1)/TILE);ty++)for(let tx=Math.floor(e.x0/TILE);tx<=Math.floor((e.x0+w-1)/TILE);tx++){
+    if(ty<0||ty>=n)continue;
+    out.push({z:e.z,x:((tx%n)+n)%n,y:ty,left:tx*TILE-e.x0,top:ty*TILE-e.y0});
+  }
+  return out;
+}
+function viaChile(o,d){
+  if(!(d[0]<-36&&o[0]>d[0]+1.5))return null;
+  let sal=null,ent=null;
+  PASOS.forEach(p=>{
+    if(!sal||hav(o,[p[1],p[2]])<hav(o,[sal[1],sal[2]]))sal=p;
+    if(!ent||hav([p[1],p[2]],d)<hav([ent[1],ent[2]],d))ent=p;
+  });
+  if(!sal||!ent||sal[0]===ent[0]||ent[1]>sal[1]-1)return null;
+  return {sal,ent};
+}
+function variantesRuta(pts){
+  const o=pts[0],d=pts[pts.length-1],out=[];
+  if(pts.length<=2)out.push({id:"principal",coords:[o,d],alt:true});
+  else{out.push({id:"principal",coords:pts,alt:false});out.push({id:"alternativas",coords:[o,d],alt:true});}
+  const vc=viaChile(o,d);
+  if(vc)out.push({id:"chile",coords:[o,[vc.sal[1],vc.sal[2]],[vc.ent[1],vc.ent[2]],d],alt:false,sal:vc.sal[0],ent:vc.ent[0]});
+  return out;
+}
+function urlOSRM(coords,alt){return "https://router.project-osrm.org/route/v1/driving/"+coords.map(c=>(+c[1]).toFixed(5)+","+(+c[0]).toFixed(5)).join(";")+"?overview=simplified&geometries=geojson"+(alt?"&alternatives=true":"");}
+S.mapa={};
+const hashK=t=>{let h=5381;for(const c of String(t))h=((h<<5)+h+c.charCodeAt(0))>>>0;return "m"+h.toString(36);};
+const hm=min=>{const m=Math.round(min),h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,"0")} min`:`${m} min`;};
+const gmDirLL=c=>`https://www.google.com/maps/dir/?api=1&origin=${c[0][0].toFixed(5)},${c[0][1].toFixed(5)}&destination=${c[c.length-1][0].toFixed(5)},${c[c.length-1][1].toFixed(5)}${c.length>2?"&waypoints="+enc(c.slice(1,-1).map(p=>p[0].toFixed(5)+","+p[1].toFixed(5)).join("|")):""}&travelmode=driving`;
+function mapaSlot(o){
+  const ida=((o.ruta||{}).ida||[]).filter(okPt);if(ida.length<2)return "";
+  const pts=ida.map(p=>[+p.lat,+p.lng]),key=hashK(JSON.stringify(pts));
+  if(!S.mapa[key]){S.mapa[key]={estado:"nuevo",sel:0,rutas:[],pts,nombres:ida.map(p=>String(p.lugar||"").split(",")[0])};setTimeout(()=>mapaCargar(key),0);}
+  return `<div class="mapa" data-mapa="${key}">${mapaInner(key)}</div>`;
+}
+function mapaPintar(key){document.querySelectorAll("[data-mapa]").forEach(e=>{if(e.dataset.mapa===key)e.innerHTML=mapaInner(key);});}
+async function mapaCargar(key){
+  const M=S.mapa[key];if(!M||M.estado!=="nuevo")return;
+  M.estado="carga";mapaPintar(key);
+  const vs=variantesRuta(M.pts);
+  const res=await Promise.allSettled(vs.map(v=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),12000);
+    return fetch(urlOSRM(v.coords,v.alt),{signal:ac.signal,referrerPolicy:"no-referrer"}).then(r=>{if(!r.ok)throw new Error("osrm");return r.json();}).finally(()=>clearTimeout(t));}));
+  const rutas=[];let alt=0;
+  res.forEach((r,i)=>{
+    const v=vs[i],rs=r.status==="fulfilled"&&r.value&&Array.isArray(r.value.routes)?r.value.routes:[];
+    rs.forEach((rt,j)=>{
+      const g=rt.geometry&&Array.isArray(rt.geometry.coordinates)?rt.geometry.coordinates.map(c=>[+c[1],+c[0]]).filter(c=>isFinite(c[0])&&isFinite(c[1])):[];
+      if(g.length<2)return;
+      const km=Math.round((+rt.distance||0)/1000),min=(+rt.duration||0)/60;
+      if(v.id==="principal"&&j>0){alt++;rutas.push({id:"alt",nombre:"Alternativa "+alt,coords:g,km,min,wp:v.coords});return;}
+      if(v.id==="principal"){rutas.unshift({id:"principal",nombre:"Ruta principal",coords:g,km,min,wp:v.coords});return;}
+      if(v.id==="alternativas"){
+        const p=rutas.find(x=>x.id==="principal");
+        if(p&&Math.abs(p.km-km)/Math.max(1,p.km)<0.02&&Math.abs(p.min-min)/Math.max(1,p.min)<0.03)return;
+        alt++;rutas.push({id:"alt",nombre:"Alternativa "+alt,coords:g,km,min,wp:v.coords});return;
+      }
+      if(j===0)rutas.push({id:"chile",nombre:"Por Chile",coords:g,km,min,wp:v.coords,sal:v.sal,ent:v.ent});
+    });
+  });
+  if(!rutas.some(x=>x.id==="principal"))rutas.unshift({id:"principal",nombre:"Ruta principal",coords:M.pts,km:0,min:0,wp:M.pts,aprox:true});
+  M.rutas=rutas;M.estado=rutas.some(x=>!x.aprox)?"ok":"error";mapaPintar(key);
+}
+function mapaInner(key){
+  const M=S.mapa[key];if(!M)return "";
+  const rutas=M.rutas.length?M.rutas:[{id:"principal",nombre:"Ruta principal",coords:M.pts,aprox:true}];
+  const sel=Math.min(M.sel,rutas.length-1),e=encuadre(rutas.flatMap(r=>r.coords),MAPW,MAPH,30);
+  const pc=(v,t)=>(v/t*100).toFixed(3)+"%";
+  const imgs=tilesDe(e,MAPW,MAPH).map(t=>`<img alt="" decoding="async" onerror="this.style.display=\x27none\x27" referrerpolicy="strict-origin-when-cross-origin" src="https://tile.openstreetmap.org/${t.z}/${t.x}/${t.y}.png" style="left:${pc(t.left,MAPW)};top:${pc(t.top,MAPH)};width:${pc(TILE,MAPW)};height:${pc(TILE,MAPH)}">`).join("");
+  const line=c=>c.map(p=>aPixel(p,e).map(v=>v.toFixed(1)).join(",")).join(" ");
+  const orden=rutas.map((r,i)=>i).filter(i=>i!==sel).concat(sel);
+  const trazos=orden.map(i=>{const r=rutas[i];return `<polyline class="${i===sel?"r-on":"r-off"}${r.aprox?" r-aprox":""}" points="${line(r.coords)}"${i===sel?` style="stroke:${COL_RUTA[i%4]}"`:""}/>`;}).join("");
+  const last=M.pts.length-1;
+  const marcas=M.pts.map((p,i)=>{const [x,y]=aPixel(p,e);return `<circle class="pt${i===0?" p0":i===last?" p1":""}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i===0||i===last?9:5}"/>`;}).join("");
+  const tx=i=>{const [x,y]=aPixel(M.pts[i],e),izq=x>MAPW*0.6;return `<text x="${(x+(izq?-14:14)).toFixed(1)}" y="${(y+5).toFixed(1)}" text-anchor="${izq?"end":"start"}">${esc(M.nombres[i]||"")}</text>`;};
+  const r=rutas[sel];
+  const chips=rutas.length>1?`<div class="mchips" role="group" aria-label="Rutas posibles">${rutas.map((x,i)=>`<button type="button" class="mchip" data-mapsel="${key}|${i}" aria-pressed="${i===sel}" style="--c:${COL_RUTA[i%4]}"><b>${esc(x.nombre)}</b>${x.km?`<span>${x.km} km, ${hm(x.min)}</span>`:""}</button>`).join("")}</div>`:"";
+  const estado=M.estado==="carga"||M.estado==="nuevo"?`<p class="hint">Trazando las rutas…</p>`:M.estado==="error"?`<p class="hint">No pude trazar la ruta por camino ahora. Se muestran las paradas unidas en línea recta; usá el enlace a Google Maps.</p>`:"";
+  const chile=r.id==="chile"?`<p class="check">Cruza a Chile: salida por ${esc(r.sal||"")} y reingreso por ${esc(r.ent||"")}. Llevá la documentación del auto y de todos los pasajeros, y confirmá que los pasos estén abiertos en <a href="${PASOS_URL}" target="_blank" rel="noopener noreferrer">Comisión Nacional de Fronteras</a>.</p>`:"";
+  return `${chips}<div class="mapa-vp" role="img" aria-label="Mapa de la ruta: ${esc(r.nombre)}">${imgs}<svg viewBox="0 0 ${MAPW} ${MAPH}" aria-hidden="true">${trazos}${marcas}${tx(0)}${tx(last)}</svg></div>
+  ${r.km?`<p class="mapa-info"><b>${esc(r.nombre)}:</b> ${r.km} km, ${hm(r.min)} de manejo sin paradas. <a href="${gmDirLL(r.wp||M.pts)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></p>`:`<p class="mapa-info"><a href="${gmDirLL(M.pts)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></p>`}
+  ${chile}${estado}<p class="attr">Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>. Rutas de OSRM: tiempos sin tránsito, cierres ni nieve.</p>`;
+}
+/* Búsquedas de alojamiento ya filtradas según el nivel del presupuesto */
+const AL_FILTRO=[{ord:"price",pun:70,est:[]},{ord:"review_score_and_price",pun:80,est:[]},{ord:"bayesian_review_score",pun:90,est:[4,5]}];
+function busquedaAloj(x){
+  const nv=Math.max(0,Math.min(2,+x.nivel||0)),F=AL_FILTRO[nv],mon=/^[A-Z]{3}$/.test(x.moneda||"")?x.moneda:"ARS";
+  const cityQ=String(x.loc||"").trim(),conPais=/argentina|chile|uruguay|brasil|bolivia|paraguay|per[uú]/i.test(cityQ);
+  const tope=+x.precio>0?Math.round(+x.precio*1.3):0,pers=Math.max(1,+x.pers||2),f=[`review_score=${F.pun}`];
+  F.est.forEach(e=>f.push(`class=${e}`));
+  if(tope)f.push(`price=${mon}-min-${tope}-1`);
+  const ss=conPais?cityQ:cityQ+", Argentina",fechas=x.ci&&x.co?`&checkin=${x.ci}&checkout=${x.co}`:"";
+  const booking=`https://www.booking.com/searchresults.es.html?ss=${enc(ss)}${fechas}&group_adults=${pers}&no_rooms=${Math.ceil(pers/2)}&selected_currency=${mon}&order=${F.ord}&nflt=${enc(f.join(";"))}`;
+  const a=[];if(x.ci&&x.co)a.push(`checkin=${x.ci}`,`checkout=${x.co}`);
+  a.push(`adults=${pers}`);
+  if(tope&&mon==="ARS")a.push(`price_max=${tope}`);
+  if(nv>=1)a.push(`room_types%5B%5D=${enc("Entire home/apt")}`);
+  if(nv===2)a.push("superhost=true");
+  const airbnb=`https://www.airbnb.com.ar/s/${enc(ss)}/homes?${a.join("&")}`;
+  const fil=[`puntaje ${F.pun/10}+`];if(F.est.length)fil.push("4 o 5 estrellas");
+  if(tope)fil.push(`hasta ${String(tope).replace(/\B(?=(\d{3})+(?!\d))/g,".")} ${mon} por noche`);
+  fil.push(nv===0?"ordenado por precio":nv===1?"ordenado por puntaje y precio":"ordenado por puntaje");
+  return {booking,airbnb,filtros:fil.join(", ").replace(/^./,c=>c.toUpperCase())};
+}
+const irLink=u=>/^https?:$/.test(location.protocol)&&location.hostname!=="localhost"&&location.hostname!=="127.0.0.1"?"/ir?u="+encodeURIComponent(u):u;
 function alojHTML(o,n,f){
   const A=o.alojamientos||[];if(!A.length)return "";
   const tot=A.reduce((s,a)=>s+(+a.noches||0),0);
@@ -1442,8 +1580,8 @@ function alojHTML(o,n,f){
     const loc=a.localidad||"",cityQ=loc.split(",")[0];
     let ci="",co="";if(f&&f.desde){const d=parse(f.desde);d.setDate(d.getDate()+off);ci=iso(d);d.setDate(d.getDate()+(+a.noches||1));co=iso(d);}
     off+=(+a.noches||0);
-    const bq=`https://www.booking.com/searchresults.es.html?ss=${enc(cityQ)}${ci?`&checkin=${ci}&checkout=${co}`:""}&group_adults=${pers}&no_rooms=${Math.ceil(pers/2)}`;
-    const aq=`https://www.airbnb.com.ar/s/${enc(cityQ)}/homes${ci?`?checkin=${ci}&checkout=${co}&adults=${pers}`:`?adults=${pers}`}`;
+    const bs=busquedaAloj({loc:loc||cityQ,ci,co,pers,precio:+a.precio_noche||0,moneda:o.moneda||S.plan.moneda,nivel:S.plan.nivel||0});
+    const bq=irLink(bs.booking),aq=irLink(bs.airbnb);
     const nombre=saved?saved.nombre:a.id?a.nombre:"";
     const rk="rev|"+norm((nombre||a.nombre||"")+"|"+loc);
     const rq=nombre?`"${nombre}" ${cityQ} opiniones reseñas`:`mejores ${/econ/i.test(a.nombre||"")?"alojamientos económicos":"hoteles"} ${cityQ} opiniones de huéspedes`;
@@ -1451,10 +1589,11 @@ function alojHTML(o,n,f){
       <span class="meta">${esc(loc)}, ${+a.noches||0} ${+a.noches===1?"noche":"noches"}${ci?`, del ${esc(shortDate(ci))} al ${esc(shortDate(co))}`:""}${+a.precio_noche?`, aprox. ${money(a.precio_noche,o.moneda||S.plan.moneda)} la noche`:""}</span></div>
       <div class="links">${saved&&safeUrl(saved.link)?`<a href="${esc(safeUrl(saved.link))}" target="_blank" rel="noopener noreferrer">Tu reel guardado</a>`:""}
       <a href="${gmSearch((nombre?nombre+" ":"alojamiento ")+loc)}" target="_blank" rel="noopener noreferrer">Ver en Google Maps</a>
-      ${saved?"":`<a href="${esc(bq)}" target="_blank" rel="noopener noreferrer">Buscar en Booking</a><a href="${esc(aq)}" target="_blank" rel="noopener noreferrer">Buscar en Airbnb</a>`}</div>
+      ${saved?"":`<a href="${esc(bq)}" target="_blank" rel="noopener noreferrer">Buscar en Booking</a><a href="${esc(aq)}" target="_blank" rel="noopener noreferrer">Buscar en Airbnb</a><button type="button" class="clearf" data-copy="${esc(bs.booking)}">Copiar enlace de Booking</button><button type="button" class="clearf" data-copy="${esc(bs.airbnb)}">Copiar enlace de Airbnb</button>`}</div>
+      ${saved?"":`<p class="meta">Filtros ya aplicados: ${esc(bs.filtros)}.</p>`}
       ${S.web[rk]?webHTML(rk,"No encontré reseñas."):S.mcp?`<button class="clearf" data-rev="${esc(rk)}" data-q="${esc(rq)}">${nombre?"Ver reseñas":"Ver opciones con buenas reseñas"}</button>`:""}</div>`;
   }).join("")}${tot!==n?`<p class="check">Ojo: las noches suman ${tot} y el viaje tiene ${n}. Revisalo antes de reservar.</p>`:""}
-  <p class="hint">Los enlaces no le dicen a Booking ni a Airbnb que venís de esta app. Para abrirlos en incógnito, mantené apretado el enlace y elegí «Abrir en pestaña de incógnito».</p>`;
+  <p class="hint">Las búsquedas salen con los filtros de este presupuesto y pasan por un redireccionador que no manda desde qué página venís. Una página web no puede abrir el incógnito por sí sola: en la computadora, clic derecho en el enlace y «Abrir en ventana de incógnito»; en el celular, mantené apretado el enlace y elegí «Abrir en pestaña de incógnito», o tocá «Copiar enlace» y pegalo en una pestaña de incógnito.</p>`;
 }
 const TIPO_PARADA={salida:"Salida",paso:"Noche de paso",base:"Base",llegada:"Llegada"};
 const okLL=p=>p&&isFinite(+p.lat)&&isFinite(+p.lng)&&Math.abs(+p.lat)>0.01&&Math.abs(+p.lat)<=90&&Math.abs(+p.lng)<=180;
@@ -1482,6 +1621,7 @@ function rutaHTML(o){
   }
   const AL=alertasRuta(o,o.desde||S.plan.desde,o.hasta||S.plan.hasta);
   return `${AL.length?`<label>Avisos para esta ruta y destino</label>${alertasHTML(AL)}`:""}<label>Ruta${hi?`, ${hi.toLocaleString("es-AR")} h de manejo a la ida`:""}</label>${paradasHTML(r.ida)}
+  ${mapaSlot(o)}
   <a class="rtlink" href="${gmDir(r.ida)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver la ida en Google Maps</a>
   ${same?`<p class="hint" style="margin-top:0">Vuelta por el mismo camino${hi?`, ${hi.toLocaleString("es-AR")} h`:""}.</p>`:`<label>Vuelta${hv?`, ${hv.toLocaleString("es-AR")} h`:""}</label>${paradasHTML(vu)}<a class="rtlink" href="${gmDir(vu)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver la vuelta en Google Maps</a>`}
   ${zona}`;
@@ -1824,6 +1964,17 @@ applyTheme(getTheme());
 $("#themeBtn").onclick=()=>{const i=THEMES.findIndex(x=>x[0]===getTheme());applyTheme(THEMES[(i+1)%3][0]);};
 
 /* ---------- Eventos ---------- */
+document.addEventListener("click",e=>{
+  const c=e.target.closest&&e.target.closest("[data-copy]");if(!c)return;
+  const t=c.textContent;
+  (navigator.clipboard?navigator.clipboard.writeText(c.dataset.copy):Promise.reject()).then(()=>{c.textContent="Enlace copiado";},()=>{c.textContent="No pude copiar";}).finally(()=>setTimeout(()=>{c.textContent=t;},2000));
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("[data-mapsel]");if(!b)return;
+  const [k,i]=b.dataset.mapsel.split("|"),M=S.mapa[k];if(!M)return;
+  M.sel=+i||0;mapaPintar(k);
+  const nb=[...document.querySelectorAll("[data-mapsel]")].find(x=>x.dataset.mapsel===k+"|"+(+i||0));if(nb)nb.focus();
+});
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;render();window.scrollTo(0,0);});
 $("#fab").onclick=()=>S.tab==="viajes"?openTrip(null):openAdd();
 init();

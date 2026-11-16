@@ -151,3 +151,20 @@ test("/api/ia: con imagenes usa Claude si hay clave; con DeepSeek solo avisa y n
     assert.equal(urls[0], "https://api.anthropic.com/v1/messages");
   } finally { globalThis.fetch = f; }
 });
+
+test("/ir redirige solo a Booking, Airbnb y Google Maps, sin referrer y sin guardar nada", async () => {
+  const w = await cargarWorker();
+  const pedir = (u) => w.fetch(new Request("https://x.test/ir?u=" + encodeURIComponent(u)), {});
+  for (const ok of ["https://www.booking.com/searchresults.es.html?ss=Merlo", "https://www.airbnb.com.ar/s/Merlo/homes?adults=2", "https://www.google.com/maps/dir/?api=1&origin=a&destination=b"]) {
+    const r = await pedir(ok);
+    assert.equal(r.status, 302, ok);
+    assert.equal(r.headers.get("location"), ok);
+    assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  }
+  for (const mal of ["https://evil.example/", "https://www.booking.com.evil.example/x", "http://www.booking.com/x", "javascript:alert(1)", "https://user@www.booking.com/x", "https://www.booking.com:8443/x", "no es url"]) {
+    assert.equal((await pedir(mal)).status, 400, mal);
+  }
+  assert.equal((await w.fetch(new Request("https://x.test/ir"), {})).status, 400);
+  assert.equal((await w.fetch(new Request("https://x.test/ir?u=https%3A%2F%2Fwww.booking.com%2F", { method: "POST" }), {})).status, 405);
+});

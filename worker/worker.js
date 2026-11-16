@@ -120,6 +120,21 @@ async function api(req, env, url) {
   return resp({ code: "no_encontrado" }, 404);
 }
 
+// /ir?u=<enlace>: redirige a la búsqueda ya armada sin pasar el origen (Referrer-Policy: no-referrer).
+// Solo https, sin usuario ni puerto, y solo estos sitios. No guarda nada ni usa la sesión.
+const IR_HOSTS = new Set(["www.booking.com", "www.airbnb.com.ar", "www.airbnb.com", "www.google.com"]);
+function ir(req, url) {
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
+  const mal = () => new Response("enlace no permitido", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const u = url.searchParams.get("u") || "";
+  if (u.length > 2000) return mal();
+  let d;
+  try { d = new URL(u); } catch { return mal(); }
+  if (d.protocol !== "https:" || d.username || d.password || d.port || !IR_HOSTS.has(d.hostname)) return mal();
+  if (d.hostname === "www.google.com" && !d.pathname.startsWith("/maps")) return mal();
+  return new Response(null, { status: 302, headers: { location: d.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
+}
+
 const CABECERAS = {
   "content-type": "text/html; charset=utf-8",
   "x-content-type-options": "nosniff",
@@ -139,6 +154,7 @@ export default {
       await env.SITIO.put("index.html", html);
       return new Response("publicado " + html.length);
     }
+    if (url.pathname === "/ir") return ir(req, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
     const html = await env.SITIO.get("index.html");
