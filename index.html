@@ -871,7 +871,7 @@ function rankHTML(){
   const head=`<section class="card"><h2>¿Qué rinde más con tu plata?</h2><p class="sub">La app suma lo que cuesta cada base de punta a punta y la divide por los días que realmente disfrutás allá.</p>`;
   if(E.estado==="faltan")return head+`<p class="hint">Completá desde dónde salen y las fechas para comparar destinos.</p></section>`;
   if(E.estado==="geo")return head+`<p>Para medir kilómetros necesito ubicar tus lugares y tu punto de salida en el mapa (una sola vez; después se guarda).</p>
-    ${S.sample?`<button class="btn primary" id="geoGo"${S.geo.busy?" disabled":""} style="width:100%">${S.geo.busy?"Ubicando lugares…":"Ubicar mis lugares"}</button>`:`<p class="hint">Abrí la app desde Claude para ubicarlos.</p>`}
+    ${S.sample?`<button class="btn primary" id="geoGo"${S.geo.busy?" disabled":""} style="width:100%">${S.geo.busy?"Ubicando lugares…":"Ubicar mis lugares"}</button>`:`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas (copiá tu ID y cargalo en el Worker).":"Creá tu código en Cuentas para ubicarlos."}</p>`}
     <div class="status" aria-live="polite">${esc(S.geo.msg)}</div></section>`;
   const cur=P.moneda==="USD"?"USD":"ARS",cv=v=>cur==="USD"?money(v/prm().usd,"USD"):ars(v);
   const top=E.viables.slice(0,5);
@@ -1026,7 +1026,7 @@ function mcpErrTxt(e,srv,accion){
 }
 async function webBuscar(key,query,opts){
   const W=S.web[key]||{};if(W.loading||W.items)return;
-  if(!puedeWeb()){S.web[key]={err:"Para buscar en la web abrí la app desde Claude o con tu código de sincronización."};render();return;}
+  if(!puedeWeb()){S.web[key]={err:"Para buscar en la web creá tu código en Cuentas y activá la IA para ese código."};render();return;}
   S.web[key]={loading:true};render();
   if(!S.mcp){
     try{
@@ -1278,7 +1278,7 @@ function viewPlanear(){
   ${rankHTML()}
   ${P.foco?`<div class="focus"><span class="meta">Base fijada para las 3 opciones:</span><button class="xchip" id="focoX" aria-label="Quitar base fijada ${esc(P.foco)}">${esc(P.foco)} ✕</button></div>`:""}
   <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(P.ops?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
-  ${!S.sample?`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos, abrí la app desde Claude o creá tu código en Cuentas."}</p>`:""}
+  ${!S.sample?`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos creá tu código en Cuentas y activá la IA para ese código."}</p>`:""}
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
   <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
 }
@@ -1678,7 +1678,7 @@ function askHTML(){
   const rows=(A.ids||[]).map(id=>S.places.find(p=>p.id===id)).filter(Boolean);
   return `<div class="ask"><label for="askq">Preguntale a tus guardados</label>
   <div class="askrow"><input class="field" id="askq" value="${esc(A.q)}" placeholder="Ej: ¿qué guardé en Para viajar sobre lagos en Neuquén?">${A.q||A.respuesta?`<button class="btn" id="askx" aria-label="Limpiar consulta">✕</button>`:""}<button class="btn primary" id="askgo"${!S.sample||A.loading?" disabled":""}>${A.loading?"…":"Preguntar"}</button></div>
-  ${!S.sample?`<p class="hint">Disponible al abrir la app desde Claude.</p>`:""}
+  ${!S.sample?`<p class="hint">Requiere tu código con la IA activada (Cuentas).</p>`:""}
   ${A.err?`<p class="hint">${esc(A.err)}</p>`:""}
   ${A.respuesta?`<p class="answer">${esc(A.respuesta)}</p>${rows.map(rowHTML).join("")}<p class="hint"><button class="btn" id="askclear" style="min-height:34px;padding:4px 12px">Cerrar respuesta</button></p>`:""}
   </div>`;
@@ -1740,7 +1740,7 @@ function openPlace(p){
   openSheet(`<h2>Editar lugar</h2>${placeFields(p)}
     ${safeUrl(p.link)?`<p class="hint"><a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">Abrir el reel en Instagram</a>${p.cuenta?`, publicado por <a href="https://www.instagram.com/${esc(p.cuenta)}/" target="_blank" rel="noopener noreferrer">@${esc(p.cuenta)}</a>`:""}</p>`:""}
     <label>Fotos y fotogramas</label>${galHTML((p.fotos||[]).map(id=>[id,p.nombre]))}
-    ${S.assets?`<input class="field" id="fotoIn" type="file" accept="image/*" multiple aria-label="Agregar fotos o fotogramas del reel"><p class="hint">Sumá capturas del reel o fotos tuyas. Se guardan en tu app.</p>`:`<p class="hint">Abrí la app desde Claude para sumar fotos.</p>`}
+    ${S.assets?`<input class="field" id="fotoIn" type="file" accept="image/*" multiple aria-label="Agregar fotos o fotogramas del reel"><p class="hint">Sumá capturas del reel o fotos tuyas. Se guardan en tu app.</p>`:`<p class="hint">Las fotos todavía no están disponibles en la web.</p>`}
     <div class="status" id="st"></div>
     <div class="actions"><button class="btn danger" id="del">Eliminar</button><button class="btn" id="cancel">Cancelar</button><button class="btn primary" id="save">Guardar cambios</button></div>`,()=>{
     $("#cancel").onclick=closeSheet;S._sheetRefresh=null;
