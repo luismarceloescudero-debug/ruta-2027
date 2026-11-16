@@ -41,3 +41,113 @@ test("claveValida y primerJSON", async () => {
   assert.deepEqual(primerJSON('Acá va: {"titulo":"X"} listo'), { titulo: "X" });
   assert.equal(primerJSON("nada"), null);
 });
+
+// ---- /api/ia: motor DeepSeek, lista de codigos permitidos y tope diario ----
+const CLAVE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const hashDe = async (c) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ruta2027:" + c)))]
+  .map((b) => b.toString(16).padStart(2, "0")).join("");
+const cargarWorker = () => import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js"))).then((m) => m.default);
+
+// D1 de mentira: solo entiende la tabla de uso diario de la IA.
+const dbFalsa = () => {
+  const uso = new Map();
+  return { uso, prepare: (sql) => ({ bind: (...a) => ({
+    first: async () => { if (!/ia_uso/.test(sql)) return null; const k = a[0] + "|" + a[1]; uso.set(k, (uso.get(k) || 0) + 1); return { n: uso.get(k) }; },
+    run: async () => ({}), all: async () => ({ results: [] }) }) }) };
+};
+const pedir = (w, env, ruta, { clave = CLAVE, body, metodo = "POST" } = {}) =>
+  w.fetch(new Request("https://x.test" + ruta, { method: metodo, headers: { authorization: "Clave " + clave, "content-type": "application/json" },
+    body: metodo === "GET" ? undefined : JSON.stringify(body || {}) }), env);
+
+test("/api/estado: ia solo es true para un codigo permitido, y devuelve el id para pedir acceso", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const env = { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, DB: dbFalsa() };
+  assert.deepEqual(await (await pedir(w, env, "/api/estado", { metodo: "GET" })).json(), { ia: true, id: u });
+  const otra = "BCDEFGHIJKLMNOPQRSTUVWXYZA";
+  const r = await (await pedir(w, env, "/api/estado", { metodo: "GET", clave: otra })).json();
+  assert.equal(r.ia, false);
+  assert.equal(r.id, await hashDe(otra));
+  const sin = await w.fetch(new Request("https://x.test/api/estado"), env);
+  assert.deepEqual(await sin.json(), { ia: false });
+  assert.deepEqual(await (await pedir(w, { IA_USUARIOS: u, DB: dbFalsa() }, "/api/estado", { metodo: "GET" })).json(), { ia: false, id: u }, "sin ninguna clave de IA");
+});
+
+test("/api/ia rechaza codigos que no estan en IA_USUARIOS y no llama al modelo", async () => {
+  const w = await cargarWorker();
+  let llamadas = 0; const f = globalThis.fetch; globalThis.fetch = async () => { llamadas++; return new Response("{}"); };
+  try {
+    for (const lista of [undefined, "", "abc,def"]) {
+      const r = await pedir(w, { DEEPSEEK_API_KEY: "k", IA_USUARIOS: lista, DB: dbFalsa() }, "/api/ia", { body: { prompt: "hola" } });
+      assert.equal(r.status, 403, String(lista));
+      assert.equal((await r.json()).code, "ia_no_autorizada");
+    }
+    const sinClave = await w.fetch(new Request("https://x.test/api/ia", { method: "POST", body: "{}" }), { DEEPSEEK_API_KEY: "k", DB: dbFalsa() });
+    assert.equal(sinClave.status, 401);
+    const sinIA = await pedir(w, { IA_USUARIOS: await hashDe(CLAVE), DB: dbFalsa() }, "/api/ia", { body: { prompt: "hola" } });
+    assert.equal(sinIA.status, 503);
+    assert.equal(llamadas, 0);
+  } finally { globalThis.fetch = f; }
+});
+
+test("/api/ia llama a DeepSeek con la clave del servidor y devuelve el JSON", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const vistos = []; const f = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { vistos.push({ url: String(url), init });
+    return new Response(JSON.stringify({ choices: [{ message: { content: '```json\n{"dias":[{"d":1}]}\n```' } }] })); };
+  try {
+    const env = { DEEPSEEK_API_KEY: "sk-secreta", IA_USUARIOS: u + ",otro", DB: dbFalsa() };
+    const r = await pedir(w, env, "/api/ia", { body: { prompt: "Armá un itinerario" } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { result: { dias: [{ d: 1 }] } });
+    assert.equal(vistos.length, 1);
+    assert.equal(vistos[0].url, "https://api.deepseek.com/chat/completions");
+    assert.equal(vistos[0].init.headers.authorization, "Bearer sk-secreta");
+    const cuerpo = JSON.parse(vistos[0].init.body);
+    assert.equal(cuerpo.messages[0].role, "user");
+    assert.match(cuerpo.messages[0].content, /Armá un itinerario/);
+    assert.match(cuerpo.messages[0].content, /JSON válido/);
+    assert.ok(cuerpo.model && cuerpo.max_tokens <= 8000);
+    const conModelo = await pedir(w, { ...env, IA_MODELO: "otro-modelo" }, "/api/ia", { body: { prompt: "x" } });
+    assert.equal(conModelo.status, 200);
+    assert.equal(JSON.parse(vistos[1].init.body).model, "otro-modelo");
+  } finally { globalThis.fetch = f; }
+});
+
+test("/api/ia: tope diario por codigo y errores del modelo", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  let modo = "ok"; const f = globalThis.fetch;
+  globalThis.fetch = async () => modo === "ok" ? new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }))
+    : modo === "429" ? new Response("", { status: 429 }) : modo === "500" ? new Response("", { status: 500 })
+    : new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "texto sin json" } }] }));
+  try {
+    const env = { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, IA_TOPE_DIA: "2", DB: dbFalsa() };
+    assert.equal((await pedir(w, env, "/api/ia", { body: { prompt: "a" } })).status, 200);
+    assert.equal((await pedir(w, env, "/api/ia", { body: { prompt: "b" } })).status, 200);
+    const tope = await pedir(w, env, "/api/ia", { body: { prompt: "c" } });
+    assert.equal(tope.status, 429);
+    assert.equal((await tope.json()).code, "tope_diario");
+    for (const [m, st, code] of [["429", 429, "rate_limited"], ["500", 502, "ia_error"], ["texto", 502, "invalid_json"]]) {
+      modo = m; const r = await pedir(w, { ...env, IA_TOPE_DIA: "99", DB: dbFalsa() }, "/api/ia", { body: { prompt: "z" } });
+      assert.equal(r.status, st, m); const cuerpo = await r.json(); assert.equal(cuerpo.code, code, m);
+      if (m === "texto") assert.deepEqual([cuerpo.fin, cuerpo.largo], ["stop", 14]);
+    }
+  } finally { globalThis.fetch = f; }
+});
+
+test("/api/ia: con imagenes usa Claude si hay clave; con DeepSeek solo avisa y no gasta el tope", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const img = { type: "image/png", data: "AAAA" };
+  const f = globalThis.fetch; const urls = [];
+  globalThis.fetch = async (url) => { urls.push(String(url)); return new Response(JSON.stringify({ content: [{ type: "text", text: '{"ok":1}' }] })); };
+  try {
+    const db = dbFalsa();
+    const solo = await pedir(w, { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, DB: db }, "/api/ia", { body: { prompt: "x", images: [img] } });
+    assert.equal(solo.status, 422); assert.equal((await solo.json()).code, "sin_imagenes");
+    assert.equal(db.uso.size, 0);
+    assert.equal(urls.length, 0);
+    const ambos = await pedir(w, { DEEPSEEK_API_KEY: "k", ANTHROPIC_API_KEY: "a", IA_USUARIOS: u, DB: dbFalsa() }, "/api/ia", { body: { prompt: "x", images: [img] } });
+    assert.equal(ambos.status, 200);
+    assert.deepEqual(await ambos.json(), { result: { ok: 1 } });
+    assert.equal(urls[0], "https://api.anthropic.com/v1/messages");
+  } finally { globalThis.fetch = f; }
+});

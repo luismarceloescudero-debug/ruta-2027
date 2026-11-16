@@ -1,6 +1,6 @@
 # Continuidad — Ruta 2027
 
-## Estado al 14/11/2026
+## Estado al 16/11/2026
 
 **Fase 0 hecha** (repo y red de seguridad):
 - `safeUrl()` bloquea links `javascript:`, `data:`, `http:` y otros en reels guardados, lugares importados por IA y
@@ -26,8 +26,29 @@
 - `fueraDeClaude()` imita `window.claude.use` con el Worker: datos en D1 por código de sincronización (pestaña Cuentas,
   "Tus dispositivos": crear código / usar código), IA por `/api/ia`.
 - Worker con D1 `ruta-2027` (tabla `docs`) y KV `ruta-2027-sitio`. La CI prueba la API en vivo después de publicar.
-- La IA fuera de Claude queda apagada hasta cargar el secreto `ANTHROPIC_API_KEY` en el Worker (tiene costo por uso;
-  decisión del dueño). Sin él, la app oculta esas funciones.
+- La IA fuera de Claude queda apagada hasta cargar una clave de modelo en el Worker (ahora `DEEPSEEK_API_KEY`) y la
+  lista `IA_USUARIOS`. Sin eso, la app oculta esas funciones.
+
+**Fase 3, parte 1 hecha en el codigo (16/11, rama `fase-3-ia-deepseek`, sin publicar todavia):**
+- `/api/ia` usa DeepSeek (`DEEPSEEK_API_KEY`, secreto ya cargado por el dueño en el Worker). Modelo por defecto
+  `deepseek-chat`, cambiable con `IA_MODELO` (ids vigentes por confirmar en la doc de DeepSeek). Claude solo si hay
+  `ANTHROPIC_API_KEY` y el pedido trae imagenes (DeepSeek no lee imagenes: responde 422 `sin_imagenes`).
+- Bloqueo: solo los ids en el secreto `IA_USUARIOS` (hashes separados por coma) usan la IA; sin lista, nadie. El id de cada
+  codigo lo muestra `/api/estado` y la app en Cuentas > Tus dispositivos.
+- Tope diario por codigo en la tabla D1 `ia_uso` (30 por defecto, `IA_TOPE_DIA`). Esquema en `worker/schema.sql`.
+- 24 tests en verde (5 nuevos del Worker, con fetch y D1 simulados).
+
+**ACTUALIZACION 16/11 (tarde): la IA ya esta encendida en vivo.** Worker redeployado por API (tabla `ia_uso` creada,
+secretos `DEEPSEEK_API_KEY` e `IA_USUARIOS`). Comparacion de modelos y fuentes en `docs/specs/fase-3-investigador.md`.
+Modelo por defecto `deepseek-chat` (ID valido confirmado); `deepseek-v4-pro` tambien existe pero necesita
+`IA_MAX_TOKENS=24000` y tarda 2 min. `IA_USUARIOS` tiene hoy solo un codigo de PRUEBA (hash fb91569c…); cuando el dueño
+copie su ID desde Cuentas, agregarlo y sacar el de prueba. El Worker en vivo ya tiene el codigo de esta rama; falta mergear
+el PR para que `main` coincida (el merge publica `index.html` con el ID visible en Cuentas).
+
+**(Historico) Falta para encenderla, en este orden:** 1) crear la tabla `ia_uso` en la D1 `ruta-2027`; 2) redesplegar el Worker
+conservando los bindings y secretos; 3) el dueño abre la app en `ruta-2027.mescudero.workers.dev`, crea su codigo y
+copia su ID; 4) cargar `IA_USUARIOS` con ese ID; 5) probar en vivo; 6) comparar en 3 itinerarios reales los modelos
+gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge a main (publica por OIDC).
 
 ## Decisiones del dueño
 
@@ -40,7 +61,7 @@
 
 ## Qué sigue
 
-- **Fase 3 (la que sigue):** búsqueda web (`/api/web` con Firecrawl), agendar con `.ics` en vez de Google Calendar, y
+- **Fase 3 (en curso; la IA ya va por DeepSeek, ver arriba):** búsqueda web (`/api/web` con Firecrawl), agendar con `.ics` en vez de Google Calendar, y
   fotos en R2. **Antes de cargar `ANTHROPIC_API_KEY`:** `/api/ia` acepta cualquier código bien formado y cualquiera puede
   inventar uno; hay que limitarla a una lista de códigos permitidos (secreto `IA_USUARIOS` con los hashes) para que nadie
   gaste la cuenta. Igual para `/api/web`. También poner un tope total de datos por código y de códigos nuevos por día.
