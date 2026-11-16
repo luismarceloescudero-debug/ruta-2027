@@ -91,3 +91,9 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Se copiaron del artefacto de Claude a D1 (cuenta del dueño): 455 lugares (kind "place"), 2 viajes (kind "trip") y el doc "geo_cache". No pasó por GitHub (repo público, datos personales).
 - Las notas se resumieron (no son las originales del reel). Los datos viven solo en D1; no hay export en el repo.
 - Pendiente: mergear PR #3 (zonas sin lugares + layout ancho), recargar la web y revisar a ojo; zonas de otros países; `/api/web`.
+
+## 16/11 — Exportar presupuestos + diseño por dispositivo (PR #3)
+- Exportar: `exportarOpciones(plan, lugares, web, fecha)` arma JSON + Markdown con pedido de auditoría, suma real de costos vs total declarado, alojamientos, lugares y resultados de búsqueda (links por `safeUrl`). Botones «Copiar las 3 opciones» y «Descargar archivo» bajo cada opción. Test: tests/js/exportar.test.js. Para auditar: adjuntar el JSON en el chat.
+- Diseño (skill impeccable, comando adapt): teléfono <768 barra inferior; tablet ≥768 riel lateral de 92 px y formulario en 2 columnas; compu ≥1200 menú lateral de 236 px, Planear en dos paneles (formulario fijo a la izquierda, 3 presupuestos a la derecha) y Lugares/Tips/Viajes en grilla. Verificado con Chrome en 390/820/1440 px: sin desborde horizontal.
+- Detector: 2 avisos viejos (borde izquierdo de `.trip`, franjas de la ruta del hero). No se tocaron.
+- No verificado: gestos táctiles reales, Safari/iOS, landscape de teléfono.

@@ -66,7 +66,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .lane{position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--ruta) 0 34px,transparent 34px 60px) center/100% 4px no-repeat}
 
 main{max-width:760px;margin:0 auto;padding:16px 16px 140px}
-@media (min-width:1000px){main{max-width:1120px}.plan-cols{columns:2;column-gap:18px}.plan-cols>*{break-inside:avoid}}
+
 .notice{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--muted);margin-bottom:14px}
 .notice:empty{display:none}
 
@@ -103,6 +103,45 @@ nav.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1
 nav.tabs button[aria-current="page"]{color:var(--ink);font-weight:700}
 nav.tabs button[aria-current="page"] svg{background:var(--ruta);color:#172033}
 .fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:6;background:var(--lake);color:var(--on-lake);border:0;border-radius:999px;padding:14px 20px;font-weight:700;font-size:16px;box-shadow:var(--shadow);cursor:pointer}
+
+/* Multidispositivo: teléfono (barra abajo), tablet (riel lateral), compu (menú lateral y dos paneles) */
+:root{--rail:0px}
+body{padding-left:var(--rail)}
+.plan-empty{display:none}
+@media (min-width:768px){
+  :root{--rail:92px}
+  nav.tabs{top:0;right:auto;bottom:0;width:var(--rail);flex-direction:column;justify-content:flex-start;align-items:stretch;gap:6px;padding:20px 8px calc(20px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px));border-top:0;border-right:1px solid var(--line)}
+  nav.tabs button{flex:none;max-width:none;width:100%;border-radius:14px;padding:8px 2px 8px}
+  nav.tabs button:hover{background:var(--card2)}
+  .fab{bottom:24px;right:24px}
+  .hero-in{max-width:none;padding:22px 32px 0}
+  .hero h1{font-size:clamp(36px,4vw,52px)}
+  main{max-width:1320px;padding:28px 32px 56px}
+  .plan-cols{columns:2;column-gap:18px}.plan-cols>*{break-inside:avoid}
+  #view[data-tab="viajes"]{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;align-items:start}
+  #view[data-tab="viajes"] .trip{margin-bottom:0}
+  #view[data-tab="viajes"] .empty{grid-column:1/-1}
+  #view[data-tab="cuentas"]{max-width:760px}
+}
+@media (min-width:1200px){
+  :root{--rail:236px}
+  nav.tabs{padding:24px 14px}
+  nav.tabs button{flex-direction:row;justify-content:flex-start;gap:12px;padding:11px 14px;font-size:16px}
+  nav.tabs svg{padding:0}
+  nav.tabs button[aria-current="page"]{background:var(--ruta);color:#172033}
+  nav.tabs button[aria-current="page"] svg{background:none}
+  .plan-split{display:grid;grid-template-columns:minmax(380px,460px) minmax(0,1fr);gap:28px;align-items:start}
+  .plan-cols{columns:1;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding:0 6px 8px 0;scrollbar-width:thin}
+  .plan-out{min-width:0}
+  .plan-empty{display:block;border:2px dashed var(--line);border-radius:18px;padding:40px 32px;color:var(--muted)}
+  .plan-empty h2{margin:0 0 8px;color:var(--ink);font-size:24px}
+  .plan-empty p{margin:0;max-width:44ch}
+  #view[data-tab="lugares"]>section{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:28px;align-items:start}
+  #view[data-tab="lugares"]>section>.region{grid-column:1/-1}
+  #view[data-tab="tips"]{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:28px;align-items:start}
+  #view[data-tab="tips"]>.toolbar,#view[data-tab="tips"]>.region,#view[data-tab="tips"]>.empty{grid-column:1/-1}
+}
+@media (min-width:1200px) and (min-height:900px){.hero .stats{padding-bottom:70px}}
 
 /* Hojas */
 dialog{border:0;border-radius:16px;padding:0;width:min(560px,100vw - 24px);max-height:88vh;background:var(--card);color:var(--ink)}
@@ -501,7 +540,7 @@ function render(){
   $("#fab").hidden=S.tab==="planear"||S.tab==="cuentas";
   const ae=document.activeElement,aeId=ae&&ae.id&&$("#view").contains(ae)?ae.id:null;
   let selS=null;try{selS=aeId?ae.selectionStart:null;}catch{}
-  const v=$("#view");
+  const v=$("#view");v.dataset.tab=S.tab;
   if(S.mode==="loading"&&!S.places.length){v.innerHTML=`<div class="empty">Cargando tus escapadas…</div>`;return;}
   if(S.tab==="planear")v.innerHTML=viewPlanear();
   else if(S.tab==="lugares")v.innerHTML=viewLugares();
@@ -1135,7 +1174,7 @@ function viewPlanear(){
   const busy=(P.lv||[]).some(Boolean);
   const E=P.excl||[];
   return `<div class="plan-top"><h2 class="wide">Armá tu escapada</h2>${dirty?`<button class="btn ghost" id="pClear">Limpiar todo</button>`:""}</div>
-  <div class="plan-cols"><section class="card c-money">
+  <div class="plan-split"><div class="plan-cols"><section class="card c-money">
     <h2>¿Cuánto querés gastar?</h2><p class="sub">Total del viaje para todos: traslados, alojamiento, comidas y actividades.</p>
     <div class="seg" role="group" aria-label="Tipo de presupuesto"><button data-modo="max" aria-pressed="${P.modo==="max"}">Tope máximo</button><button data-modo="aprox" aria-pressed="${P.modo==="aprox"}">Aproximado</button></div>
     <div class="money"><input class="field" id="pMonto" inputmode="numeric" placeholder="Ej: 800000" value="${esc(P.monto)}" aria-label="Presupuesto">
@@ -1160,7 +1199,7 @@ function viewPlanear(){
   <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(P.ops?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
   ${!S.sample?`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos, abrí la app desde Claude o creá tu código en Cuentas."}</p>`:""}
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
-  ${P.ops?opsHTML():""}`;
+  <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
 }
 const money=(v,c)=>`${c} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
 function exportarOpciones(P,places,web,fecha){
