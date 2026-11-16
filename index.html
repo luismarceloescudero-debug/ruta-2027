@@ -119,6 +119,7 @@ textarea.field{min-height:96px;resize:vertical}
 .two>div{min-width:0}
 .field{min-width:0;max-width:100%}
 .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.exp{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
 .btn{border-radius:10px;padding:11px 16px;min-height:44px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700}
 .btn.primary{background:var(--lake);border-color:var(--lake);color:var(--on-lake)}
 .btn.danger{color:var(--roca);border-color:currentColor;margin-right:auto}
@@ -1162,6 +1163,39 @@ function viewPlanear(){
   ${P.ops?opsHTML():""}`;
 }
 const money=(v,c)=>`${c} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
+function exportarOpciones(P,places,web,fecha){
+  const ops=(P.ops||[]).map((o,i)=>o?{o,i}:null).filter(Boolean);
+  if(!ops.length)return null;
+  const f=n=>Math.round(Number(n)||0).toLocaleString("es-AR");
+  const opciones=ops.map(({o,i})=>({
+    nivel:NIVELES[i][0],titulo:o.titulo||"",destino:o.destino||"",fechas:o.fechas||"",resumen:o.resumen||"",
+    moneda:o.moneda||P.moneda,total:+o.total||0,entra:!!o.entra,
+    costos:(o.costos||[]).map(c=>({concepto:String(c.concepto||""),monto:+c.monto||0})),
+    alojamientos:(o.alojamientos||[]).map(a=>({nombre:a.nombre||"",localidad:a.localidad||"",noches:+a.noches||0,precio_noche:+a.precio_noche||0,rol:a.rol||""})),
+    lugares:(o.lugares||[]).map(id=>places.find(p=>p.id===id)).filter(Boolean).map(p=>({id:p.id,nombre:p.nombre,localidad:p.localidad||"",provincia:p.provincia||"",link:safeUrl(p.link)})),
+    itinerario:o.itinerario||"",reservas:o.reservas||[],ahorro:o.ahorro||""
+  }));
+  const busquedas=Object.entries(web||{}).filter(([,w])=>w&&Array.isArray(w.items)).map(([k,w])=>({clave:k,items:w.items.map(x=>({url:safeUrl(x.url),title:String(x.title||""),desc:String(x.desc||"")})).filter(x=>x.url)})).filter(b=>b.items.length);
+  const plan={monto:P.monto,moneda:P.moneda,personas:P.personas,salida:P.salida,transporte:P.transporte,desde:P.desde,hasta:P.hasta,modo:P.modo,paises:P.paises||[],descartadas:P.excl||[]};
+  const pedido="Auditá estas ofertas de viaje. Para cada opción: 1) comprobá que la suma de los costos listados dé el total declarado; 2) revisá si cada precio, alojamiento, distancia y fecha es verosímil y marcá lo que parezca inventado o desactualizado; 3) decime qué dato falta confirmar antes de reservar; 4) devolvé una tabla con ✔ / ✖ por opción y un veredicto de una línea.";
+  const json={app:"ruta2027",tipo:"presupuestos",v:1,fecha,pedido,plan,opciones,busquedas};
+  const L=[`# Ruta 2027: presupuestos para auditar`,``,`**Pedido:** ${pedido}`,``,
+    `## Datos del viaje`,`- Presupuesto: ${plan.moneda} ${f(plan.monto)} (${plan.modo==="max"?"tope máximo":"aproximado"}), ${plan.personas||1} persona(s)`,
+    `- Sale de: ${plan.salida||"sin dato"}, en ${plan.transporte||"sin dato"}`,`- Fechas: ${plan.desde||"?"} al ${plan.hasta||"?"}`,``];
+  opciones.forEach(o=>{
+    const suma=o.costos.reduce((s,c)=>s+c.monto,0);
+    L.push(`## ${o.nivel}: ${o.titulo}`,`${o.destino}${o.fechas?", "+o.fechas:""}`,``,o.resumen,``,`| Concepto | Monto |`,`|---|---|`);
+    o.costos.forEach(c=>L.push(`| ${c.concepto} | ${o.moneda} ${f(c.monto)} |`));
+    L.push(`| **Total declarado** | **${o.moneda} ${f(o.total)}** |`,``,`Suma de los costos listados: ${o.moneda} ${f(suma)}${Math.round(suma)===Math.round(o.total)?"":" (NO coincide con el total declarado)"}.`,`Entra en el presupuesto: ${o.entra?"sí":"no"}.`,``);
+    if(o.alojamientos.length){L.push(`Alojamientos:`);o.alojamientos.forEach(a=>L.push(`- ${a.nombre||"sin nombre"} (${a.localidad}), ${a.noches} noches${a.precio_noche?`, aprox. ${o.moneda} ${f(a.precio_noche)} la noche`:""}`));L.push(``);}
+    if(o.lugares.length){L.push(`Lugares guardados que usa:`);o.lugares.forEach(p=>L.push(`- ${p.nombre} (${[p.localidad,p.provincia].filter(Boolean).join(", ")})${p.link?" "+p.link:""}`));L.push(``);}
+    if(o.itinerario)L.push(`Itinerario:`,o.itinerario,``);
+    if(o.reservas.length){L.push(`Para reservar:`);o.reservas.forEach(r=>L.push(`- ${r}`));L.push(``);}
+    if(o.ahorro)L.push(`Para ahorrar: ${o.ahorro}`,``);
+  });
+  if(busquedas.length){L.push(`## Resultados de búsqueda`);busquedas.forEach(b=>{L.push(`### ${b.clave}`);b.items.forEach(x=>L.push(`- ${x.title}: ${x.url}${x.desc?" ("+x.desc+")":""}`));L.push(``);});}
+  return {json,md:L.join("\n")};
+}
 function opsHTML(){
   const P=S.plan,ops=P.ops,n=nights(P.desde,P.hasta)||1,lv=P.lv||[];
   const now=Date.now();
@@ -1199,6 +1233,7 @@ function opsHTML(){
     ${o.ahorro?`<p class="hint"><b>Para ahorrar:</b> ${esc(o.ahorro)}</p>`:""}
     ${zonas.length?`<div class="discard"><span class="meta">¿No te gusta esta zona? Descartala y busco otra, sin dejar afuera el resto de la región:</span><div>${zonas.map(z=>`<button class="xchip" data-excl="${esc(z)}">Descartar ${esc(exclLabel(z))}</button>`).join("")}</div></div>`:""}
     <div class="actions"><button class="btn" data-regen="${P.nivel}">${["Otra opción económica","Otra opción equilibrada","Otra opción de confort"][P.nivel]}</button><button class="btn primary" id="saveProp">Guardar como viaje</button></div>
+    <div class="exp"><span class="meta">Para analizar con otra IA o auditar:</span><button class="btn ghost" id="expCopy">Copiar las 3 opciones</button><button class="btn ghost" id="expJson">Descargar archivo</button><span class="meta" id="expSt" aria-live="polite"></span></div>
   </section>`;
 }
 function perTxt(){const P=S.plan,n=nights(P.desde,P.hasta);return P.monto?`${money(P.monto,P.moneda)}${P.personas>1?`, ${money(P.monto/P.personas,P.moneda)} por persona`:""}${n?`, ${money(P.monto/n,P.moneda)} por noche`:""}`:"&nbsp;";}
@@ -1243,6 +1278,13 @@ function bindPlanear(){
   const sel=document.querySelector('.chip[aria-pressed="true"]');if(sel){const bx=sel.parentElement;bx.scrollLeft=sel.offsetLeft-bx.offsetLeft-bx.clientWidth/2+sel.clientWidth/2;}
   const ar=$("#armar");if(ar)ar.onclick=armar;
   const sp=$("#saveProp");if(sp)sp.onclick=saveProp;
+  const ec=$("#expCopy"),ej=$("#expJson");
+  if(ec||ej){
+    const hacer=()=>exportarOpciones(S.plan,S.places,S.web,new Date().toISOString());
+    const st=t=>{const e=$("#expSt");if(e)e.textContent=t;};
+    if(ec)ec.onclick=async()=>{const x=hacer();if(!x)return;try{await navigator.clipboard.writeText(x.md);st("Copiado. Pegalo en otra IA.");}catch{st("Este navegador no dejó copiar. Usá Descargar archivo.");}};
+    if(ej)ej.onclick=()=>{const x=hacer();if(!x)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(x.json,null,1)],{type:"application/json"}));a.download="ruta2027-presupuestos-"+x.json.fecha.slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();st("Archivo descargado.");};
+  }
   document.querySelectorAll(".result [data-place]").forEach(b=>b.onclick=()=>openPlace(S.places.find(p=>p.id===b.dataset.place)));
 }
 function catalog(list,extra){
