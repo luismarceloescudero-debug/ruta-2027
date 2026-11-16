@@ -105,14 +105,17 @@ async function api(req, env, url) {
     } else {
       r = await fetch("https://api.deepseek.com/chat/completions", { method: "POST",
         headers: { authorization: "Bearer " + env.DEEPSEEK_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({ model: env.IA_MODELO || MODELO_DEEPSEEK, max_tokens: 8000, stream: false, messages: [{ role: "user", content: texto }] }) });
+        body: JSON.stringify({ model: env.IA_MODELO || MODELO_DEEPSEEK, max_tokens: Math.min(Number(env.IA_MAX_TOKENS) || 8000, 32000), stream: false, messages: [{ role: "user", content: texto }] }) });
       leer = (j) => (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
     }
     if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
     if (!r.ok) return resp({ code: "ia_error" }, 502);
     let j; try { j = await r.json(); } catch { return resp({ code: "ia_error" }, 502); }
-    const out = primerJSON(leer(j));
-    return out === null ? resp({ code: "invalid_json" }, 502) : resp({ result: out });
+    const crudo = leer(j), out = primerJSON(crudo);
+    if (out !== null) return resp({ result: out });
+    // Sin JSON: se informa por que (fin "length" = el modelo gasto los tokens antes de responder) sin devolver su texto.
+    const fin = (j.choices && j.choices[0] && j.choices[0].finish_reason) || j.stop_reason || null;
+    return resp({ code: "invalid_json", fin, largo: crudo.length }, 502);
   }
   return resp({ code: "no_encontrado" }, 404);
 }

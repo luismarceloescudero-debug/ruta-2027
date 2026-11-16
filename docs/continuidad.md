@@ -38,7 +38,14 @@
 - Tope diario por codigo en la tabla D1 `ia_uso` (30 por defecto, `IA_TOPE_DIA`). Esquema en `worker/schema.sql`.
 - 24 tests en verde (5 nuevos del Worker, con fetch y D1 simulados).
 
-**Falta para encenderla (en este orden):** 1) crear la tabla `ia_uso` en la D1 `ruta-2027`; 2) redesplegar el Worker
+**ACTUALIZACION 16/11 (tarde): la IA ya esta encendida en vivo.** Worker redeployado por API (tabla `ia_uso` creada,
+secretos `DEEPSEEK_API_KEY` e `IA_USUARIOS`). Comparacion de modelos y fuentes en `docs/specs/fase-3-investigador.md`.
+Modelo por defecto `deepseek-chat` (ID valido confirmado); `deepseek-v4-pro` tambien existe pero necesita
+`IA_MAX_TOKENS=24000` y tarda 2 min. `IA_USUARIOS` tiene hoy solo un codigo de PRUEBA (hash fb91569c…); cuando el dueño
+copie su ID desde Cuentas, agregarlo y sacar el de prueba. El Worker en vivo ya tiene el codigo de esta rama; falta mergear
+el PR para que `main` coincida (el merge publica `index.html` con el ID visible en Cuentas).
+
+**(Historico) Falta para encenderla, en este orden:** 1) crear la tabla `ia_uso` en la D1 `ruta-2027`; 2) redesplegar el Worker
 conservando los bindings y secretos; 3) el dueño abre la app en `ruta-2027.mescudero.workers.dev`, crea su codigo y
 copia su ID; 4) cargar `IA_USUARIOS` con ese ID; 5) probar en vivo; 6) comparar en 3 itinerarios reales los modelos
 gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge a main (publica por OIDC).

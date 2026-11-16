@@ -118,7 +118,7 @@ test("/api/ia: tope diario por codigo y errores del modelo", async () => {
   let modo = "ok"; const f = globalThis.fetch;
   globalThis.fetch = async () => modo === "ok" ? new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }))
     : modo === "429" ? new Response("", { status: 429 }) : modo === "500" ? new Response("", { status: 500 })
-    : new Response(JSON.stringify({ choices: [{ message: { content: "texto sin json" } }] }));
+    : new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "texto sin json" } }] }));
   try {
     const env = { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, IA_TOPE_DIA: "2", DB: dbFalsa() };
     assert.equal((await pedir(w, env, "/api/ia", { body: { prompt: "a" } })).status, 200);
@@ -128,7 +128,8 @@ test("/api/ia: tope diario por codigo y errores del modelo", async () => {
     assert.equal((await tope.json()).code, "tope_diario");
     for (const [m, st, code] of [["429", 429, "rate_limited"], ["500", 502, "ia_error"], ["texto", 502, "invalid_json"]]) {
       modo = m; const r = await pedir(w, { ...env, IA_TOPE_DIA: "99", DB: dbFalsa() }, "/api/ia", { body: { prompt: "z" } });
-      assert.equal(r.status, st, m); assert.equal((await r.json()).code, code, m);
+      assert.equal(r.status, st, m); const cuerpo = await r.json(); assert.equal(cuerpo.code, code, m);
+      if (m === "texto") assert.deepEqual([cuerpo.fin, cuerpo.largo], ["stop", 14]);
     }
   } finally { globalThis.fetch = f; }
 });
