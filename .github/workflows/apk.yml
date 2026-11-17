@@ -1,0 +1,40 @@
+name: APK
+
+# Arma el APK de la app (movil/) en los servidores de Expo (EAS) y deja el enlace de descarga.
+# Se corre a mano: Actions -> APK -> Run workflow. Necesita el secreto EXPO_TOKEN (cuenta gratis de expo.dev).
+# Cada corrida gasta 1 de las compilaciones gratis de Android del mes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    defaults:
+      run:
+        working-directory: movil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Falta EXPO_TOKEN
+        if: ${{ env.EXPO_TOKEN == '' }}
+        run: |
+          echo "::error::Cargá el secreto EXPO_TOKEN en Settings > Secrets and variables > Actions."
+          exit 1
+      - run: npm ci
+      - run: npm test
+      - name: Vincular el proyecto con la cuenta de Expo
+        run: npx --yes eas-cli@latest init --non-interactive --force
+      - name: Compilar APK
+        run: |
+          npx --yes eas-cli@latest build --platform android --profile apk --non-interactive --wait --json > build.json
+          URL=$(node -e "const b=require('./build.json');console.log((Array.isArray(b)?b[0]:b).artifacts.buildUrl)")
+          echo "### APK listo" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Descargar Ruta 2027.apk]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: $URL"
