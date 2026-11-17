@@ -155,4 +155,4 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 ## 17/11: APK con EAS desde GitHub Actions
 - `.github/workflows/apk.yml` (manual: Actions → APK → Run workflow) + `movil/eas.json` (perfil `apk` = APK interno; `production` = AAB para Play Store). Necesita el secreto `EXPO_TOKEN` (cuenta gratis expo.dev; plan gratis: 15 builds Android/mes). El enlace de descarga queda en el resumen de la corrida.
 - Cambios de la web NO necesitan APK nuevo (la app muestra la web publicada). Solo cambios nativos (pestañas, ícono, permisos).
-- Pendiente: íconos propios (hoy son los de plantilla de Expo). Sin probar todavía: primera corrida (puede pedir generar keystore de Android; si falla en modo no interactivo, correr una vez `npx eas-cli build -p android --profile apk` desde cualquier PC con la cuenta).
+- Íconos propios (escudo "27" sobre noche y montañas, 17/11) en `movil/assets/`; splash con el escudo. Sin probar todavía: primera corrida (puede pedir generar keystore de Android; si falla en modo no interactivo, correr una vez `npx eas-cli build -p android --profile apk` desde cualquier PC con la cuenta).
