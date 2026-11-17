@@ -11,8 +11,9 @@ const SITIO = "https://ruta-2027.mescudero.workers.dev";
 const FONDO = "#0B1426";
 
 function abrirAfuera(url: string) {
-  if (destino(url, SITIO) === "sistema") Linking.openURL(url).catch(() => {});
-  else WebBrowser.openBrowserAsync(url).catch(() => {});
+  const d = destino(url, SITIO);
+  if (d === "sistema") Linking.openURL(url).catch(() => {});
+  else if (d === "navegador") WebBrowser.openBrowserAsync(url).catch(() => {});
 }
 
 export default function Web({ webRef, onMessage }: { webRef: RefObject<WebRef | null>; onMessage: (data: string) => void }) {

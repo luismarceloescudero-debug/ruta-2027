@@ -16,7 +16,12 @@ const casos: [string, string][] = [
   [S + "/ir?u=https%3A%2F%2Fbooking.com", "navegador"],
   ["mailto:a@b.com", "sistema"],
   ["geo:-24.78,-65.41?q=Salta", "sistema"],
-  ["intent://scan/#Intent;scheme=zxing;end", "sistema"],
+  ["intent://scan/#Intent;scheme=zxing;end", "bloqueado"],
+  ["file:///sdcard/x", "bloqueado"],
+  ["javascript:alert(1)", "bloqueado"],
+  ["https://ruta-2027.mescudero.workers.dev:x@evil.com/", "navegador"],
+  ["https://usuario@ruta-2027.mescudero.workers.dev/", "navegador"],
+  ["sms:+5492611234567", "sistema"],
   ["tel:+5492611234567", "sistema"],
 ];
 for (const [url, esperado] of casos) {
