@@ -1288,6 +1288,7 @@ function viewPlanear(){
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
   <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
 }
+const totFilas=(cs,def)=>Array.isArray(cs)&&cs.length?cs.reduce((a,c)=>a+Math.sign(+c.monto||0)*Math.round(Math.abs(+c.monto||0)),0):def;
 const money=(v,c)=>`${c} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
 function exportarOpciones(P,places,web,fecha){
   const ops=(P.ops||[]).map((o,i)=>o?{o,i}:null).filter(Boolean);
@@ -1328,7 +1329,7 @@ function opsHTML(){
   const cmp=`<div class="cmp" role="tablist" aria-label="Tres presupuestos">${[0,1,2].map(i=>{const o=ops[i],on=i===P.nivel;
     if(!o)return `<div class="cmpcard t${i}${on?" on":""}${lv[i]?" loading":""}" data-card="${i}"><button role="tab" class="cmpsel" data-nivel="${i}" aria-selected="${on}"><span class="lvl">${NIVELES[i][0]}</span>${lv[i]?`<span class="sk w80"></span><span class="sk w60"></span><span class="sk w70"></span>`:`<span>Sin opción</span>`}</button></div>`;
     return `<div class="cmpcard t${i}${on?" on":""}${now-(o._t||0)<800?" enter":""}" data-card="${i}"><button role="tab" class="cmpsel" data-nivel="${i}" aria-selected="${on}">
-    <span class="lvl">${NIVELES[i][0]}</span><b>${money(o.total,o.moneda||P.moneda)}</b>
+    <span class="lvl">${NIVELES[i][0]}</span><b>${money(totFilas(o.costos,+o.total||0),o.moneda||P.moneda)}</b>
     <span>${esc(baseLoc(o)||(o.destino||"").split(",")[0])}</span><span>${(o.lugares||[]).length} de tus lugares</span>
     <span class="badge ${o.entra&&!(P.modo==="max"&&+o.total>+P.monto)?"ok":"no"}">${o.entra&&!(P.modo==="max"&&+o.total>+P.monto)?"Entra":"Se pasa"}</span></button>
     <button class="cmpx" data-drop="${i}" aria-label="Descartar ${NIVELES[i][0].toLowerCase()} y buscar otra">✕</button></div>`;}).join("")}</div>`;
@@ -1336,7 +1337,7 @@ function opsHTML(){
   if(!o)return cmp+`<section class="card result t${P.nivel}">${lv[P.nivel]?`<p><span class="spin" aria-hidden="true"></span> Armando la opción ${NIVELES[P.nivel][0].toLowerCase()}…</p>`:`<p>${esc(P.lvErr&&P.lvErr[P.nivel]||"No salió esta opción.")}</p><button class="btn" data-regen="${P.nivel}">Intentar de nuevo</button>`}</section>`;
   const cur=o.moneda||P.moneda;
   const ps=(o.lugares||[]).map(id=>S.places.find(p=>p.id===id)).filter(Boolean);
-  const tot=+o.total||0,sobra=Number(P.monto)-tot;
+  const tot=totFilas(o.costos,+o.total||0),sobra=Number(P.monto)-tot;
   const bl=baseLoc(o),bp=baseProv(o)||(ps.find(p=>norm(p.localidad).includes(norm(bl)))||{}).provincia||"";
   const zonas=[bl?"l:"+bl:"",bp?"p:"+bp:""].filter(z=>z&&!(P.excl||[]).includes(z));
   return `${cmp}<section class="card result t${P.nivel}${now-(o._t||0)<800||now-(P._navT||0)<500?" enter":""}">
@@ -1470,8 +1471,9 @@ async function runLevel(i,prompt){
       }
       o._t=Date.now();P.ops[i]=o;setTimeout(()=>reelsBuscar(o),0);break;
     }catch(e){
-      const c=e&&e.code;P.ops[i]=null;
+      const c=e&&e.code;
       P.lvErr[i]=msgIA(c,"armar presupuestos","No salió esta opción.");
+      if(P.ops[i])P.err=P.lvErr[i]+" Queda la opción anterior.";
       break;
     }
   }
@@ -1481,7 +1483,7 @@ async function genLevel(i,focus){
   const P=S.plan;if(P.lv&&P.lv[i])return;
   P.ops=P.ops||[null,null,null];
   const prompt=levelPrompt(i);
-  P.ops[i]=null;if(focus)P.nivel=i;
+  if(focus)P.nivel=i;
   await runLevel(i,prompt);
 }
 async function armar(){
@@ -1661,7 +1663,13 @@ const iaDe=o=>o._ia?(o._ia.v||o._ia):o;
 const baseIA=o=>{if(!o._ia)return o;const b={...o};RUTA_IA.forEach(k=>delete b[k]);return Object.assign(b,clon(iaDe(o)));};
 const guardarIA=o=>{if(!o._ia)o._ia={v:clon(Object.fromEntries(RUTA_IA.filter(k=>k in o).map(k=>[k,o[k]]))),no:RUTA_IA.filter(k=>!(k in o))};};
 // Vuelve exactamente a lo de la IA: borra lo que no existía y lo que agregó la ruta elegida
-const restaurarIA=o=>{if(o._ia){RUTA_IA.forEach(k=>delete o[k]);Object.assign(o,clon(iaDe(o)));}delete o._ia;delete o.rutaInfo;delete o.rutaSel;delete o.notaRuta;};
+const restaurarIA=o=>{if(o._ia){RUTA_IA.forEach(k=>delete o[k]);Object.assign(o,clon(iaDe(o)));}delete o._ia;delete o.rutaInfo;delete o.rutaSel;delete o.notaRuta;delete o.rutaAplic;};
+// Al cargar: chips (rutaSel) y costos tienen que ser la misma ruta; si un cálculo quedó a medias, vuelve a lo de la IA
+function coherenciaRuta(o){if(!o||typeof o!=="object")return;if(o.rutaSel&&(o.rutaAplic!==undefined?o.rutaAplic!==JSON.stringify(o.rutaSel):!o.notaRuta))restaurarIA(o);}
+// Detalle de servicios de la IA: solo objetos y tipos esperados
+function sanearDetalle(d){if(!d||typeof d!=="object"||Array.isArray(d))return null;const T=v=>typeof v==="string"?v:"",A=v=>(Array.isArray(v)?v:typeof v==="string"&&v.trim()?[v]:[]).filter(x=>typeof x==="string"&&x.trim());
+  return {puntos:(Array.isArray(d.puntos)?d.puntos:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)),servicios:(Array.isArray(d.servicios)?d.servicios:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)).map(x=>({tramo:T(x.tramo),horas:Number.isFinite(+x.horas)?+x.horas:0,combustible:A(x.combustible),paradores:A(x.paradores),gomerias:A(x.gomerias),aviso:T(x.aviso)})),consejos:T(d.consejos)};}
+(S.plan.ops||[]).forEach(o=>{if(o&&typeof o==="object"){coherenciaRuta(o);if("detalle"in o)o.detalle=sanearDetalle(o.detalle);}});
 const nombreSent=(v,dir)=>!v||v.id==="principal"?"la ruta principal":v.id==="directa"?"la ruta directa":v.id==="chile"?"Chile"+(v.sal&&v.ent?` (cruce ${dir==="ida"?v.sal:v.ent}, regreso ${dir==="ida"?v.ent:v.sal})`:""):String(v.nombre||v.id);
 const notaRutaTxt=(vI,vV)=>`Ruta elegida: ida por ${nombreSent(vI,"ida")} y vuelta por ${nombreSent(vV,"vuelta")}. El resumen y el itinerario día a día los escribió la IA para su ruta original: ajustalos.`;
 // Nombre de una noche de paso: el de la ciudad, o el km aproximado (nada inventado)
@@ -1678,8 +1686,8 @@ function alojDeRuta(al,a){
 function aplicarRuta(o,a,P,error,nota,aprox){
   const cola={ida:a.ida.paradas.filter(p=>p.tipo==="paso"),vuelta:a.vuelta.paradas.filter(p=>p.tipo==="paso")};
   a.costos.forEach(c=>{const m=/^Noche de paso \((ida|vuelta)\) en /.exec(c.concepto);if(m){const t=cola[m[1]].shift();if(t)c.concepto=`Noche de paso (${m[1]}) en ${/^Noche de paso, /.test(t.lugar)?t.lugar.slice(15):t.lugar.split(",")[0]}`;}});
-  o.costos=a.costos;o.total=a.total;o.ruta={ida:a.ida.paradas,vuelta:a.vuelta.paradas};o.detalle=null;
-  o.alojamientos=alojDeRuta(o.alojamientos,a);
+  o.costos=a.costos;o.total=totFilas(a.costos,a.total);o.ruta={ida:a.ida.paradas,vuelta:a.vuelta.paradas};o.detalle=null;
+  o.alojamientos=alojDeRuta(o.alojamientos,a);o.rutaAplic=JSON.stringify(o.rutaSel);
   const monto=+P.monto||0;o.entra=!a.noEntra&&(!monto||(P.modo==="max"?a.total<=monto:a.total<=monto*1.15));
   o.notaRuta=nota;
   o.rutaInfo={calc:"",real:a.real&&!error,noEntra:!!a.noEntra,nochesBase:a.nochesBase,hmax:a.hmax,nombresAprox:!!aprox,ida:{km:a.ida.km,horas:a.ida.horas,noches:a.ida.noches},vuelta:{km:a.vuelta.km,horas:a.vuelta.horas,noches:a.vuelta.noches}};
@@ -1837,6 +1845,7 @@ function rutaHTML(o,elegir){
   ${zona}`;
 }
 function servHTML(d){
+  d=sanearDetalle(d)||{servicios:[],consejos:""};
   const L=(arr,q)=>(arr||[]).length?arr.map(x=>`<a href="${gmSearch(q+" "+x)}" target="_blank" rel="noopener noreferrer">${esc(x)}</a>`).join(", "):`<span class="meta">sin datos confiables</span>`;
   return `<label>Servicios en la ruta</label>${(d.servicios||[]).map(s=>`<div class="serv"><b>${esc(s.tramo||"")}</b>${+s.horas?` <span class="meta">${s.horas} h</span>`:""}
     <div><span class="meta">Combustible:</span> ${L(s.combustible,"estación de servicio")}</div>
@@ -1848,6 +1857,7 @@ function servHTML(d){
 }
 async function detalle(i){
   const P=S.plan,o=P.ops&&P.ops[i];if(!o||P.detLoading)return;
+  if(!S.sample){P.err=msgIA("ia_no_autorizada","ver servicios");render();return;}
   P.detLoading=true;render();
   const ps=(o.lugares||[]).map(id=>S.places.find(p=>p.id===id)).filter(Boolean);
   const prompt=`Para esta escapada ${P.transporte==="auto"?"en auto":"en "+P.transporte} en Argentina, devolvé información de ruta.
@@ -1859,8 +1869,8 @@ Para cada tramo de ida y de vuelta (si la vuelta es igual, no repitas), listá l
 Respondé SOLO con JSON: {"puntos":[{"id":"","lat":0,"lng":0}],"servicios":[{"tramo":"A → B","horas":0,"combustible":[""],"paradores":[""],"gomerias":[""],"aviso":""}],"consejos":"2 frases"}`;
   try{
     const d=await S.sample.json(prompt,{modelTier:"default"});
-    o.detalle={puntos:Array.isArray(d&&d.puntos)?d.puntos:[],servicios:Array.isArray(d&&d.servicios)?d.servicios:[],consejos:(d&&d.consejos)||""};
-  }catch(e){P.err=e&&e.code==="rate_limited"?"Claude está ocupado. Esperá un minuto.":"No pude traer los servicios en ruta. Probá de nuevo.";}
+    o.detalle=sanearDetalle(d)||{puntos:[],servicios:[],consejos:""};
+  }catch(e){P.err=msgIA(e&&e.code,"ver servicios","No pude traer los servicios en ruta. Probá de nuevo.");}
   P.detLoading=false;savePlan();render();
 }
 
@@ -1869,7 +1879,7 @@ async function saveProp(){
   const cur=r.moneda||P.moneda;
   const costos=(r.costos||[]).map(c=>`${c.concepto}: ${money(c.monto,cur)}`).join("\n");
   const t={id:newId("t"),kind:"trip",createdAt:Date.now(),nombre:r.titulo,nivel:r.nivel||NIVELES[P.nivel][0],desde:P.desde,hasta:P.hasta,region:"",presupuesto:money(P.monto,P.moneda),total:money(r.total,cur),salida:P.salida,lugares:r.lugares||[],
-    checklist:(r.reservas||[]).map(x=>({t:x,ok:false})),alojamientos:r.alojamientos||[],ruta:r.ruta||null,detalle:r.detalle||null,destino:r.destino||"",notaRuta:r.notaRuta||"",precios:+r.total?[{f:hoyISO(),total:Math.round(+r.total),cur,nota:"estimado al guardar"}]:[],
+    checklist:(r.reservas||[]).map(x=>({t:x,ok:false})),alojamientos:r.alojamientos||[],ruta:r.ruta||null,detalle:sanearDetalle(r.detalle),personas:P.personas||2,destino:r.destino||"",notaRuta:r.notaRuta||"",precios:+r.total?[{f:hoyISO(),total:Math.round(+r.total),cur,nota:"estimado al guardar"}]:[],
     itinerario:`${r.notaRuta?r.notaRuta+"\n\n":""}${r.resumen||""}\n\n${r.itinerario||""}\n\nCostos estimados (${r.nivel||""})\n${costos}\nTotal: ${money(r.total,cur)}${r.ahorro?"\n\nPara ahorrar: "+r.ahorro:""}`};
   try{await saveItem(t);S.tab="viajes";render();window.scrollTo(0,0);}
   catch{P.err="No se pudo guardar el viaje. Probá de nuevo.";render();}
@@ -2088,7 +2098,7 @@ function openTrip(t){
   openSheet(`<h2>${isNew?"Nuevo viaje":esc(t.nombre)}</h2>${!isNew&&t.notaRuta?`<p class="check">${esc(t.notaRuta)}</p>`:""}${tripForm(t)}
     ${!isNew?`<label>Para reservar</label><div id="chkl">${chkHTML(t)}</div>
     <div class="askrow" style="margin-top:8px"><input class="field" id="chkNew" placeholder="Agregar algo para reservar o llevar"><button class="btn" id="chkAdd">Agregar</button></div>`:""}
-    ${!isNew&&(t.alojamientos||[]).length?alojHTML(t,nights(t.desde,t.hasta),{desde:t.desde,pers:2}):""}
+    ${!isNew&&(t.alojamientos||[]).length?alojHTML(t,nights(t.desde,t.hasta),{desde:t.desde,pers:Math.max(1,+t.personas||2)}):""}
     ${!isNew&&t.ruta?rutaHTML(t):""}
     ${!isNew&&t.detalle?servHTML(t.detalle):""}
     ${!isNew?gcalTripHTML(t):""}

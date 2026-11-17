@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const M = cargar(["ajusteViaje", "aplicarRuta", "restaurarIA", "guardarIA", "baseIA", "iaDe", "clon", "RUTA_IA", "alojDeRuta",
+const M = cargar(["ajusteViaje", "aplicarRuta", "totFilas", "restaurarIA", "guardarIA", "baseIA", "iaDe", "clon", "RUTA_IA", "alojDeRuta",
   "variantesRuta", "varianteChile", "pasosChile", "viaChile", "nochesEnRuta", "puntoEnFrac", "nochesLinea", "notaRutaTxt",
   "nombreSent", "osrmRuta", "kmTramo", "hav", "PASOS", "okPt", "PRM_DEF", "esPasoAl", "idxBase", "lugarNoche"], {});
 const r = M.PRM_DEF;
@@ -169,7 +169,7 @@ function chequear(e, conVuelta, cv, aj, N, vI, vV, mon, tr, h, pers, rl, vs) {
   try {
     M.guardarIA(o2); M.aplicarRuta(o2, aProp, P, false, M.notaRutaTxt(vI, vV), false);
   } catch (x) { return falla("EXCEPCION aplicarRuta: " + x.message, ctx); }
-  if (Math.abs(o2.total - aProp.total) > 1e-6) falla("o.total != a.total", ctx);
+  if (Math.abs(o2.total - aProp.total) > (aProp.costos.length / 2 + 1e-6)) falla("o.total != a.total", ctx);
   o2.costos.forEach((c) => { if (/undefined|NaN|null/.test(c.concepto) || !Number.isFinite(c.monto)) falla("costo aplicado invalido " + c.concepto, ctx); });
   const nPasoCostos = o2.costos.filter((c) => /noche[s]? de paso/i.test(c.concepto)).length;
   if (nPasoCostos !== pasos.length) falla("costos paso aplicados != paradas", ctx);
