@@ -34,7 +34,7 @@ jobs:
           else
             npx --yes eas-cli@latest build:view "$BUILD" --json > b.json
           fi
-          node -e "const b=require('./b.json');const x=Array.isArray(b)?b[0]:b;console.log('estado:',x.status);console.log('error:',JSON.stringify(x.error||null));(x.logFiles||[]).forEach(u=>console.log('LOG',u))" | tee resumen.txt
+          node -e "const b=require('./b.json');const x=Array.isArray(b)?b[0]:b;console.log('estado:',x.status);console.log('error:',JSON.stringify(x.error||null));console.log('campos:',Object.keys(x).join(','));const urls=new Set();JSON.stringify(x,(k,v)=>{if(typeof v==='string'&&/^https:.*log/i.test(v))urls.add(v);return v});[...(x.logFiles||[]),...urls].forEach(u=>console.log('LOG',u))" | tee resumen.txt
           for u in $(grep '^LOG ' resumen.txt | cut -d' ' -f2); do
             curl -fsSL "$u" | tail -c 20000 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{s.split('\n').forEach(l=>{try{const j=JSON.parse(l);if(j.msg)console.log((j.phase||'')+' | '+j.msg.trim())}catch{console.log(l)}})})" | tail -80
           done
