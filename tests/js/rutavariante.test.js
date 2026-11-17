@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const M = cargar(["ajusteViaje", "puntoEnFrac", "nochesEnRuta", "kmTramo", "variantesRuta", "viaChile", "hav", "PASOS", "okPt", "PRM_DEF"], {});
+const M = cargar(["ajusteViaje", "puntoEnFrac", "nochesEnRuta", "kmTramo", "variantesRuta", "viaChile", "hav", "PASOS", "okPt", "PRM_DEF", "nochesLinea", "esPasoAl", "idxBase"], {});
 const r = M.PRM_DEF;
 const P = { transporte: "auto", horas: 7, personas: 2 };
 // El caso del dueño: Mendoza, noche en Neuquén, base Villa Traful (11,6 h a la ida).
@@ -104,14 +104,19 @@ test("fechas fijas: las noches de paso extra se restan a las de la base y puede 
   const ob = { ...o, alojamientos: [{ rol: "Noche de paso", localidad: "Neuquén", noches: 1, precio_noche: 70000 }, { rol: "Base", localidad: "Villa Traful", noches: 2, precio_noche: 100000 }] };
   const a = plano(M.ajusteViaje(ob, V("chile"), V("chile"), P, r, real));
   assert.strictEqual(a.nochesBase.antes, 2);
-  assert.strictEqual(a.nochesBase.ahora, 2 - (a.ida.noches + a.vuelta.noches - 2));
+  // la IA tenía 1 noche de paso (fila de alojamientos): la base pierde las que sobran sobre esa
+  assert.strictEqual(a.nochesBase.ahora, 2 - (a.ida.noches + a.vuelta.noches - 1));
   assert.strictEqual(a.noEntra, true);
   const l = a.costos.find((c) => /^Noches en Villa Traful/.test(c.concepto));
   assert.ok(l && l.ajuste && l.monto === -200000);
   assert.ok(Math.abs(a.total - sumaCostos(a)) < 1e-6);
   const b = plano(M.ajusteViaje(ob, V("directa"), V("directa"), { ...P, horas: 12 }, r, real));
-  assert.strictEqual(b.nochesBase.ahora, 4);
+  assert.strictEqual(b.nochesBase.ahora, 3);
   assert.strictEqual(b.noEntra, false);
+  // con fechas fijas, noches de paso + base es constante (3 = 1 + 2)
+  assert.strictEqual(b.ida.noches + b.vuelta.noches + b.nochesBase.ahora, 3);
+  assert.strictEqual(a.ida.noches + a.vuelta.noches + a.nochesBase.ahora, 3);
+  assert.match(b.costos.find((c) => /^Noches en Villa Traful/.test(c.concepto)).concepto, /2 → 3 \(el camino es más corto\)/);
 });
 
 test("el sentido que sigue por la ruta principal conserva las paradas y la ciudad de noche de la IA", () => {
