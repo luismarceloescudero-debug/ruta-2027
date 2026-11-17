@@ -1,90 +1,72 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import * as WebBrowser from "expo-web-browser";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { WebView, type WebViewNavigation } from "react-native-webview";
-import { destino } from "./src/destino";
+import Planear from "./src/Planear";
+import Web from "./src/Web";
+import { jsInyectar } from "./src/plan";
 
-const SITIO = "https://ruta-2027.mescudero.workers.dev";
-const FONDO = "#0B1426";
-
-function abrirAfuera(url: string) {
-  if (destino(url, SITIO) === "sistema") Linking.openURL(url).catch(() => {});
-  else WebBrowser.openBrowserAsync(url).catch(() => {});
-}
+type Pestana = "planear" | "app";
 
 export default function App() {
-  const web = useRef<ComponentRef<typeof WebView>>(null);
-  const puedeVolver = useRef(false);
-  const [fallo, setFallo] = useState(false);
+  const [tab, setTab] = useState<Pestana>("planear");
+  const [web, setWeb] = useState<{ n: number; js?: string }>({ n: 0 }); // WebView se crea al primer uso; n nuevo = recarga con el plan
+  const [visitada, setVisitada] = useState(false);
 
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!puedeVolver.current) return false;
-      web.current?.goBack();
-      return true;
-    });
-    return () => sub.remove();
+  const verPresupuestos = useCallback((json: string) => {
+    setWeb((w) => ({ n: w.n + 1, js: jsInyectar(json) }));
+    setVisitada(true);
+    setTab("app");
   }, []);
 
-  const permitir = useCallback((req: { url: string }) => {
-    if (destino(req.url, SITIO) === "adentro") return true;
-    abrirAfuera(req.url);
-    return false;
-  }, []);
-
-  const onNav = useCallback((n: WebViewNavigation) => {
-    puedeVolver.current = n.canGoBack;
-  }, []);
-
-  const reintentar = () => {
-    setFallo(false);
-    web.current?.reload();
+  const irApp = () => {
+    setVisitada(true);
+    setTab("app");
   };
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.raiz}>
+      <SafeAreaView style={styles.raiz} edges={["top", "left", "right", "bottom"]}>
         <StatusBar style="light" />
-        <WebView
-          ref={web}
-          source={{ uri: SITIO }}
-          style={[styles.web, fallo && styles.oculto]}
-          containerStyle={styles.web}
-          javaScriptEnabled
-          domStorageEnabled
-          pullToRefreshEnabled
-          setSupportMultipleWindows={false}
-          allowsBackForwardNavigationGestures
-          onShouldStartLoadWithRequest={permitir}
-          onNavigationStateChange={onNav}
-          onLoadStart={() => setFallo(false)}
-          onError={() => setFallo(true)}
-          onHttpError={(e: { nativeEvent: { statusCode: number } }) => e.nativeEvent.statusCode >= 500 && setFallo(true)}
-        />
-        {fallo && (
-          <View style={styles.error}>
-            <Text style={styles.titulo}>No se pudo cargar Ruta 2027</Text>
-            <Text style={styles.texto}>Revisá tu conexión a internet e intentá de nuevo.</Text>
-            <Pressable style={styles.boton} onPress={reintentar} accessibilityRole="button">
-              <Text style={styles.botonTexto}>Reintentar</Text>
-            </Pressable>
+        <View style={styles.cuerpo}>
+          <View style={[styles.cuerpo, tab !== "planear" && styles.oculto]}>
+            <Planear onVer={verPresupuestos} />
           </View>
-        )}
+          {visitada && (
+            <View style={[styles.cuerpo, tab !== "app" && styles.oculto]}>
+              <Web key={web.n} activa={tab === "app"} js={web.js} />
+            </View>
+          )}
+        </View>
+        <View style={styles.barra} accessibilityRole="tablist">
+          <Tab titulo="Planear" activa={tab === "planear"} onPress={() => setTab("planear")} />
+          <Tab titulo="App" activa={tab === "app"} onPress={irApp} />
+        </View>
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
 
+function Tab({ titulo, activa, onPress }: { titulo: string; activa: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: activa }}
+      style={({ pressed }) => [styles.tab, (activa || pressed) && styles.tabActiva]}
+    >
+      <Text style={[styles.tabTexto, activa && styles.tabTextoActivo]}>{titulo}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  raiz: { flex: 1, backgroundColor: FONDO },
-  web: { flex: 1, backgroundColor: FONDO },
-  oculto: { opacity: 0 },
-  error: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: FONDO, alignItems: "center", justifyContent: "center", padding: 24 },
-  titulo: { color: "#fff", fontSize: 20, fontWeight: "600", marginBottom: 8, textAlign: "center" },
-  texto: { color: "#B8C2D6", fontSize: 15, marginBottom: 24, textAlign: "center" },
-  boton: { backgroundColor: "#fff", paddingHorizontal: 28, paddingVertical: 12, borderRadius: 10 },
-  botonTexto: { color: FONDO, fontSize: 16, fontWeight: "600" },
+  raiz: { flex: 1, backgroundColor: "#0B1426" },
+  cuerpo: { flex: 1 },
+  oculto: { display: "none" },
+  barra: { flexDirection: "row", backgroundColor: "#16233F", borderTopWidth: 1, borderTopColor: "#243556" },
+  tab: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", borderTopWidth: 3, borderTopColor: "transparent" },
+  tabActiva: { borderTopColor: "#FFC857" },
+  tabTexto: { color: "#9CC4F0", fontSize: 15, fontWeight: "600" },
+  tabTextoActivo: { color: "#FFC857" },
 });
