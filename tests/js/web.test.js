@@ -82,7 +82,7 @@ test("/api/web: exige clave y permiso, busca con la clave del servidor, registra
     return new Response(JSON.stringify({ results: [{ title: "Hotel", url: "https://booking.com/h", content: "Desde $90.000" }] })); }, async () => {
     assert.equal((await w.fetch(new Request("https://x.test/api/web", { method: "POST", body: "{}" }), env)).status, 401);
     assert.equal((await pedir(w, { ...env, IA_USUARIOS: "otro" }, "/api/web", { body: { q: "x" } })).status, 403);
-    assert.equal((await pedir(w, { IA_USUARIOS: u, DB: db, SITIO: kv }, "/api/web", { body: { q: "x" } })).status, 503);
+    assert.equal((await pedir(w, { IA_USUARIOS: u, WEB_KEYLESS: "no", DB: db, SITIO: kv }, "/api/web", { body: { q: "x" } })).status, 503);
     assert.equal((await pedir(w, env, "/api/web", { body: { q: "a" } })).status, 400, "consulta muy corta");
     const r = await pedir(w, env, "/api/web", { body: { q: "hoteles Merlo San Luis", tipo: "reseñas" } });
     assert.equal(r.status, 200);
@@ -154,4 +154,23 @@ test("correrChequeos: revisa los servicios, guarda cada resultado y limpia lo vi
     assert.equal(s.ok, false); assert.ok(s.fallas.includes("enlaces")); assert.ok(Array.isArray(s.chequeos));
     assert.doesNotMatch(JSON.stringify(s), /instagram|ok\.example/);
   });
+});
+
+test("sin clave, la búsqueda usa Tavily en modo keyless (sin Authorization); con clave usa Bearer", async () => {
+  const { buscarWeb } = await modulo();
+  const vistos = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { vistos.push({ url, h: o.headers }); return new Response(JSON.stringify({ results: [{ url: "https://ejemplo.com/a", title: "A", content: "x" }] }), { status: 200 }); };
+  try {
+    const r1 = await buscarWeb({}, "cabañas Merlo", 3, []);
+    assert.equal(r1.prov, "tavily_keyless");
+    assert.equal(r1.resultados.length, 1);
+    assert.equal(vistos[0].url, "https://api.tavily.com/search");
+    assert.equal(vistos[0].h["x-tavily-access-mode"], "keyless");
+    assert.equal(vistos[0].h.authorization, undefined);
+    const r2 = await buscarWeb({ TAVILY_API_KEY: "tvly-k" }, "cabañas Merlo", 3, []);
+    assert.equal(r2.prov, "tavily");
+    assert.equal(vistos[1].h.authorization, "Bearer tvly-k");
+    assert.equal(vistos[1].h["x-tavily-access-mode"], undefined);
+  } finally { globalThis.fetch = real; }
 });

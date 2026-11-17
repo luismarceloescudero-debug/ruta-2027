@@ -64,10 +64,11 @@ export function primerJSON(t) {
 }
 
 // ---------- Búsqueda web en tiempo real + auditoría + chequeos diarios ----------
-// Proveedor: TAVILY_API_KEY (plan gratis recurrente) o FIRECRAWL_API_KEY. La clave vive solo como secreto del Worker.
+// Proveedor: TAVILY_API_KEY (plan gratis recurrente) o FIRECRAWL_API_KEY; sin ninguna, Tavily en modo keyless
+// (gratis, sin cuenta, con límite compartido: header X-Tavily-Access-Mode). La clave vive solo como secreto del Worker.
 const TOPE_WEB = 60; // búsquedas por código y por día (WEB_TOPE_DIA)
 const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
-const proveedorWeb = (env) => (env.TAVILY_API_KEY ? "tavily" : env.FIRECRAWL_API_KEY ? "firecrawl" : null);
+const proveedorWeb = (env) => (env.TAVILY_API_KEY ? "tavily" : env.FIRECRAWL_API_KEY ? "firecrawl" : env.WEB_KEYLESS === "no" ? null : "tavily_keyless");
 const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 export function normalizarWeb(prov, j, limite = 5, excluir = []) {
@@ -89,8 +90,9 @@ export function normalizarWeb(prov, j, limite = 5, excluir = []) {
 export async function buscarWeb(env, q, limite = 5, excluir = []) {
   const prov = proveedorWeb(env);
   if (!prov) throw new Error("sin_proveedor");
-  const r = prov === "tavily"
-    ? await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(15000), headers: { authorization: "Bearer " + env.TAVILY_API_KEY, "content-type": "application/json" },
+  const auth = prov === "tavily" ? { authorization: "Bearer " + env.TAVILY_API_KEY } : { "x-tavily-access-mode": "keyless" };
+  const r = prov !== "firecrawl"
+    ? await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(15000), headers: { ...auth, "content-type": "application/json" },
         body: JSON.stringify({ query: q, max_results: Math.min(limite + excluir.length * 2, 10), search_depth: "basic", exclude_domains: excluir }) })
     : await fetch("https://api.firecrawl.dev/v2/search", { method: "POST", signal: AbortSignal.timeout(20000), headers: { authorization: "Bearer " + env.FIRECRAWL_API_KEY, "content-type": "application/json" },
         body: JSON.stringify({ query: q, limit: Math.min(limite + excluir.length * 2, 10), sources: ["web"] }) });

@@ -158,3 +158,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Íconos propios (escudo "27" sobre noche y montañas, 17/11) en `movil/assets/`; splash con el escudo. Sin probar todavía: primera corrida (puede pedir generar keystore de Android; si falla en modo no interactivo, correr una vez `npx eas-cli build -p android --profile apk` desde cualquier PC con la cuenta).
 - 17/11: el primer APK falló en Prebuild porque `.gitignore` raíz ignora `*.png` y los íconos no estaban en el repo (`!movil/assets/*.png` lo arregla). También: `splash` ya no va en app.json (SDK 58) y expo/expo-web-browser subidos a lo que pide EAS. Ícono: escudo RUTA 27 con camino que sube entre montañas. Para leer el log de una compilación sin gastar créditos: Actions → APK log.
 - 17/11: primer APK OK (build 63ad40f4…, ~30 min en cola gratis). Video de presentación (Remotion + ffmpeg, 1080×1920, 39 s) armado fuera del repo en /home/claude/video-ruta con skills remotion-dev/skills y digitalsamba/claude-code-video-toolkit (ffmpeg, playwright-recording, video-design).
+
+## 17/11: búsqueda en vivo ACTIVADA
+- `TAVILY_API_KEY` cargada como secreto del Worker (probada: 200, resultados reales). Sin clave, el Worker usa Tavily keyless (`x-tavily-access-mode: keyless`, gratis, límite compartido); `WEB_KEYLESS=no` lo apaga. Proveedor en auditoría: `tavily` / `tavily_keyless` / `firecrawl`.
+- Worker redeployado por API (keep_bindings secret_text/d1/kv_namespace, cron 17 8 * * * intacto).
+- Próxima fase (característica principal): `/api/leer` con Tavily Extract para leer el link pegado (reel, cabaña, página de turismo); priorizar resultados de Argentina (`country`); "Lo que encontré hoy" al frente de cada presupuesto; vigilar precios.
