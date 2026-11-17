@@ -1605,7 +1605,9 @@ function ajusteViaje(o,vIda,vVuelta,P,r,real){
     if(inv)geom=geom.slice().reverse();
     // posición (0..1) de cada parada y de cada noche sobre el recorrido
     let acc=0;const fr=pts.map((p,i)=>{if(i)acc+=tr[i-1];return eV?acc/eV:i/(pts.length-1);});
-    const noches=nochesEnRuta(horas,hmax),it=pts.map((p,i)=>({...p,frac:fr[i]}));
+    // Una noche no puede caer encima de un paso de frontera: se corre 40 km hacia el lado en que estaba
+    const gap=Math.min(0.2,40/km),frs=pts.map((p,i)=>p.tipo==="frontera"?fr[i]:null).filter(x=>x!==null);
+    const noches=nochesEnRuta(horas,hmax).map(f=>{frs.forEach(b=>{if(Math.abs(f-b)<gap)f=f<b?b-gap:b+gap;});return Math.min(0.98,Math.max(0.02,f));}),it=pts.map((p,i)=>({...p,frac:fr[i]}));
     noches.forEach(f=>{const q=puntoEnFrac(geom,f)||[+A.lat,+A.lng];it.push({lugar:"Noche de paso",lat:q[0],lng:q[1],tipo:"paso",frac:f});});
     it.sort((a,b)=>a.frac-b.frac);
     const paradas=it.map((p,i)=>{const s={lugar:p.lugar,lat:+p.lat,lng:+p.lng,tipo:p.tipo};if(p.tipo==="paso"){s.frac=Math.round(p.frac*1000)/1000;s.kmAcum=Math.round(km*p.frac);}if(i){const d=p.frac-it[i-1].frac;s.km=Math.round(km*d);s.horas=Math.round(horas*d*10)/10;}return s;});
