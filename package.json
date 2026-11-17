@@ -1,0 +1,11 @@
+{
+  "name": "ruta-2027",
+  "private": true,
+  "description": "La app es index.html sin dependencias; esto es solo para los tests.",
+  "scripts": {
+    "test": "node --test \"tests/js/*.test.js\""
+  },
+  "devDependencies": {
+    "fast-check": "^4.3.0"
+  }
+}

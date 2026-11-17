@@ -400,6 +400,12 @@ dialog{border-radius:20px}
 html,body{overflow-x:clip}
 .card,.card p,.card li,.hint,.card h2,.card h3{overflow-wrap:anywhere;min-width:0}
 .idlargo{display:block;margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--paper);color:var(--ink);font:0.8125rem/1.4 ui-monospace,Consolas,monospace;word-break:break-all;user-select:all}
+.costs tr.adj td{color:var(--ruta)}
+.mchips{flex-wrap:wrap;overflow-x:visible}
+.mchips .mlbl{align-self:center;font-weight:800;color:var(--muted);margin-right:4px;min-width:3.6em}
+.mchips.pasos .mchip{min-height:40px;padding:6px 12px;font-size:.875rem}
+.mchips.pasos .mlbl{min-width:0;font-size:.875rem}
+.mchip:disabled{opacity:.35;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -784,7 +790,7 @@ const shortDate=s=>{const d=parse(s);return `${["dom","lun","mar","mié","jue","
 const PLAN_DEF={excl:[],lv:[false,false,false],lvErr:[],monto:"",moneda:"ARS",modo:"max",transporte:"auto",horas:7,personas:2,paises:["Argentina"],zonas:[],foco:null,prm:null,destino:"",salida:"",desde:"",hasta:"",mes:0,ops:null,nivel:0,loading:false,err:""};
 const NIVELES=[["Económico","Lo más barato posible, sumando la mayor cantidad de lugares guardados."],["Equilibrado","Buena relación precio y comodidad."],["Confort","Mejor alojamiento y experiencias, sin pasarte."]];
 S.plan={...PLAN_DEF};
-try{const sv=JSON.parse(localStorage.getItem("ruta2027_plan")||"{}");delete sv.prop;Object.assign(S.plan,sv,{loading:false,detLoading:false,lv:[false,false,false]});if(Array.isArray(S.plan.ops)&&S.plan.ops.length!==3)S.plan.ops=null;}catch{}
+try{const sv=JSON.parse(localStorage.getItem("ruta2027_plan")||"{}");delete sv.prop;Object.assign(S.plan,sv,{loading:false,detLoading:false,lv:[false,false,false]});if(Array.isArray(S.plan.ops)&&S.plan.ops.length!==3)S.plan.ops=null;(S.plan.ops||[]).forEach(o=>{if(o&&o.rutaInfo)delete o.rutaInfo.calc;});}catch{}
 (function migrar(){const P=S.plan;
   if(P.alcance||!Array.isArray(P.paises)){P.paises=P.alcance==="arcl"?["Argentina","Chile"]:P.alcance==="todo"?["Argentina","Chile","Uruguay","Brasil","Paraguay","Bolivia","Más lejos"]:["Argentina"];}
   if(!Array.isArray(P.zonas)){P.zonas=[];if(typeof P.destino==="string"&&P.destino.startsWith("r:"))P.zonas=["Argentina|"+P.destino.slice(2)];}
@@ -1282,13 +1288,14 @@ function viewPlanear(){
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
   <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
 }
+const totFilas=(cs,def)=>Array.isArray(cs)&&cs.length?cs.reduce((a,c)=>a+Math.sign(+c.monto||0)*Math.round(Math.abs(+c.monto||0)),0):def;
 const money=(v,c)=>`${c} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
 function exportarOpciones(P,places,web,fecha){
   const ops=(P.ops||[]).map((o,i)=>o?{o,i}:null).filter(Boolean);
   if(!ops.length)return null;
   const f=n=>Math.round(Number(n)||0).toLocaleString("es-AR");
   const opciones=ops.map(({o,i})=>({
-    nivel:NIVELES[i][0],titulo:o.titulo||"",destino:o.destino||"",fechas:o.fechas||"",resumen:o.resumen||"",
+    nivel:NIVELES[i][0],titulo:o.titulo||"",destino:o.destino||"",fechas:o.fechas||"",resumen:o.resumen||"",notaRuta:o.notaRuta||"",
     moneda:o.moneda||P.moneda,total:+o.total||0,entra:!!o.entra,
     costos:(o.costos||[]).map(c=>({concepto:String(c.concepto||""),monto:+c.monto||0})),
     alojamientos:(o.alojamientos||[]).map(a=>({nombre:a.nombre||"",localidad:a.localidad||"",noches:+a.noches||0,precio_noche:+a.precio_noche||0,rol:a.rol||""})),
@@ -1304,7 +1311,7 @@ function exportarOpciones(P,places,web,fecha){
     `- Sale de: ${plan.salida||"sin dato"}, en ${plan.transporte||"sin dato"}`,`- Fechas: ${plan.desde||"?"} al ${plan.hasta||"?"}`,``];
   opciones.forEach(o=>{
     const suma=o.costos.reduce((s,c)=>s+c.monto,0);
-    L.push(`## ${o.nivel}: ${o.titulo}`,`${o.destino}${o.fechas?", "+o.fechas:""}`,``,o.resumen,``,`| Concepto | Monto |`,`|---|---|`);
+    L.push(`## ${o.nivel}: ${o.titulo}`,`${o.destino}${o.fechas?", "+o.fechas:""}`,``,...(o.notaRuta?[o.notaRuta,``]:[]),o.resumen,``,`| Concepto | Monto |`,`|---|---|`);
     o.costos.forEach(c=>L.push(`| ${c.concepto} | ${o.moneda} ${f(c.monto)} |`));
     L.push(`| **Total declarado** | **${o.moneda} ${f(o.total)}** |`,``,`Suma de los costos listados: ${o.moneda} ${f(suma)}${Math.round(suma)===Math.round(o.total)?"":" (NO coincide con el total declarado)"}.`,`Entra en el presupuesto: ${o.entra?"sí":"no"}.`,``);
     if(o.alojamientos.length){L.push(`Alojamientos:`);o.alojamientos.forEach(a=>L.push(`- ${a.nombre||"sin nombre"} (${a.localidad}), ${a.noches} noches${a.precio_noche?`, aprox. ${o.moneda} ${f(a.precio_noche)} la noche`:""}`));L.push(``);}
@@ -1322,7 +1329,7 @@ function opsHTML(){
   const cmp=`<div class="cmp" role="tablist" aria-label="Tres presupuestos">${[0,1,2].map(i=>{const o=ops[i],on=i===P.nivel;
     if(!o)return `<div class="cmpcard t${i}${on?" on":""}${lv[i]?" loading":""}" data-card="${i}"><button role="tab" class="cmpsel" data-nivel="${i}" aria-selected="${on}"><span class="lvl">${NIVELES[i][0]}</span>${lv[i]?`<span class="sk w80"></span><span class="sk w60"></span><span class="sk w70"></span>`:`<span>Sin opción</span>`}</button></div>`;
     return `<div class="cmpcard t${i}${on?" on":""}${now-(o._t||0)<800?" enter":""}" data-card="${i}"><button role="tab" class="cmpsel" data-nivel="${i}" aria-selected="${on}">
-    <span class="lvl">${NIVELES[i][0]}</span><b>${money(o.total,o.moneda||P.moneda)}</b>
+    <span class="lvl">${NIVELES[i][0]}</span><b>${money(totFilas(o.costos,+o.total||0),o.moneda||P.moneda)}</b>
     <span>${esc(baseLoc(o)||(o.destino||"").split(",")[0])}</span><span>${(o.lugares||[]).length} de tus lugares</span>
     <span class="badge ${o.entra&&!(P.modo==="max"&&+o.total>+P.monto)?"ok":"no"}">${o.entra&&!(P.modo==="max"&&+o.total>+P.monto)?"Entra":"Se pasa"}</span></button>
     <button class="cmpx" data-drop="${i}" aria-label="Descartar ${NIVELES[i][0].toLowerCase()} y buscar otra">✕</button></div>`;}).join("")}</div>`;
@@ -1330,22 +1337,23 @@ function opsHTML(){
   if(!o)return cmp+`<section class="card result t${P.nivel}">${lv[P.nivel]?`<p><span class="spin" aria-hidden="true"></span> Armando la opción ${NIVELES[P.nivel][0].toLowerCase()}…</p>`:`<p>${esc(P.lvErr&&P.lvErr[P.nivel]||"No salió esta opción.")}</p><button class="btn" data-regen="${P.nivel}">Intentar de nuevo</button>`}</section>`;
   const cur=o.moneda||P.moneda;
   const ps=(o.lugares||[]).map(id=>S.places.find(p=>p.id===id)).filter(Boolean);
-  const sobra=Number(P.monto)-Number(o.total);
+  const tot=totFilas(o.costos,+o.total||0),sobra=Number(P.monto)-tot;
   const bl=baseLoc(o),bp=baseProv(o)||(ps.find(p=>norm(p.localidad).includes(norm(bl)))||{}).provincia||"";
   const zonas=[bl?"l:"+bl:"",bp?"p:"+bp:""].filter(z=>z&&!(P.excl||[]).includes(z));
   return `${cmp}<section class="card result t${P.nivel}${now-(o._t||0)<800||now-(P._navT||0)<500?" enter":""}">
     <p class="sub" style="margin:0">${esc(NIVELES[P.nivel][1])}</p>
     <h2>${esc(o.titulo||"Tu escapada")}</h2>
     <p class="sub">${esc(o.destino||"")}${o.fechas?", "+esc(o.fechas):""}</p>
+    ${o.notaRuta?`<p class="check">${esc(o.notaRuta)}</p>`:""}
     <p>${esc(o.resumen||"")}</p>
-    <table class="costs">${(o.costos||[]).map(c=>`<tr><td>${esc(c.concepto)}</td><td>${money(c.monto,cur)}</td></tr>`).join("")}
-    <tr class="tot"><td>Total estimado</td><td>${money(o.total,cur)}</td></tr></table>
-    <div class="kpis"><div><b>${money(o.total/(P.personas||1),cur)}</b>por persona</div><div><b>${money(o.total/n,cur)}</b>por noche</div><div><b>${money(Math.abs(sobra),cur)}</b>${sobra>=0?"te sobran":"te faltan"}</div></div>
+    <table class="costs">${(o.costos||[]).map(c=>c.ajuste?`<tr class="adj"><td>${esc(c.concepto)}<span class="meta"> · por la ruta elegida</span></td><td>${c.monto<0?"−":""}${money(Math.abs(c.monto),cur)}</td></tr>`:`<tr><td>${esc(c.concepto)}</td><td>${money(c.monto,cur)}</td></tr>`).join("")}
+    <tr class="tot"><td>Total estimado</td><td>${money(tot,cur)}</td></tr></table>
+    <div class="kpis"><div><b>${money(tot/(P.personas||1),cur)}</b>por persona</div><div><b>${money(tot/n,cur)}</b>por noche</div><div><b>${money(Math.abs(sobra),cur)}</b>${sobra>=0?"te sobran":"te faltan"}</div></div>
     <p class="hint">Costos estimados por Claude: confirmalos antes de reservar.</p>
     ${alojHTML(o,n,{desde:P.desde,pers:P.personas})}
     ${galHTML(fotosLugares(ps))}
     ${reelsHTML(o)}
-    ${rutaHTML(o)}
+    ${rutaHTML(o,true)}
     ${o.ruta&&o.ruta.ida.length?(o.detalle?servHTML(o.detalle):`<button class="btn" data-det="${P.nivel}"${P.detLoading?" disabled":""} style="width:100%;margin-top:8px">${P.detLoading?"Buscando servicios en ruta…":"Ver estaciones, paradores y gomerías en la ruta"}</button>`):""}
     ${ps.length?`<div class="region"><h2>De tus guardados</h2><span>${ps.length}</span></div>${ps.map(rowHTML).join("")}`:""}
     ${o.itinerario?`<label>Itinerario</label><div class="itin">${esc(o.itinerario)}</div>`:""}
@@ -1463,8 +1471,9 @@ async function runLevel(i,prompt){
       }
       o._t=Date.now();P.ops[i]=o;setTimeout(()=>reelsBuscar(o),0);break;
     }catch(e){
-      const c=e&&e.code;P.ops[i]=null;
+      const c=e&&e.code;
       P.lvErr[i]=msgIA(c,"armar presupuestos","No salió esta opción.");
+      if(P.ops[i])P.err=P.lvErr[i]+" Queda la opción anterior.";
       break;
     }
   }
@@ -1474,7 +1483,7 @@ async function genLevel(i,focus){
   const P=S.plan;if(P.lv&&P.lv[i])return;
   P.ops=P.ops||[null,null,null];
   const prompt=levelPrompt(i);
-  P.ops[i]=null;if(focus)P.nivel=i;
+  if(focus)P.nivel=i;
   await runLevel(i,prompt);
 }
 async function armar(){
@@ -1526,11 +1535,23 @@ function viaChile(o,d){
   if(!sal||!ent||sal[0]===ent[0]||ent[1]>sal[1]-1)return null;
   return {sal,ent};
 }
+function pasosChile(o,d){
+  if(!viaChile(o,d))return {sal:[],ent:[]};
+  const A=PASOS.filter(p=>p[3]===1),ll=p=>[p[1],p[2]];
+  const sal=A.filter(p=>p[1]>d[0]+0.5&&p[1]<=o[0]+1).sort((a,b)=>hav(o,ll(a))-hav(o,ll(b))).slice(0,3).map(p=>p[0]);
+  const ent=A.filter(p=>p[1]<o[0]-0.5&&hav(ll(p),d)<hav(o,d)).sort((a,b)=>hav(ll(a),d)-hav(ll(b),d)).slice(0,3).map(p=>p[0]);
+  return {sal,ent};
+}
+function varianteChile(o,d,sal,ent){
+  const s=PASOS.find(p=>p[0]===sal),e=PASOS.find(p=>p[0]===ent);
+  if(!s||!e||sal===ent||e[1]>s[1]-0.3)return null;
+  return {id:"chile",nombre:"Por Chile",coords:[o,[s[1],s[2]],[e[1],e[2]],d],sal,ent,key:"chile|"+sal+"|"+ent};
+}
 function variantesRuta(pts){
   const o=pts[0],d=pts[pts.length-1],out=[{id:"principal",nombre:"Ruta principal",coords:pts}];
   if(pts.length>2)out.push({id:"directa",nombre:"Directa",coords:[o,d]});
   const vc=viaChile(o,d);
-  if(vc)out.push({id:"chile",nombre:"Por Chile",coords:[o,[vc.sal[1],vc.sal[2]],[vc.ent[1],vc.ent[2]],d],sal:vc.sal[0],ent:vc.ent[0]});
+  if(vc)out.push({id:"chile",nombre:"Por Chile",coords:[o,[vc.sal[1],vc.sal[2]],[vc.ent[1],vc.ent[2]],d],sal:vc.sal[0],ent:vc.ent[0],key:"chile|"+vc.sal[0]+"|"+vc.ent[0]});
   return out;
 }
 const llTxt=p=>(+p[0]).toFixed(5)+","+(+p[1]).toFixed(5);
@@ -1540,18 +1561,214 @@ function urlEmbed(c){
   return "https://maps.google.com/maps?saddr="+enc(llTxt(c[0]))+"&daddr="+c.slice(1).map(p=>enc(llTxt(p))).join("%20to:")+"&hl=es&output=embed";
 }
 const gmDirLL=c=>`https://www.google.com/maps/dir/?api=1&origin=${llTxt(c[0])}&destination=${llTxt(c[c.length-1])}${c.length>2?"&waypoints="+enc(c.slice(1,-1).map(llTxt).join("|")):""}&travelmode=driving`;
-S.mapa={};
-function mapaSlot(o){
-  const ida=((o.ruta||{}).ida||[]).filter(okPt);if(ida.length<2)return "";
-  const pts=ida.map(p=>[+p.lat,+p.lng]),key="m"+pts.map(p=>p.join(",")).join(";").split("").reduce((h,c)=>((h<<5)+h+c.charCodeAt(0))>>>0,5381).toString(36);
-  if(!S.mapa[key])S.mapa[key]={sel:0,vs:variantesRuta(pts),nombres:ida.map(p=>String(p.lugar||"").split(",")[0])};
-  return `<div class="mapa" data-mapa="${key}">${mapaInner(key)}</div>`;
+/* La ruta elegida en el mapa cambia paradas, km, horas y costos (estimados con la misma fórmula del ranking) */
+const kmTramo=(a,b)=>hav([+a.lat,+a.lng],[+b.lat,+b.lng])*1.25;
+function puntoEnFrac(geom,frac){
+  if(!Array.isArray(geom)||!geom.length)return null;
+  let tot=0;for(let i=1;i<geom.length;i++)tot+=hav(geom[i-1],geom[i]);
+  const f=Math.min(1,Math.max(0,+frac||0));
+  if(!tot||f<=0)return [geom[0][0],geom[0][1]];
+  if(f>=1)return [geom[geom.length-1][0],geom[geom.length-1][1]];
+  let t=f*tot;
+  for(let i=1;i<geom.length;i++){const d=hav(geom[i-1],geom[i]);if(t<=d&&d>0){const u=t/d;return [geom[i-1][0]+(geom[i][0]-geom[i-1][0])*u,geom[i-1][1]+(geom[i][1]-geom[i-1][1])*u];}t-=d;}
+  return [geom[geom.length-1][0],geom[geom.length-1][1]];
 }
-function mapaInner(key){
+const nochesEnRuta=(horas,hmax)=>{const n=horas>hmax&&hmax>0?Math.ceil(horas/hmax)-1:0;return Array.from({length:n},(_,k)=>(k+1)/(n+1));};
+const nochesLinea=t=>{const m=/(\d+)\s*noches/i.exec(t||"")||/noches? de paso\s*\((\d+)\)/i.exec(t||"")||/\bx\s*(\d+)\b/i.exec(t||"");return Math.max(1,+(m&&m[1])||1);};
+const esPasoAl=a=>/paso/i.test(a.rol||"")||/noche[s]? de paso/i.test(a.nombre||"");
+const idxBase=al=>{let i=al.findIndex(a=>/base/i.test(a.rol||""));if(i<0)i=al.findIndex(a=>!esPasoAl(a));return i<0?0:i;};
+/* Viaje completo (ida y vuelta): paradas, noches de paso con su punto, km, horas y costos. El total es la suma de la lista final. */
+// Horas de un tramo: las de la IA si son creíbles (15 a 130 km/h de promedio); si no, a 75 km/h
+// Km de un tramo: los de la IA si son creíbles (entre la línea recta y 3 veces ella); si no, línea recta ×1,25
+const kmCreible=(a,b,k)=>{const e=kmTramo(a,b),rc=e/1.25;return +k>0&&+k>=rc*0.95&&+k<=rc*3+5?+k:e;};
+const hTramo=(km,h)=>+h>0&&km/+h<=130&&km/+h>=15?+h:km/75;
+function ajusteViaje(o,vIda,vVuelta,P,r,real){
+  const rt=o.ruta||{},ida=(rt.ida||[]).filter(okPt),vue=(rt.vuelta||[]).filter(okPt);
+  if(ida.length<2||(!vIda||vIda.id==="principal")&&(!vVuelta||vVuelta.id==="principal"))return null;
+  const auto=P.transporte==="auto",hmax=auto?Math.min(12,Math.max(4,+P.horas||7)):12,rooms=Math.max(1,Math.ceil((+P.personas||1)/2)),cv=x=>o.moneda==="USD"?x/r.usd:x;
+  const pr=real&&real.principal;
+  const sentido=(v,base,inv,ref)=>{
+    const id=(v&&v.id)||"principal",A=base[0],B=base[base.length-1],c=(v&&v.coords)||[];
+    if(id==="principal"){
+      // El sentido que sigue por la ruta principal conserva lo de la IA (sus paradas, sus ciudades de noche y sus km/horas)
+      // Tramo sin km o sin horas de la IA: se completa como en las otras rutas (línea recta ×1,25 y 75 km/h), tramo por tramo
+      const seg=(arr)=>arr.slice(1).map((p,i)=>{const km=kmCreible(arr[i],p,p.km);const h=hTramo(km,p.horas);return {km,horas:h,kmIA:+p.km>0&&km===+p.km,hIA:+p.horas>0&&h===+p.horas};});
+      const segs=inv&&base!==vue?seg(ida).reverse():seg(base);
+      const paradas=base.map((p,i)=>{const q={lugar:p.lugar,lat:+p.lat,lng:+p.lng,tipo:i===0?"salida":i===base.length-1?(inv?"llegada":"base"):(p.tipo||"paso")};if(i){if(segs[i-1].kmIA)q.km=segs[i-1].km;if(segs[i-1].hIA)q.horas=segs[i-1].horas;}return q;});
+      const km=segs.reduce((x,y)=>x+y.km,0),horas=segs.reduce((x,y)=>x+y.horas,0);
+      return {id,paradas,km:Math.round(km),horas:Math.round(horas*10)/10,noches:paradas.filter(q=>q.tipo==="paso").length,dKm:0,kmBase:Math.round(km),horasBase:Math.round(horas*10)/10,real:true};
+    }
+    const p1=inv?[c[2],v&&v.ent]:[c[1],v&&v.sal],p2=inv?[c[1],v&&v.sal]:[c[2],v&&v.ent];
+    const pts=id==="chile"&&c.length>=4?[{...A,tipo:"salida"},{lugar:"Paso "+p1[1],lat:p1[0][0],lng:p1[0][1],tipo:"frontera"},{lugar:"Paso "+p2[1],lat:p2[0][0],lng:p2[0][1],tipo:"frontera"},{...B,tipo:inv?"llegada":"base"}]:[{...A,tipo:"salida"},{...B,tipo:inv?"llegada":"base"}];
+    // km y horas de la IA para la principal + (variante − principal) medido igual para ambas (OSRM si hay, si no línea recta x1,25 a 75 km/h)
+    let kmB=0,hB=0,eB=0;ref.forEach((p,i)=>{if(!i)return;const e=kmTramo(ref[i-1],p),k=kmCreible(ref[i-1],p,p.km);eB+=e;kmB+=k;hB+=hTramo(k,p.horas);});
+    const m=id!=="principal"&&pr&&(real[v&&v.key]||real[id])||null;
+    const legsOk=m&&m.legs&&m.legs.length===pts.length-1;
+    const tr=legsOk?(inv?m.legs.slice().reverse():m.legs).map(l=>l.km):pts.slice(1).map((p,i)=>kmTramo(pts[i],p));
+    const eV=tr.reduce((x,y)=>x+y,0);
+    const dK=id==="principal"?0:m?m.km-pr.km:eV-eB,dH=id==="principal"?0:m?m.h-pr.h:(eV-eB)/75;
+    // Nunca menos que la línea recta por sus propios puntos ni más rápido que 130 km/h de promedio
+    const km=Math.max(1,eV/1.25,kmB+dK),horas=Math.max(0.1,km/130,hB+dH);
+    const mg=id==="principal"?pr:m;
+    let geom=mg&&mg.geom&&mg.geom.length>1?mg.geom:c.length>1?c:[[+ida[0].lat,+ida[0].lng],[+ida[ida.length-1].lat,+ida[ida.length-1].lng]];
+    if(inv)geom=geom.slice().reverse();
+    // posición (0..1) de cada parada y de cada noche sobre el recorrido
+    let acc=0;const fr=pts.map((p,i)=>{if(i)acc+=tr[i-1];return eV?acc/eV:i/(pts.length-1);});
+    // Una noche no puede caer encima de un paso de frontera: se corre 40 km hacia el lado en que estaba
+    const gap=Math.min(0.2,40/km),frs=pts.map((p,i)=>p.tipo==="frontera"?fr[i]:null).filter(x=>x!==null);
+    const noches=nochesEnRuta(horas,hmax).map(f=>{frs.forEach(b=>{if(Math.abs(f-b)<gap)f=f<b?b-gap:b+gap;});return Math.min(0.98,Math.max(0.02,f));}),it=pts.map((p,i)=>({...p,frac:fr[i]}));
+    noches.forEach(f=>{const q=puntoEnFrac(geom,f)||[+A.lat,+A.lng];it.push({lugar:"Noche de paso",lat:q[0],lng:q[1],tipo:"paso",frac:f});});
+    it.sort((a,b)=>a.frac-b.frac);
+    const paradas=it.map((p,i)=>{const s={lugar:p.lugar,lat:+p.lat,lng:+p.lng,tipo:p.tipo};if(p.tipo==="paso"){s.frac=Math.round(p.frac*1000)/1000;s.kmAcum=Math.round(km*p.frac);}if(i){const d=p.frac-it[i-1].frac;s.km=Math.round(km*d);s.horas=Math.round(horas*d*10)/10;if(s.km>0&&!(s.horas>0))s.horas=0.1;}return s;});
+    return {id,paradas,km:Math.round(km),horas:Math.round(horas*10)/10,noches:noches.length,dKm:km-kmB,kmBase:Math.round(kmB),horasBase:Math.round(hB*10)/10,real:id==="principal"||!!m};
+  };
+  const sI=sentido(vIda,ida,false,ida),sV=sentido(vVuelta,vue.length>=2?vue:ida.slice().reverse(),true,vue.length>=2?vue:ida);
+  const iaCh=ida.concat(vue).some(p=>/chile/i.test(p.lugar||""));
+  const esPaso=c=>/noche[s]? de paso/i.test(c.concepto||""),iaPaso=(o.costos||[]).filter(esPaso).reduce((x,c)=>x+(+c.monto||0),0);
+  const nLin=(o.costos||[]).filter(esPaso).reduce((x,c)=>x+nochesLinea(c.concepto),0);
+  const pPaso=iaPaso&&nLin?iaPaso/nLin:cv(r.aloj0*rooms);
+  const costos=(o.costos||[]).filter(c=>!esPaso(c)).map(c=>({concepto:c.concepto,monto:+c.monto||0}));
+  [["ida",sI],["vuelta",sV]].forEach(([n,s])=>s.paradas.filter(p=>p.tipo==="paso").forEach(p=>costos.push({concepto:`Noche de paso (${n}) en ${p.lugar}`,monto:pPaso,ajuste:true})));
+  const dKm=Math.round(sI.dKm+sV.dKm);
+  if(auto&&dKm)costos.push({concepto:`Combustible y peajes (${dKm>0?"+":"−"}${Math.abs(dKm)} km)`,monto:cv(dKm*(r.consumo/100*r.nafta+r.peaje/100)),ajuste:true});
+  if(!iaCh&&(sI.id==="chile"||sV.id==="chile"))costos.push({concepto:"Cruce de frontera (seguro y trámites)",monto:cv(r.frontera),ajuste:true});
+  // Fechas fijas: cada noche de paso de más se resta a las de la base (y cada una de menos se suma)
+  const al=o.alojamientos||[],ab=al[idxBase(al)],filasPaso=al.filter(esPasoAl),nIA=filasPaso.length?filasPaso.reduce((x,a)=>x+(+a.noches||0),0):ida.filter(p=>p.tipo==="paso").length+(vue.length>=2?vue:ida).filter(p=>p.tipo==="paso").length;
+  let nochesBase=null,noEntra=false;
+  if(ab&&+ab.noches>0){
+    const N=+ab.noches,M=N-(sI.noches+sV.noches-nIA),lin=(o.costos||[]).find(c=>/aloj/i.test(c.concepto||"")&&!/noche[s]? de paso/i.test(c.concepto||""));
+    const pn=+ab.precio_noche||(lin?(+lin.monto||0)/N:0)||cv(r.aloj0*rooms);
+    nochesBase={antes:N,ahora:M};noEntra=M<1;
+    if(M!==N)costos.push({concepto:`Noches en ${ab.localidad||ab.nombre||"la base"}: ${N} → ${Math.max(M,0)} ${M<N?"(se usan en el camino)":"(el camino es más corto)"}`,monto:(Math.max(M,0)-N)*pn,ajuste:true});
+  }
+  const fin=s=>({paradas:s.paradas,km:s.km,horas:s.horas,noches:s.noches,kmBase:s.kmBase,horasBase:s.horasBase});
+  return {ida:fin(sI),vuelta:fin(sV),costos,total:costos.reduce((s,c)=>s+c.monto,0),real:sI.real&&sV.real,nochesBase,noEntra,hmax,pPaso};
+}
+S.mapa={};
+function mapaKey(o){
+  const ida=((iaDe(o).ruta||{}).ida||[]).filter(okPt);if(ida.length<2)return "";
+  const pts=ida.map(p=>[+p.lat,+p.lng]),key="m"+pts.map(p=>p.join(",")).join(";").split("").reduce((h,c)=>((h<<5)+h+c.charCodeAt(0))>>>0,5381).toString(36);
+  if(!S.mapa[key])S.mapa[key]={vs:variantesRuta(pts),nombres:ida.map(p=>String(p.lugar||"").split(",")[0]),osrm:{}};
+  return key;
+}
+// Ruteo por caminos reales con OSRM (público, sin clave); si falla, la app usa la estimación y lo dice.
+function osrmRuta(j){
+  const t=j&&j.routes&&j.routes[0],fin=Number.isFinite,co=t&&t.geometry&&t.geometry.coordinates;
+  if(!t||!fin(t.distance)||!fin(t.duration)||!Array.isArray(t.legs)||!t.legs.length||!t.legs.every(l=>l&&fin(l.distance)&&fin(l.duration))||!Array.isArray(co)||!co.every(x=>Array.isArray(x)&&fin(x[0])&&fin(x[1])))throw new Error("osrm");
+  return {km:t.distance/1000,h:t.duration/3600,legs:t.legs.map(l=>({km:l.distance/1000,h:l.duration/3600})),geom:co.map(x=>[x[1],x[0]])};
+}
+async function rutaOSRM(c){
+  const r=await fetch("https://router.project-osrm.org/route/v1/driving/"+c.map(p=>(+p[1]).toFixed(5)+","+(+p[0]).toFixed(5)).join(";")+"?overview=simplified&geometries=geojson",{signal:AbortSignal.timeout(12000),referrerPolicy:"no-referrer"});
+  if(!r.ok)throw new Error("osrm");
+  return osrmRuta(await r.json());
+}
+// La ruta elegida (ida y vuelta) se APLICA a la opción: lo de la IA queda en o._ia y se reescriben ruta, costos,
+// total, noches de la base y "entra". Así exportar, guardar como viaje, Calendar y avisos usan los números nuevos.
+const RUTA_IA=["costos","total","ruta","detalle","alojamientos","entra"];
+const clon=x=>JSON.parse(JSON.stringify(x));
+const iaDe=o=>o._ia?(o._ia.v||o._ia):o;
+const baseIA=o=>{if(!o._ia)return o;const b={...o};RUTA_IA.forEach(k=>delete b[k]);return Object.assign(b,clon(iaDe(o)));};
+const guardarIA=o=>{if(!o._ia)o._ia={v:clon(Object.fromEntries(RUTA_IA.filter(k=>k in o).map(k=>[k,o[k]]))),no:RUTA_IA.filter(k=>!(k in o))};};
+// Vuelve exactamente a lo de la IA: borra lo que no existía y lo que agregó la ruta elegida
+const restaurarIA=o=>{if(o._ia){RUTA_IA.forEach(k=>delete o[k]);Object.assign(o,clon(iaDe(o)));}delete o._ia;delete o.rutaInfo;delete o.rutaSel;delete o.notaRuta;delete o.rutaAplic;};
+// Al cargar: chips (rutaSel) y costos tienen que ser la misma ruta; si un cálculo quedó a medias, vuelve a lo de la IA
+function coherenciaRuta(o){if(!o||typeof o!=="object")return;if(o.rutaSel&&(o.rutaAplic!==undefined?o.rutaAplic!==JSON.stringify(o.rutaSel):!o.notaRuta))restaurarIA(o);}
+// Detalle de servicios de la IA: solo objetos y tipos esperados
+function sanearDetalle(d){if(!d||typeof d!=="object"||Array.isArray(d))return null;const T=v=>typeof v==="string"?v:"",A=v=>(Array.isArray(v)?v:typeof v==="string"&&v.trim()?[v]:[]).filter(x=>typeof x==="string"&&x.trim());
+  return {puntos:(Array.isArray(d.puntos)?d.puntos:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)),servicios:(Array.isArray(d.servicios)?d.servicios:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)).map(x=>({tramo:T(x.tramo),horas:Number.isFinite(+x.horas)?+x.horas:0,combustible:A(x.combustible),paradores:A(x.paradores),gomerias:A(x.gomerias),aviso:T(x.aviso)})),consejos:T(d.consejos)};}
+(S.plan.ops||[]).forEach(o=>{if(o&&typeof o==="object"){coherenciaRuta(o);if("detalle"in o)o.detalle=sanearDetalle(o.detalle);}});
+const nombreSent=(v,dir)=>!v||v.id==="principal"?"la ruta principal":v.id==="directa"?"la ruta directa":v.id==="chile"?"Chile"+(v.sal&&v.ent?` (cruce ${dir==="ida"?v.sal:v.ent}, regreso ${dir==="ida"?v.ent:v.sal})`:""):String(v.nombre||v.id);
+const notaRutaTxt=(vI,vV)=>`Ruta elegida: ida por ${nombreSent(vI,"ida")} y vuelta por ${nombreSent(vV,"vuelta")}. El resumen y el itinerario día a día los escribió la IA para su ruta original: ajustalos.`;
+// Nombre de una noche de paso: el de la ciudad, o el km aproximado (nada inventado)
+const lugarNoche=(t,n,desde)=>n||`Noche de paso, km ${Math.round(+t.kmAcum||0)} desde ${String(desde||"la salida").split(",")[0]}`;
+// Una fila por noche de paso (ida, base con sus noches nuevas, vuelta); las filas de paso de la IA se reemplazan
+function alojDeRuta(al,a){
+  if(!Array.isArray(al)||!al.length)return al;
+  const resto=clon(al.filter(x=>!esPasoAl(x)));if(!resto.length)return clon(al);
+  const ib=idxBase(resto),nb=a.nochesBase;if(nb)resto[ib].noches=Math.max(0,nb.ahora);
+  const fila=(sent,s)=>s.paradas.filter(p=>p.tipo==="paso").map(p=>({rol:"paso",nombre:`Noche de paso (${sent})`,localidad:p.lugar,noches:1,precio_noche:a.pPaso}));
+  return [...fila("ida",a.ida),...resto,...fila("vuelta",a.vuelta)];
+}
+// Escribe sobre la opción lo calculado (a ya trae los nombres de las noches)
+function aplicarRuta(o,a,P,error,nota,aprox){
+  const cola={ida:a.ida.paradas.filter(p=>p.tipo==="paso"),vuelta:a.vuelta.paradas.filter(p=>p.tipo==="paso")};
+  a.costos.forEach(c=>{const m=/^Noche de paso \((ida|vuelta)\) en /.exec(c.concepto);if(m){const t=cola[m[1]].shift();if(t)c.concepto=`Noche de paso (${m[1]}) en ${/^Noche de paso, /.test(t.lugar)?t.lugar.slice(15):t.lugar.split(",")[0]}`;}});
+  o.costos=a.costos;o.total=totFilas(a.costos,a.total);o.ruta={ida:a.ida.paradas,vuelta:a.vuelta.paradas};o.detalle=null;
+  o.alojamientos=alojDeRuta(o.alojamientos,a);o.rutaAplic=JSON.stringify(o.rutaSel);
+  const monto=+P.monto||0;o.entra=!a.noEntra&&(!monto||(P.modo==="max"?a.total<=monto:a.total<=monto*1.15));
+  o.notaRuta=nota;
+  o.rutaInfo={calc:"",real:a.real&&!error,noEntra:!!a.noEntra,nochesBase:a.nochesBase,hmax:a.hmax,nombresAprox:!!aprox,ida:{km:a.ida.km,horas:a.ida.horas,noches:a.ida.noches},vuelta:{km:a.vuelta.km,horas:a.vuelta.horas,noches:a.vuelta.noches}};
+}
+// Nombres de ciudades (OpenStreetMap/Nominatim): una consulta por vez, con ≥1,1 s entre pedidos; solo se guardan nombres no vacíos
+const NOMBRES=(()=>{try{const x=JSON.parse(localStorage.getItem("ruta2027_nombres")||"{}");return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}catch{return {};}})();
+const nom={cola:Promise.resolve(),ult:0};
+const guardarNombres=()=>{try{const k=Object.keys(NOMBRES);k.slice(0,Math.max(0,k.length-300)).forEach(x=>delete NOMBRES[x]);localStorage.setItem("ruta2027_nombres",JSON.stringify(NOMBRES));}catch{}};
+function nombreLugar(lat,lng){
+  const k=(+lat).toFixed(2)+","+(+lng).toFixed(2);if(NOMBRES[k])return Promise.resolve(NOMBRES[k]);
+  const p=nom.cola.then(async()=>{
+    if(NOMBRES[k])return NOMBRES[k];
+    const e=nom.ult+1100-Date.now();if(e>0)await new Promise(r=>setTimeout(r,e));
+    nom.ult=Date.now();
+    try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${(+lat).toFixed(5)}&lon=${(+lng).toFixed(5)}&zoom=10&accept-language=es`,{signal:AbortSignal.timeout(8000),referrerPolicy:"no-referrer"});
+      if(!r.ok)return "";
+      const j=await r.json(),a=(j&&j.address)||{},n=[String(a.city||a.town||a.village||j.name||a.county||"").replace(/^(municipio|comuna|departamento|partido) de /i,""),a.state].filter(Boolean).join(", ");
+      if(n){NOMBRES[k]=n;guardarNombres();}return n;}catch{return "";}
+  });
+  nom.cola=p.catch(()=>{});return p;
+}
+function varSentido(M,sel,dir){
+  const id=sel[dir],ps=sel[dir+"Pasos"],c=M.vs[0].coords;
+  if(id==="chile"&&ps){const v=varianteChile(c[0],c[c.length-1],ps.sal,ps.ent);if(v)return v;}
+  return M.vs.find(v=>v.id===id)||M.vs[0];
+}
+async function elegirRuta(i,dir,id,pasos){
+  const P=S.plan,o=P.ops&&P.ops[i];if(!o)return;
+  const key=mapaKey(o),M=key&&S.mapa[key];if(!M)return;
+  // lista blanca: sentido, ruta y pasos conocidos
+  if(dir!=="ida"&&dir!=="vuelta"||!M.vs.some(v=>v.id===id))return;
+  if(pasos&&(id!=="chile"||!PASOS.some(p=>p[0]===pasos.sal)||!PASOS.some(p=>p[0]===pasos.ent)))return;
+  const sel={ida:"principal",vuelta:"principal",...(o.rutaSel||{}),[dir]:id};if(pasos)sel[dir+"Pasos"]=pasos;o.rutaSel=sel;
+  const vI=varSentido(M,sel,"ida"),vV=varSentido(M,sel,"vuelta");
+  if(vI.id==="principal"&&vV.id==="principal"){restaurarIA(o);savePlan();render();return;}
+  guardarIA(o);
+  o.rutaInfo={...(o.rutaInfo||{}),calc:"cargando",error:""};render();
+  try{
+    const porClave={principal:M.vs[0],[vI.key||vI.id]:vI,[vV.key||vV.id]:vV},faltan=Object.keys(porClave).filter(x=>!M.osrm[x]);
+    let error=false;
+    const rs=await Promise.allSettled(faltan.map(x=>rutaOSRM(porClave[x].coords)));
+    rs.forEach((x,j)=>{if(x.status==="fulfilled")M.osrm[faltan[j]]=x.value;else error=true;});
+    const a=ajusteViaje(baseIA(o),vI,vV,P,prm(),M.osrm.principal?M.osrm:null);
+    if(o.rutaSel!==sel)return;
+    if(!a){o.rutaInfo={calc:"",error:"No pude calcular esa ruta."};return;}
+    // ciudad de cada noche de paso; si no hay nombre queda el km aproximado
+    let aprox=false;
+    for(const s of [a.ida,a.vuelta])for(const t of s.paradas.filter(p=>p.tipo==="paso"&&p.lugar==="Noche de paso")){const n=await nombreLugar(t.lat,t.lng);if(!n)aprox=true;t.lugar=lugarNoche(t,n,s.paradas[0].lugar);}
+    if(o.rutaSel!==sel)return;
+    aplicarRuta(o,a,P,error,notaRutaTxt(vI,vV),aprox);
+  }catch{
+    if(o.rutaSel===sel)o.rutaInfo={calc:"",error:"No pude aplicar la ruta elegida. Probá de nuevo."};
+  }finally{
+    if(o.rutaSel===sel&&o.rutaInfo&&o.rutaInfo.calc==="cargando")o.rutaInfo={...o.rutaInfo,calc:""};
+    savePlan();render();
+  }
+}
+function mapaSlot(o,sel){
+  const key=mapaKey(o);if(!key)return "";
+  return `<div class="mapa" data-mapa="${key}">${mapaInner(key,sel)}</div>`;
+}
+function mapaInner(key,rs){
   const M=S.mapa[key];if(!M)return "";
-  const sel=Math.min(M.sel,M.vs.length-1),v=M.vs[sel],src=urlEmbed(v.coords),ab=gmDirLL(v.coords);
-  const chips=M.vs.length>1?`<div class="mchips" role="group" aria-label="Rutas posibles">${M.vs.map((x,i)=>`<button type="button" class="mchip" data-mapsel="${key}|${i}" aria-pressed="${i===sel}" style="--c:${COL_RUTA[i%3]}">${esc(x.nombre)}</button>`).join("")}</div>`:"";
-  const chile=v.id==="chile"?`<p class="check">Cruza a Chile: salida por ${esc(v.sal||"")} y reingreso por ${esc(v.ent||"")}. Llevá la documentación del auto y de todos los pasajeros, y confirmá que los pasos estén abiertos en <a href="${PASOS_URL}" target="_blank" rel="noopener noreferrer">Comisión Nacional de Fronteras</a>.</p>`:"";
+  const v=rs?varSentido(M,rs,"ida"):M.vs[0],src=urlEmbed(v.coords),ab=gmDirLL(v.coords),c0=M.vs[0].coords;
+  const grupo=(dir,t,act)=>`<div class="mchips" role="group" aria-label="Ruta de ${dir}"><span class="mlbl">${t}</span>${M.vs.map((x,i)=>`<button type="button" class="mchip" data-rsel="${dir}|${esc(x.id)}" aria-pressed="${x.id===act}" style="--c:${COL_RUTA[i%3]}">${esc(x.nombre)}</button>`).join("")}</div>`;
+  // Por Chile: elegir el paso de cruce y el de regreso (a la vuelta se recorren al revés)
+  const PS=pasosChile(c0[0],c0[c0.length-1]);
+  const pasosDe=dir=>{if(!rs||rs[dir]!=="chile")return "";const vv=varSentido(M,rs,dir),act={sal:vv.sal,ent:vv.ent},ida=dir==="ida";
+    const fila=(campo,t)=>`<div class="mchips pasos" role="group" aria-label="${t}"><span class="mlbl">${t}</span>${PS[campo].map(n=>{const nx={...act,[campo]:n},ok=varianteChile(c0[0],c0[c0.length-1],nx.sal,nx.ent);return `<button type="button" class="mchip" data-rsel="${dir}|chile|${esc(nx.sal)}|${esc(nx.ent)}" aria-pressed="${act[campo]===n}"${ok?"":" disabled"} style="--c:${COL_RUTA[2]}">${esc(n)}</button>`;}).join("")}</div>`;
+    return ida?fila("sal","Cruce a Chile")+fila("ent","Regreso a Argentina"):fila("ent","Cruce a Chile")+fila("sal","Regreso a Argentina");};
+  const chips=rs&&M.vs.length>1?grupo("ida","Ida",rs.ida)+pasosDe("ida")+grupo("vuelta","Vuelta",rs.vuelta)+pasosDe("vuelta"):"";
+  const vVu=rs&&varSentido(M,rs,"vuelta");
+  const vc=v.id==="chile"?v:vVu&&vVu.id==="chile"?vVu:null;
+  const chile=vc?`<p class="check">Cruza a Chile por ${esc(vc.id===v.id&&v.id==="chile"?vc.sal:vc.ent)} y vuelve a Argentina por ${esc(vc.id===v.id&&v.id==="chile"?vc.ent:vc.sal)}. Llevá la documentación del auto y de todos los pasajeros, y confirmá que los pasos estén abiertos en <a href="${PASOS_URL}" target="_blank" rel="noopener noreferrer">Comisión Nacional de Fronteras</a>.</p>`:"";
   return `${chips}<div class="mapa-vp">${src?`<iframe title="Mapa de la ruta: ${esc(v.nombre)}" src="${esc(src)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`:""}</div>
   <div class="mapa-acc"><a class="btn primary" href="${esc(ab)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a><button type="button" class="btn" data-copy="${esc(ab)}">Copiar enlace</button></div>
   ${chile}<p class="hint">El mapa es interactivo: movelo, acercalo y mirá distancia y tiempo de cada ruta. Los tiempos no incluyen tránsito, cierres ni nieve.</p>`;
@@ -1602,7 +1819,7 @@ function alojHTML(o,n,f){
   }).join("")}${tot!==n?`<p class="check">Ojo: las noches suman ${tot} y el viaje tiene ${n}. Revisalo antes de reservar.</p>`:""}
   <p class="hint">Las búsquedas salen con los filtros de este presupuesto y pasan por un redireccionador que no manda desde qué página venís. Una página web no puede abrir el incógnito por sí sola: en la computadora, clic derecho en el enlace y «Abrir en ventana de incógnito»; en el celular, mantené apretado el enlace y elegí «Abrir en pestaña de incógnito», o tocá «Copiar enlace» y pegalo en una pestaña de incógnito.</p>`;
 }
-const TIPO_PARADA={salida:"Salida",paso:"Noche de paso",base:"Base",llegada:"Llegada"};
+const TIPO_PARADA={salida:"Salida",paso:"Noche de paso",base:"Base",llegada:"Llegada",frontera:"Paso fronterizo"};
 const okLL=p=>p&&isFinite(+p.lat)&&isFinite(+p.lng)&&Math.abs(+p.lat)>0.01&&Math.abs(+p.lat)<=90&&Math.abs(+p.lng)<=180;
 const ICO_SAT=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 21l4-4M13 7l4-4 4 4-4 4M9 11l4 4M5 13l6 6-2 2-6-6z"/><path d="M14 17a3 3 0 0 0 3-3M14 21a7 7 0 0 0 7-7"/></svg>`;
 const ICO_MAP=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>`;
@@ -1611,7 +1828,7 @@ function paradasHTML(pts){
     const tramo=i&&(+p.horas||+p.km)?`${+p.horas?(+p.horas).toLocaleString("es-AR")+" h":""}${+p.horas&&+p.km?", ":""}${+p.km?Math.round(+p.km)+" km":""} desde ${esc(pts[i-1].lugar.split(",")[0])}`:"";
     return `<li class="stop s-${esc(t)}"><i aria-hidden="true"></i><a href="${gmSearch(p.lugar)}" target="_blank" rel="noopener noreferrer">${esc(nm)}</a><span class="meta">${esc(TIPO_PARADA[t]||"Parada")}${tramo?", "+tramo:""}</span></li>`;}).join("")}</ol>`;
 }
-function rutaHTML(o){
+function rutaHTML(o,elegir){
   const r=o.ruta||{};if(!r.ida||r.ida.length<2)return "";
   const hi=r.ida.slice(1).reduce((s,p)=>s+(+p.horas||0),0);
   const vu=r.vuelta||[];
@@ -1626,14 +1843,16 @@ function rutaHTML(o){
       <a class="mapbtn" href="https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=13/${la}/${lo}" target="_blank" rel="noopener noreferrer">${ICO_MAP}Mapa en OpenStreetMap</a></div>
       <p class="attr">Punto aproximado calculado por Claude. Los mapas se abren aparte: las páginas publicadas en Claude no pueden mostrar mapas externos adentro.</p>`;
   }
-  const AL=alertasRuta(o,o.desde||S.plan.desde,o.hasta||S.plan.hasta);
-  return `${AL.length?`<label>Avisos para esta ruta y destino</label>${alertasHTML(AL)}`:""}<label>Ruta${hi?`, ${hi.toLocaleString("es-AR")} h de manejo a la ida`:""}</label>${paradasHTML(r.ida)}
-  ${mapaSlot(o)}
+  const AL=alertasRuta(o,o.desde||S.plan.desde,o.hasta||S.plan.hasta),RI=o.rutaInfo,ida=r.ida;
+  const nb=RI&&RI.nochesBase,nota=RI?`${RI.calc==="cargando"?`<p class="hint"><span class="spin" aria-hidden="true"></span> Calculando la ruta real por caminos y dónde dormir…</p>`:RI.error||!RI.ida?"":`<p class="hint">${RI.real?"Kilómetros y horas por caminos reales.":"Kilómetros y horas aproximados (no pude calcular la ruta real)."} Noches de paso: ${RI.ida.noches} a la ida y ${RI.vuelta.noches} a la vuelta, ${S.plan.transporte==="auto"?`según tu máximo de ${RI.hmax||+S.plan.horas||7} h por día`:"según el máximo de 12 h por día en micro/avión"}.${nb&&nb.antes!==nb.ahora?` Noches en la base: ${nb.antes} → ${Math.max(0,nb.ahora)} ${nb.ahora<nb.antes?"(se usan en el camino)":"(el camino es más corto)"}.`:""}${RI.nombresAprox?" No pude obtener el nombre de alguna ciudad; quedó el km aproximado.":""} El presupuesto ya suma todo. Para calcular rutas y nombres se consultan OSRM y OpenStreetMap con las coordenadas de la ruta (sin datos tuyos).</p>`}${RI.error?`<p class="check">${esc(RI.error)}</p>`:""}${RI.noEntra?`<p class="check">Con estas rutas no quedan noches en el destino para tus fechas: elegí otra ruta o sumá días.</p>`:""}`:"";
+  return `${AL.length?`<label>Avisos para esta ruta y destino</label>${alertasHTML(AL)}`:""}<label>Ruta${hi?`, ${hi.toLocaleString("es-AR")} h de manejo a la ida`:""}</label>${paradasHTML(ida)}${nota}
+  ${mapaSlot(o,elegir?{ida:"principal",vuelta:"principal",...(o.rutaSel||{})}:null)}
   <a class="rtlink" href="${gmDir(r.ida)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver la ida en Google Maps</a>
   ${same?`<p class="hint" style="margin-top:0">Vuelta por el mismo camino${hi?`, ${hi.toLocaleString("es-AR")} h`:""}.</p>`:`<label>Vuelta${hv?`, ${hv.toLocaleString("es-AR")} h`:""}</label>${paradasHTML(vu)}<a class="rtlink" href="${gmDir(vu)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver la vuelta en Google Maps</a>`}
   ${zona}`;
 }
 function servHTML(d){
+  d=sanearDetalle(d)||{servicios:[],consejos:""};
   const L=(arr,q)=>(arr||[]).length?arr.map(x=>`<a href="${gmSearch(q+" "+x)}" target="_blank" rel="noopener noreferrer">${esc(x)}</a>`).join(", "):`<span class="meta">sin datos confiables</span>`;
   return `<label>Servicios en la ruta</label>${(d.servicios||[]).map(s=>`<div class="serv"><b>${esc(s.tramo||"")}</b>${+s.horas?` <span class="meta">${s.horas} h</span>`:""}
     <div><span class="meta">Combustible:</span> ${L(s.combustible,"estación de servicio")}</div>
@@ -1645,6 +1864,7 @@ function servHTML(d){
 }
 async function detalle(i){
   const P=S.plan,o=P.ops&&P.ops[i];if(!o||P.detLoading)return;
+  if(!S.sample){P.err=msgIA("ia_no_autorizada","ver servicios");render();return;}
   P.detLoading=true;render();
   const ps=(o.lugares||[]).map(id=>S.places.find(p=>p.id===id)).filter(Boolean);
   const prompt=`Para esta escapada ${P.transporte==="auto"?"en auto":"en "+P.transporte} en Argentina, devolvé información de ruta.
@@ -1656,8 +1876,8 @@ Para cada tramo de ida y de vuelta (si la vuelta es igual, no repitas), listá l
 Respondé SOLO con JSON: {"puntos":[{"id":"","lat":0,"lng":0}],"servicios":[{"tramo":"A → B","horas":0,"combustible":[""],"paradores":[""],"gomerias":[""],"aviso":""}],"consejos":"2 frases"}`;
   try{
     const d=await S.sample.json(prompt,{modelTier:"default"});
-    o.detalle={puntos:Array.isArray(d&&d.puntos)?d.puntos:[],servicios:Array.isArray(d&&d.servicios)?d.servicios:[],consejos:(d&&d.consejos)||""};
-  }catch(e){P.err=e&&e.code==="rate_limited"?"Claude está ocupado. Esperá un minuto.":"No pude traer los servicios en ruta. Probá de nuevo.";}
+    o.detalle=sanearDetalle(d)||{puntos:[],servicios:[],consejos:""};
+  }catch(e){P.err=msgIA(e&&e.code,"ver servicios","No pude traer los servicios en ruta. Probá de nuevo.");}
   P.detLoading=false;savePlan();render();
 }
 
@@ -1666,8 +1886,8 @@ async function saveProp(){
   const cur=r.moneda||P.moneda;
   const costos=(r.costos||[]).map(c=>`${c.concepto}: ${money(c.monto,cur)}`).join("\n");
   const t={id:newId("t"),kind:"trip",createdAt:Date.now(),nombre:r.titulo,nivel:r.nivel||NIVELES[P.nivel][0],desde:P.desde,hasta:P.hasta,region:"",presupuesto:money(P.monto,P.moneda),total:money(r.total,cur),salida:P.salida,lugares:r.lugares||[],
-    checklist:(r.reservas||[]).map(x=>({t:x,ok:false})),alojamientos:r.alojamientos||[],ruta:r.ruta||null,detalle:r.detalle||null,destino:r.destino||"",precios:+r.total?[{f:hoyISO(),total:Math.round(+r.total),cur,nota:"estimado al guardar"}]:[],
-    itinerario:`${r.resumen||""}\n\n${r.itinerario||""}\n\nCostos estimados (${r.nivel||""})\n${costos}\nTotal: ${money(r.total,cur)}${r.ahorro?"\n\nPara ahorrar: "+r.ahorro:""}`};
+    checklist:(r.reservas||[]).map(x=>({t:x,ok:false})),alojamientos:r.alojamientos||[],ruta:r.ruta||null,detalle:sanearDetalle(r.detalle),personas:P.personas||2,destino:r.destino||"",notaRuta:r.notaRuta||"",precios:+r.total?[{f:hoyISO(),total:Math.round(+r.total),cur,nota:"estimado al guardar"}]:[],
+    itinerario:`${r.notaRuta?r.notaRuta+"\n\n":""}${r.resumen||""}\n\n${r.itinerario||""}\n\nCostos estimados (${r.nivel||""})\n${costos}\nTotal: ${money(r.total,cur)}${r.ahorro?"\n\nPara ahorrar: "+r.ahorro:""}`};
   try{await saveItem(t);S.tab="viajes";render();window.scrollTo(0,0);}
   catch{P.err="No se pudo guardar el viaje. Probá de nuevo.";render();}
 }
@@ -1882,10 +2102,10 @@ function openTrip(t){
   const isNew=!t;
   t=t||{id:newId("t"),createdAt:Date.now()};
   const ai=!!S.sample;
-  openSheet(`<h2>${isNew?"Nuevo viaje":esc(t.nombre)}</h2>${tripForm(t)}
+  openSheet(`<h2>${isNew?"Nuevo viaje":esc(t.nombre)}</h2>${!isNew&&t.notaRuta?`<p class="check">${esc(t.notaRuta)}</p>`:""}${tripForm(t)}
     ${!isNew?`<label>Para reservar</label><div id="chkl">${chkHTML(t)}</div>
     <div class="askrow" style="margin-top:8px"><input class="field" id="chkNew" placeholder="Agregar algo para reservar o llevar"><button class="btn" id="chkAdd">Agregar</button></div>`:""}
-    ${!isNew&&(t.alojamientos||[]).length?alojHTML(t,nights(t.desde,t.hasta),{desde:t.desde,pers:2}):""}
+    ${!isNew&&(t.alojamientos||[]).length?alojHTML(t,nights(t.desde,t.hasta),{desde:t.desde,pers:Math.max(1,+t.personas||2)}):""}
     ${!isNew&&t.ruta?rutaHTML(t):""}
     ${!isNew&&t.detalle?servHTML(t.detalle):""}
     ${!isNew?gcalTripHTML(t):""}
@@ -1977,10 +2197,8 @@ document.addEventListener("click",e=>{
   (navigator.clipboard?navigator.clipboard.writeText(c.dataset.copy):Promise.reject()).then(()=>{c.textContent="Enlace copiado";},()=>{c.textContent="No pude copiar";}).finally(()=>setTimeout(()=>{c.textContent=t;},2000));
 });
 document.addEventListener("click",e=>{
-  const b=e.target.closest&&e.target.closest("[data-mapsel]");if(!b)return;
-  const [k,i]=b.dataset.mapsel.split("|"),M=S.mapa[k];if(!M)return;
-  M.sel=+i||0;document.querySelectorAll("[data-mapa]").forEach(e=>{if(e.dataset.mapa===k)e.innerHTML=mapaInner(k);});
-  const nb=[...document.querySelectorAll("[data-mapsel]")].find(x=>x.dataset.mapsel===k+"|"+(+i||0));if(nb)nb.focus();
+  const b=e.target.closest&&e.target.closest("[data-rsel]");if(!b)return;
+  const [dir,id,sal,ent]=b.dataset.rsel.split("|");elegirRuta(S.plan.nivel,dir,id,sal&&ent?{sal,ent}:null);
 });
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;render();window.scrollTo(0,0);});
 $("#fab").onclick=()=>S.tab==="viajes"?openTrip(null):openAdd();
