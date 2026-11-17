@@ -35,6 +35,11 @@ jobs:
             npx --yes eas-cli@latest build:view "$BUILD" --json > b.json
           fi
           node -e "const b=require('./b.json');const x=Array.isArray(b)?b[0]:b;console.log('estado:',x.status);console.log('error:',JSON.stringify(x.error||null));console.log('campos:',Object.keys(x).join(','));const urls=new Set();JSON.stringify(x,(k,v)=>{if(typeof v==='string'&&/^https:.*log/i.test(v))urls.add(v);return v});[...(x.logFiles||[]),...urls].forEach(u=>console.log('LOG',u))" | tee resumen.txt
-          for u in $(grep '^LOG ' resumen.txt | cut -d' ' -f2); do
-            curl -fsSL "$u" -o l.bin; (gunzip -c l.bin 2>/dev/null || cat l.bin) | tail -c 30000 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{s.split('\n').forEach(l=>{try{const j=JSON.parse(l);if(j.msg)console.log((j.phase||'')+' | '+j.msg.trim())}catch{console.log(l)}})})" | grep -v "^$" | tail -100
+          for u in $(grep '^LOG ' resumen.txt | cut -d' ' -f2 | sort -u); do
+            U="$u" node -e "
+              const z=require('zlib');
+              fetch(process.env.U).then(r=>r.arrayBuffer()).then(b=>{b=Buffer.from(b);
+                let t;for(const f of [x=>z.gunzipSync(x),x=>z.brotliDecompressSync(x),x=>z.inflateSync(x),x=>x]){try{t=f(b).toString('utf8');if(/[\\x00-\\x08]/.test(t.slice(0,200)))continue;break}catch{}}
+                const out=[];t.split('\\n').forEach(l=>{try{const j=JSON.parse(l);if(j.msg)out.push((j.phase||'')+' | '+String(j.msg).trim())}catch{if(l.trim())out.push(l)}});
+                console.log(out.slice(-120).join('\\n'))})"
           done
