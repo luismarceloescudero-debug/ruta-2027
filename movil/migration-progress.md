@@ -27,7 +27,8 @@ Al nativizar, las llamadas dejan de ser relativas: base `https://ruta-2027.mescu
 ## Worklist
 - [ ] Shell: WebView del sitio publicado (port-as-is de todo). Probar en Expo Go.
 - [ ] Shell: confirmar que localStorage (clave de sincronización) persiste entre aperturas.
-- [ ] Planear: nativize-now.
+- [x] Planear: **hybrid**. Formulario nativo hecho (`src/Planear.tsx`, lógica en `src/plan.ts`, guardado en AsyncStorage `ruta2027_plan` con la misma forma que la web). "Ver 3 presupuestos" pasa a la pestaña App y el WebView carga con el plan inyectado (`injectedJavaScriptBeforeContentLoaded`); los resultados siguen en la web, el usuario toca el botón de la web. Falta: calendario libre, subzonas/lugares destacados, probar en dispositivo.
+- [x] Estructura: pestañas inferiores simples (Pressable, corre en Expo Go): Planear (nativa) y App (WebView).
 - [ ] Lugares: nativize-now.
 - [ ] Viajes: nativize-later (mapa embebido).
 - [ ] Tips: port-as-is.

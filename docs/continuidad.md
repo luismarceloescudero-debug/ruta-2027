@@ -141,3 +141,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - "Ver 3 presupuestos" queda fijo (sticky) abajo: en el celular sobre la barra de pestañas, en compu como botón a la derecha.
 - `html,body{overflow-x:clip}` (no `hidden`: `hidden` hace del body un contenedor con scroll y rompe `position:sticky`).
 - Verificado con Playwright a 1553×949, 1024×768 y 375×812: botón visible sin desplazar, sin scroll horizontal.
+
+## 17/11: Planear nativo (Expo, hybrid)
+- `movil/src/Planear.tsx` (escritor-sonnet): formulario nativo con los campos de la web, findes largos como chips, botón fijo "Ver 3 presupuestos" que abre la pestaña App con el plan inyectado en `localStorage.ruta2027_plan`. Plan guardado con AsyncStorage. Lógica en `src/plan.ts` (19 tests en total).
+- Vista previa web: `src/Web.web.tsx` (iframe) + react-native-web; `npx expo export --platform web`. Publicada como artifact "Ruta 2027 — Planear nativo (Expo)" (en el artifact la pestaña App no carga: el visor bloquea iframes externos). Para publicar el export hay que renombrar `_expo/` a `expo/` (el prefijo `_` está reservado).
+- No probado en dispositivo: inyección del plan, teclado, persistencia.
