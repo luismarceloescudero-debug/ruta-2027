@@ -135,3 +135,9 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - `movil/`: app Expo SDK 58, shell WebView del sitio publicado (paso "ship day one" de expo-web-to-native). Links externos al navegador (`src/destino.ts`, 14 tests), Atrás de Android, deslizar para recargar, pantalla "Reintentar". Verificado: `tsc`, `npm test`, `expo export --platform android`. No probado en un dispositivo.
 - Sigue: probar en Expo Go (`cd movil && npx expo start --tunnel`), cuenta gratis de Expo para EAS build/APK, después nativizar Planear y Lugares según `movil/migration-progress.md`.
 - Desde este entorno `npx expo install` y `expo-doctor` no llegan a api.expo.dev (403 del proxy): instalar con las versiones de `bundledNativeModules.json`.
+
+## 17/11: disposición de Planear
+- En compu (≥1200) la columna del formulario usaba `columns:1` con `max-height`: el contenido sobrante se iba a columnas ocultas a la derecha (scroll horizontal, "Ver 3 presupuestos" escondido). Ahora, desde 768 px, "¿Cuánto?" y "¿Cuándo?" van lado a lado en una grilla y los resultados abajo a todo el ancho.
+- "Ver 3 presupuestos" queda fijo (sticky) abajo: en el celular sobre la barra de pestañas, en compu como botón a la derecha.
+- `html,body{overflow-x:clip}` (no `hidden`: `hidden` hace del body un contenedor con scroll y rompe `position:sticky`).
+- Verificado con Playwright a 1553×949, 1024×768 y 375×812: botón visible sin desplazar, sin scroll horizontal.
