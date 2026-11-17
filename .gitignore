@@ -3,3 +3,4 @@ _sitio/
 *.png
 .env
 .dev.vars
+!movil/assets/*.png

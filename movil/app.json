@@ -25,11 +25,6 @@
       "favicon": "./assets/favicon.png"
     },
     "scheme": "ruta2027",
-    "backgroundColor": "#0B1426",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B1426"
-    }
+    "backgroundColor": "#0B1426"
   }
 }
