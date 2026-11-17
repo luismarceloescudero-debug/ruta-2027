@@ -170,3 +170,13 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Lo de la IA se guarda en `o._ia = {v, no}` (`no` = claves que no existían); volver a principal/principal lo restaura exacto (`restaurarIA`, borra también `rutaSel`, `rutaInfo`, `notaRuta`). `o.notaRuta` avisa que resumen e itinerario son de la ruta original: se ve en la tarjeta, en `exportarOpciones` (JSON y MD) y en el viaje guardado (`saveProp`/`openTrip`). Al cargar el plan se borra `rutaInfo.calc`.
 - Seguridad: `elegirRuta` valida `dir`∈{ida,vuelta}, `id`∈ids de `M.vs` y pasos∈`PASOS`; try/finally evita `calc:"cargando"` colgado y deja `rutaInfo.error` visible.
 - Límites: el resumen/itinerario de la IA no se reescriben; OSRM demo y Nominatim son servicios públicos sin garantía; la noche de paso usa el precio por noche de la IA (o el de la zona); sin probar con red real en el navegador. Tests: `tests/js/rutaaplicada.test.js` y `rutavariante.test.js`.
+
+## 17/11: auditoría de alto nivel (rutas y presupuesto)
+
+- Skills de Trail of Bits en `.claude/skills/` (`property-based-testing`, `sharp-edges`; CC-BY-SA-4.0).
+- `tests/js/combinaciones.test.js`: enumera las 81.000 combinaciones (escenarios × costos × alojamientos × ida × vuelta × pasos de Chile × moneda × transporte, con horas/personas/noches/OSRM rotando). Invariantes: total = suma, noches que se conservan, frontera una vez, idempotencia, vuelta exacta a la IA, oráculo ARS/USD.
+- `tests/js/aleatorio.test.js` con **fast-check** (decidido por el dueño; `package.json` raíz solo para tests, la app sigue sin dependencias; el CI hace `npm ci`). 1.500 viajes al azar por corrida; `FC_RUNS=20000` para una corrida larga.
+- `tests/e2e/botones.py` (Playwright, celular y compu, ~1.000 clicks): `python3 tests/e2e/botones.py [--rapido]`. Ver `tests/e2e/README.md`.
+- Arreglos: noche de paso pegada a la frontera; recarga a mitad de un cálculo (`coherenciaRuta`); detalle raro de la IA (`sanearDetalle`); ✕/Otra opción ya no borra la opción si la IA falla; avisos sin IA y tope; personas en el viaje guardado; Total = suma de filas mostradas (`totFilas`).
+- Datos de la IA increíbles se corrigen por tramo (`kmCreible`: entre la línea recta y 3 veces; `hTramo`: 15 a 130 km/h; si no, línea recta ×1,25 a 75 km/h). Un recorrido nunca da menos que la línea recta por sus puntos. Caso real: la IA dio Neuquén → Villa Traful 220 km / 3,1 h (la recta son ~342 km; OSRM 406): ahora se usan 428 km / 5,7 h y la directa con 12 h por día pide una noche por sentido.
+- Pendiente propuesto: avisar cuando el presupuesto de la IA cobra una sola noche de paso y la vuelta también la necesita.

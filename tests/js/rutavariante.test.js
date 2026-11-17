@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const M = cargar(["ajusteViaje", "puntoEnFrac", "nochesEnRuta", "kmTramo", "variantesRuta", "viaChile", "hav", "PASOS", "okPt", "PRM_DEF", "nochesLinea", "esPasoAl", "idxBase"], {});
+const M = cargar(["ajusteViaje", "hTramo", "kmCreible", "puntoEnFrac", "nochesEnRuta", "kmTramo", "variantesRuta", "viaChile", "hav", "PASOS", "okPt", "PRM_DEF", "nochesLinea", "esPasoAl", "idxBase"], {});
 const r = M.PRM_DEF;
 const P = { transporte: "auto", horas: 7, personas: 2 };
 // El caso del dueño: Mendoza, noche en Neuquén, base Villa Traful (11,6 h a la ida).
@@ -22,6 +22,9 @@ const real = {
   chile: { km: 1470, h: 19.2, legs: [{ km: 208, h: 3.1 }, { km: 1182, h: 14.9 }, { km: 80, h: 1.2 }] },
   directa: { km: 1177, h: 14.7, legs: [{ km: 1177, h: 14.7 }] },
 };
+// La IA dijo 220 km / 3,1 h de Neuquén a Villa Traful, menos que la línea recta (~342 km): ese tramo se toma como
+// línea recta ×1,25 (428 km) a 75 km/h. Los km de base de la principal quedan 750 + 428 = 1178.
+const KB = Math.round(750 + M.kmTramo(o.ruta.ida[1], o.ruta.ida[2])), HB = 8.5 + M.kmTramo(o.ruta.ida[1], o.ruta.ida[2]) / 75;
 const sumaCostos = (a) => a.costos.reduce((s, c) => s + c.monto, 0);
 
 test("ida y vuelta por la principal: sin cambios", () => {
@@ -48,10 +51,10 @@ test("ida por Chile + vuelta principal: noches con lugar, sin la noche de la IA,
   const a = plano(M.ajusteViaje(o, V("chile"), V("principal"), P, r, real));
   assert.strictEqual(a.real, true);
   assert.deepStrictEqual(a.ida.paradas.filter((p) => p.tipo !== "paso").map((p) => p.tipo), ["salida", "frontera", "frontera", "base"]);
-  assert.strictEqual(a.ida.km, 970 + 276);
-  assert.ok(Math.abs(a.ida.horas - (11.6 + 4)) < 0.05);
+  assert.strictEqual(a.ida.km, KB + 276);
+  assert.ok(Math.abs(a.ida.horas - (HB + 4)) < 0.05);
   assert.strictEqual(a.ida.noches, Math.ceil(a.ida.horas / 7) - 1);
-  assert.strictEqual(a.vuelta.km, 970);
+  assert.strictEqual(a.vuelta.km, KB);
   assert.ok(!a.costos.some((c) => c.concepto === "Noche de paso en Neuquén"));
   const noches = a.costos.filter((c) => /^Noche de paso \((ida|vuelta)\)/.test(c.concepto));
   assert.strictEqual(noches.length, a.ida.noches + a.vuelta.noches);
@@ -71,25 +74,26 @@ test("ida y vuelta por Chile: la frontera se cobra una sola vez y la vuelta invi
   assert.match(fr[0].lugar, /Cardenal Samoré/);
   assert.match(fr[1].lugar, /Cristo Redentor/);
   assert.strictEqual(a.vuelta.paradas[0].lugar, "Villa Traful, Neuquén");
-  assert.strictEqual(a.vuelta.km, 970 + 276);
+  assert.strictEqual(a.vuelta.km, KB + 276);
   assert.ok(/Combustible.*\+552 km/.test(a.costos.find((c) => /Combustible/.test(c.concepto)).concepto));
   assert.ok(Math.abs(a.total - sumaCostos(a)) < 1e-6);
 });
 
-test("directa con 12 h: sin noches de paso, y la línea de la IA desaparece", () => {
+test("directa con 12 h: una noche por sentido (13,7 h corregidas), la línea de la IA se reemplaza", () => {
   const a = plano(M.ajusteViaje(o, V("directa"), V("directa"), { ...P, horas: 12 }, r, real));
-  assert.strictEqual(a.ida.noches, 0);
-  assert.strictEqual(a.vuelta.noches, 0);
-  assert.ok(!a.costos.some((c) => /noche/i.test(c.concepto)));
+  assert.ok(Math.abs(a.ida.horas - (HB - 0.5)) < 0.05);
+  assert.strictEqual(a.ida.noches, 1);
+  assert.strictEqual(a.vuelta.noches, 1);
+  assert.ok(!a.costos.some((c) => c.concepto === "Noche de paso en Neuquén"));
+  assert.strictEqual(a.costos.filter((c) => /^Noche de paso \(/.test(c.concepto)).length, 2);
   assert.ok(!a.costos.some((c) => /frontera/i.test(c.concepto)));
   assert.ok(Math.abs(a.total - sumaCostos(a)) < 1e-6);
-  assert.ok(a.total < 1050000);
 });
 
 test("sin medida real usa la estimación y lo marca", () => {
   const a = plano(M.ajusteViaje(o, V("chile"), V("principal"), P, r));
   assert.strictEqual(a.real, false);
-  assert.ok(a.ida.km > 970);
+  assert.ok(a.ida.km > KB);
   assert.ok(a.ida.paradas.filter((p) => p.tipo === "paso").every((p) => isFinite(p.lat) && isFinite(p.lng)));
 });
 
@@ -110,13 +114,14 @@ test("fechas fijas: las noches de paso extra se restan a las de la base y puede 
   const l = a.costos.find((c) => /^Noches en Villa Traful/.test(c.concepto));
   assert.ok(l && l.ajuste && l.monto === -200000);
   assert.ok(Math.abs(a.total - sumaCostos(a)) < 1e-6);
+  // directa con 12 h: una noche por sentido (2) contra 1 de la IA, la base pierde 1
   const b = plano(M.ajusteViaje(ob, V("directa"), V("directa"), { ...P, horas: 12 }, r, real));
-  assert.strictEqual(b.nochesBase.ahora, 3);
+  assert.strictEqual(b.nochesBase.ahora, 1);
   assert.strictEqual(b.noEntra, false);
   // con fechas fijas, noches de paso + base es constante (3 = 1 + 2)
   assert.strictEqual(b.ida.noches + b.vuelta.noches + b.nochesBase.ahora, 3);
   assert.strictEqual(a.ida.noches + a.vuelta.noches + a.nochesBase.ahora, 3);
-  assert.match(b.costos.find((c) => /^Noches en Villa Traful/.test(c.concepto)).concepto, /2 → 3 \(el camino es más corto\)/);
+  assert.match(b.costos.find((c) => /^Noches en Villa Traful/.test(c.concepto)).concepto, /2 → 1/);
 });
 
 test("el sentido que sigue por la ruta principal conserva las paradas y la ciudad de noche de la IA", () => {
@@ -124,7 +129,8 @@ test("el sentido que sigue por la ruta principal conserva las paradas y la ciuda
   const a = plano(M.ajusteViaje(o, chile, pri, P, r, null));
   assert.deepStrictEqual(a.vuelta.paradas.map((p) => p.lugar.split(",")[0]), ["Villa Traful", "Neuquén capital", "Mendoza"]);
   assert.deepStrictEqual(a.vuelta.paradas.map((p) => p.tipo), ["salida", "paso", "llegada"]);
-  assert.strictEqual(a.vuelta.paradas[1].km, 220);
+  // el km increíble de la IA (220) no se muestra; el creíble (750) sí
+  assert.strictEqual(a.vuelta.paradas[1].km, undefined);
   assert.strictEqual(a.vuelta.paradas[2].km, 750);
   assert.ok(a.costos.some((c) => /Noche de paso \(vuelta\) en Neuquén capital/.test(c.concepto)));
 });

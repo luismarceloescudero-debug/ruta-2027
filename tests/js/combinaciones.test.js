@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const M = cargar(["ajusteViaje", "aplicarRuta", "totFilas", "restaurarIA", "guardarIA", "baseIA", "iaDe", "clon", "RUTA_IA", "alojDeRuta",
+const M = cargar(["ajusteViaje", "hTramo", "kmCreible", "aplicarRuta", "totFilas", "restaurarIA", "guardarIA", "baseIA", "iaDe", "clon", "RUTA_IA", "alojDeRuta",
   "variantesRuta", "varianteChile", "pasosChile", "viaChile", "nochesEnRuta", "puntoEnFrac", "nochesLinea", "notaRutaTxt",
   "nombreSent", "osrmRuta", "kmTramo", "hav", "PASOS", "okPt", "PRM_DEF", "esPasoAl", "idxBase", "lugarNoche"], {});
 const r = M.PRM_DEF;

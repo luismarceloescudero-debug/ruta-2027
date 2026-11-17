@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Tests de JS (sin dependencias)
+      - name: Dependencias de los tests (fast-check; la app no usa ninguna)
+        run: npm ci --no-audit --no-fund
+      - name: Tests de JS
         run: node --test "tests/js/*.test.js"
