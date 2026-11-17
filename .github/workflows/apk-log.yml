@@ -1,0 +1,40 @@
+name: APK log
+
+# Muestra el log de una compilación de EAS (sin compilar ni gastar créditos).
+# Actions -> APK log -> Run workflow, con el id de la compilación (o vacío para la última).
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Id de la compilación de EAS (vacío = la última)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      BUILD: ${{ inputs.build }}
+    defaults:
+      run:
+        working-directory: movil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Log de la compilación
+        run: |
+          npx --yes eas-cli@latest init --non-interactive --force >/dev/null
+          if [ -z "$BUILD" ]; then
+            npx --yes eas-cli@latest build:list --platform android --limit 1 --json --non-interactive > b.json
+          else
+            npx --yes eas-cli@latest build:view "$BUILD" --json > b.json
+          fi
+          node -e "const b=require('./b.json');const x=Array.isArray(b)?b[0]:b;console.log('estado:',x.status);console.log('error:',JSON.stringify(x.error||null));(x.logFiles||[]).forEach(u=>console.log('LOG',u))" | tee resumen.txt
+          for u in $(grep '^LOG ' resumen.txt | cut -d' ' -f2); do
+            curl -fsSL "$u" | tail -c 20000 | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{s.split('\n').forEach(l=>{try{const j=JSON.parse(l);if(j.msg)console.log((j.phase||'')+' | '+j.msg.trim())}catch{console.log(l)}})})" | tail -80
+          done
