@@ -168,3 +168,38 @@ test("/ir redirige solo a Booking, Airbnb y Google Maps, sin referrer y sin guar
   assert.equal((await w.fetch(new Request("https://x.test/ir"), {})).status, 400);
   assert.equal((await w.fetch(new Request("https://x.test/ir?u=https%3A%2F%2Fwww.booking.com%2F", { method: "POST" }), {})).status, 405);
 });
+
+// ---- Auditoría 17/11: errores que daban 500 sin control y tope en "0" ----
+test("/api/datos con %mal formado responde 400 (no 500)", async () => {
+  const w = await cargarWorker();
+  for (const metodo of ["PUT", "DELETE"]) {
+    const r = await pedir(w, { DB: dbFalsa() }, "/api/datos/%E0%A4%A", { metodo, body: { id: "x" } });
+    assert.equal(r.status, 400, metodo);
+  }
+});
+test("/api/*: una excepción inesperada devuelve JSON 500, no la página de error de Cloudflare", async () => {
+  const w = await cargarWorker();
+  const db = { prepare: () => { throw new Error("D1 caída"); } };
+  const r = await pedir(w, { DB: db }, "/api/datos", { metodo: "GET" });
+  assert.equal(r.status, 500);
+  assert.equal((await r.json()).code, "error");
+});
+test("/api/ia: IA_TOPE_DIA='0' apaga la IA (no vuelve al tope por defecto)", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE); const f = globalThis.fetch; let n = 0;
+  globalThis.fetch = async () => { n++; return new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] })); };
+  try {
+    const r = await pedir(w, { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, IA_TOPE_DIA: "0", DB: dbFalsa() }, "/api/ia", { body: { prompt: "a" } });
+    assert.equal(r.status, 429); assert.equal(n, 0);
+  } finally { globalThis.fetch = f; }
+});
+test("/_publicar con token roto responde 401 sin pedir las claves a GitHub", async () => {
+  const w = await cargarWorker(); const f = globalThis.fetch; let n = 0;
+  globalThis.fetch = async () => { n++; throw new Error("sin red"); };
+  try {
+    for (const t of ["", "basura", "a.b.!!!"]) {
+      const r = await w.fetch(new Request("https://x.test/_publicar", { method: "POST", headers: { authorization: "Bearer " + t }, body: "<!DOCTYPE html>" }), {});
+      assert.equal(r.status, 401, t);
+    }
+    assert.equal(n, 0);
+  } finally { globalThis.fetch = f; }
+});

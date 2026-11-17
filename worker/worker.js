@@ -31,6 +31,8 @@ const MODELO = "claude-sonnet-5-5";
 const MODELO_DEEPSEEK = "deepseek-chat"; // se cambia sin tocar codigo con el secreto/variable IA_MODELO
 const TOPE_DIA = 30; // pedidos de IA por codigo y por dia (se cambia con IA_TOPE_DIA)
 const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
+const tope = (v, def) => (v == null || v === "" || !Number.isFinite(Number(v)) ? def : Number(v)); // "0" apaga, vacío = por defecto
+const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
 export const claveValida = (c) => /^[A-Z2-7]{26}$/.test(String(c || ""));
 async function usuario(req) {
@@ -194,7 +196,7 @@ async function api(req, env, url) {
       const c = await env.SITIO.get(clave);
       if (c) { let d = null; try { d = JSON.parse(c); } catch {} if (d) { await registrar(env, u, { tipo, q, prov: d.prov, ms: 0, n: d.resultados.length, estado: "cache", resultados: d.resultados }); return resp({ resultados: d.resultados, cache: true, prov: d.prov }); } }
     }
-    if ((await usoHoy(env, u + ":web")) > (Number(env.WEB_TOPE_DIA) || TOPE_WEB)) return resp({ code: "tope_diario" }, 429);
+    if ((await usoHoy(env, u + ":web")) > tope(env.WEB_TOPE_DIA, TOPE_WEB)) return resp({ code: "tope_diario" }, 429);
     const t0 = Date.now();
     try {
       const d = await buscarWeb(env, q, limite, ex);
@@ -212,8 +214,10 @@ async function api(req, env, url) {
     return resp({ docs: r.results.map((x) => JSON.parse(x.data)) });
   }
   if (m && m[1] && req.method === "PUT") {
-    const id = decodeURIComponent(m[1]), txt = await req.text();
-    if (txt.length > MAX_DOC) return resp({ code: "quota_exceeded" }, 413);
+    const id = decodificar(m[1]);
+    if (id === null) return resp({ code: "invalido" }, 400);
+    const txt = await req.text();
+    if (new TextEncoder().encode(txt).length > MAX_DOC) return resp({ code: "quota_exceeded" }, 413);
     let d; try { d = JSON.parse(txt); } catch { return resp({ code: "invalido" }, 400); }
     if (!d || typeof d !== "object" || d.id !== id) return resp({ code: "invalido" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs WHERE u = ?").bind(u).first();
@@ -222,7 +226,9 @@ async function api(req, env, url) {
     return resp({ ok: true });
   }
   if (m && m[1] && req.method === "DELETE") {
-    await env.DB.prepare("DELETE FROM docs WHERE u = ? AND id = ?").bind(u, decodeURIComponent(m[1])).run();
+    const id = decodificar(m[1]);
+    if (id === null) return resp({ code: "invalido" }, 400);
+    await env.DB.prepare("DELETE FROM docs WHERE u = ? AND id = ?").bind(u, id).run();
     return resp({ ok: true });
   }
   if (url.pathname === "/api/ia" && req.method === "POST") {
@@ -233,7 +239,7 @@ async function api(req, env, url) {
     const texto = String(b.prompt || "").slice(0, 60000) + "\n\nRespondé solo con JSON válido, sin texto antes ni después.";
     const usaClaude = !!env.ANTHROPIC_API_KEY && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
     if (imgs.length && !usaClaude) return resp({ code: "sin_imagenes" }, 422);
-    if ((await usoHoy(env, u)) > (Number(env.IA_TOPE_DIA) || TOPE_DIA)) return resp({ code: "tope_diario" }, 429);
+    if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return resp({ code: "tope_diario" }, 429);
     let r, leer;
     if (usaClaude) {
       const content = [...imgs.map((x) => ({ type: "image", source: { type: "base64", media_type: x.type, data: x.data } })), { type: "text", text: texto }];
@@ -286,15 +292,18 @@ export default {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/_publicar") {
       const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-      const jwks = await (await fetch(ISS + "/.well-known/jwks")).json();
-      if (!(await verificar(jwt, jwks))) return new Response("no autorizado", { status: 401 });
+      let ok = false;
+      if (/^[\w-]+\.[\w-]+\.[\w-]+$/.test(jwt)) {
+        try { ok = await verificar(jwt, await (await fetch(ISS + "/.well-known/jwks")).json()); } catch { ok = false; }
+      }
+      if (!ok) return new Response("no autorizado", { status: 401 });
       const html = await req.text();
       if (html.length > MAX || !/^<!DOCTYPE html>/i.test(html)) return new Response("contenido invalido", { status: 400 });
       await env.SITIO.put("index.html", html);
       return new Response("publicado " + html.length);
     }
     if (url.pathname === "/ir") return ir(req, url);
-    if (url.pathname.startsWith("/api/")) return api(req, env, url);
+    if (url.pathname.startsWith("/api/")) return api(req, env, url).catch(() => resp({ code: "error" }, 500));
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
     const html = await env.SITIO.get("index.html");
     if (!html) return new Response("Ruta 2027 se está publicando. Probá en un minuto.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
