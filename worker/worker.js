@@ -272,6 +272,14 @@ function ir(req, url) {
   return new Response(null, { status: 302, headers: { location: d.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
 }
 
+// App Expo exportada a web, servida en /movil/ desde KV (claves "movil/...").
+const TIPOS = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json",
+  ico: "image/x-icon", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", ttf: "font/ttf", woff2: "font/woff2", map: "application/json" };
+export const tipoArchivo = (ruta) => TIPOS[(/\.([a-z0-9]+)$/i.exec(ruta) || [])[1]?.toLowerCase()] || null;
+export const archivoMovilValido = (a) => /^movil\/[A-Za-z0-9._\/-]+$/.test(a || "") && !a.includes("..") && !!tipoArchivo(a);
+// /movil, /movil/ y rutas sin extensión (navegación de la app) devuelven el index; el resto, su archivo.
+export const claveMovil = (pathname) => { const r = pathname.replace(/^\/movil\/?/, ""); return !r || !tipoArchivo(r) ? "movil/index.html" : "movil/" + r; };
+
 const CABECERAS = {
   "content-type": "text/html; charset=utf-8",
   "x-content-type-options": "nosniff",
@@ -286,6 +294,14 @@ export default {
       const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       const jwks = await (await fetch(ISS + "/.well-known/jwks")).json();
       if (!(await verificar(jwt, jwks))) return new Response("no autorizado", { status: 401 });
+      const archivo = url.searchParams.get("archivo");
+      if (archivo) {
+        if (!archivoMovilValido(archivo)) return new Response("archivo invalido", { status: 400 });
+        const datos = await req.arrayBuffer();
+        if (datos.byteLength > MAX * 4) return new Response("archivo muy grande", { status: 400 });
+        await env.SITIO.put(archivo, datos);
+        return new Response("publicado " + archivo + " " + datos.byteLength);
+      }
       const html = await req.text();
       if (html.length > MAX || !/^<!DOCTYPE html>/i.test(html)) return new Response("contenido invalido", { status: 400 });
       await env.SITIO.put("index.html", html);
@@ -294,6 +310,13 @@ export default {
     if (url.pathname === "/ir") return ir(req, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
+    if (url.pathname === "/movil" || url.pathname.startsWith("/movil/")) {
+      const clave = claveMovil(url.pathname), cuerpo = await env.SITIO.get(clave, "arrayBuffer");
+      if (!cuerpo) return new Response("La app todavía no está publicada.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const inmutable = /\/static\//.test(clave);
+      return new Response(req.method === "HEAD" ? null : cuerpo, { headers: { ...CABECERAS, "content-type": tipoArchivo(clave),
+        "cache-control": inmutable ? "public, max-age=31536000, immutable" : "no-cache" } });
+    }
     const html = await env.SITIO.get("index.html");
     if (!html) return new Response("Ruta 2027 se está publicando. Probá en un minuto.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
     return new Response(req.method === "HEAD" ? null : html, { headers: CABECERAS });

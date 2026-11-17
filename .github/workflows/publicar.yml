@@ -44,3 +44,19 @@ jobs:
           curl -fsS "$SITIO/api/datos" -H "$h" | jq -e '.docs | length == 1 and .[0].nombre == "CI"'
           curl -fsS -X DELETE "$SITIO/api/datos/p_ci" -H "$h"
           curl -fsS "$SITIO/api/datos" -H "$h" | jq -e '.docs | length == 0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exportar la app Expo para web y publicarla en /movil/
+        run: |
+          cd movil && npm ci --no-audit --no-fund && npx expo export --platform web --output-dir dist
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ruta-2027-worker" | jq -r .value)
+          cd dist
+          # Primero los archivos estáticos y al final index.html, para que nunca apunte a un bundle que no existe.
+          find . -type f ! -name index.html ! -name metadata.json | sed 's|^\./||' | while read -r f; do
+            curl -fsS -X POST "$SITIO/_publicar?archivo=movil/$f" -H "Authorization: Bearer $token" --data-binary @"$f"; echo
+          done
+          curl -fsS -X POST "$SITIO/_publicar?archivo=movil/index.html" -H "Authorization: Bearer $token" --data-binary @index.html; echo
+      - name: Comprobar /movil/
+        run: curl -fsS "$SITIO/movil/" | grep -qi "<!DOCTYPE html>"
