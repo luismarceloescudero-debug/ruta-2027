@@ -1,16 +1,15 @@
 # Ruta 2027 — app móvil
 
 Envoltorio nativo (Expo / React Native) de la web publicada en https://ruta-2027.mescudero.workers.dev.
-Dos pestañas inferiores: **Planear** (formulario nativo) y **App** (WebView a pantalla completa); las pantallas se pasan a nativo de a una (ver `migration-progress.md`).
+La app muestra exactamente la web (WebView a pantalla completa) con una barra de pestañas nativa abajo: Planear, Lugares, Viajes, Tips, Cuentas. La barra de la web se oculta dentro de la app y ambas quedan sincronizadas. Las pantallas se pasan a nativo de a una (ver `migration-progress.md`).
 
 Qué hace el envoltorio: abre afuera del WebView los links externos (Booking, Airbnb, Maps, `/ir`) con el navegador o
 el sistema (`src/destino.ts`), botón Atrás de Android, tirar para refrescar y pantalla de "Reintentar" sin conexión.
 
 ## Cómo se usa
 
-En Planear completás monto, moneda, personas, salida, transporte, países/zonas y un finde largo 2027. Abajo, siempre
-visible, "Ver 3 presupuestos": guarda el plan (AsyncStorage) y abre la pestaña App con el plan ya cargado; ahí tocás
-el botón de la web para armar los presupuestos. Faltan monto, salida o fecha: avisa en el formulario.
+Tocá una pestaña de la barra inferior: la app cambia de sección en la web (`src/pestanas.ts`: `jsIrA`, `parseMensaje`) y
+vibra suave. Si cambiás de sección desde la propia web, la barra nativa lo sigue.
 
 ## Probarlo en el celular (Expo Go)
 

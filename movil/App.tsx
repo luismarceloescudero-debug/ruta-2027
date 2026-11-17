@@ -1,72 +1,91 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import Planear from "./src/Planear";
-import Web from "./src/Web";
-import { jsInyectar } from "./src/plan";
+import * as Haptics from "expo-haptics";
+import Svg, { Circle, Path } from "react-native-svg";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import Web, { type WebRef } from "./src/Web";
+import { PESTANAS, jsIrA, parseMensaje, type PestanaId } from "./src/pestanas";
 
-type Pestana = "planear" | "app";
+const FONDO = "#0B1426";
+const BARRA = "#16233F";
+const BORDE = "#24365C";
+const ACTIVO = "#FFC857";
+const TEXTO_ACTIVO = "#172033";
+const INACTIVO = "#9CC4F0";
 
-export default function App() {
-  const [tab, setTab] = useState<Pestana>("planear");
-  const [web, setWeb] = useState<{ n: number; js?: string }>({ n: 0 }); // WebView se crea al primer uso; n nuevo = recarga con el plan
-  const [visitada, setVisitada] = useState(false);
+function Barra({ activa, onIr }: { activa: PestanaId; onIr: (id: PestanaId) => void }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <View style={[styles.barra, { paddingBottom: bottom }]} accessibilityRole="tablist">
+      {PESTANAS.map((p) => {
+        const on = p.id === activa;
+        const color = on ? TEXTO_ACTIVO : INACTIVO;
+        return (
+          <Pressable
+            key={p.id}
+            onPress={() => onIr(p.id)}
+            accessibilityRole="tab"
+            accessibilityLabel={p.titulo}
+            accessibilityState={{ selected: on }}
+            style={styles.tab}
+          >
+            <View style={[styles.pildora, on && { backgroundColor: ACTIVO }]}>
+              <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d={p.d} />
+                {p.c && <Circle cx={p.c[0]} cy={p.c[1]} r={p.c[2]} />}
+              </Svg>
+              <Text style={[styles.texto, { color }]}>{p.titulo}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
-  const verPresupuestos = useCallback((json: string) => {
-    setWeb((w) => ({ n: w.n + 1, js: jsInyectar(json) }));
-    setVisitada(true);
-    setTab("app");
+function Pantalla() {
+  const web = useRef<WebRef | null>(null);
+  const [activa, setActiva] = useState<PestanaId>("planear");
+  const insets = useSafeAreaInsets();
+
+  const ir = useCallback((id: PestanaId) => {
+    const js = jsIrA(id);
+    if (!js) return;
+    setActiva(id);
+    (web.current as { injectJavaScript?: (s: string) => void } | null)?.injectJavaScript?.(js);
+    Haptics.selectionAsync().catch(() => {});
   }, []);
 
-  const irApp = () => {
-    setVisitada(true);
-    setTab("app");
-  };
+  const onMessage = useCallback((data: string) => {
+    const id = parseMensaje(data);
+    if (id) setActiva(id);
+  }, []);
 
   return (
+    <View style={[styles.raiz, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <StatusBar style="light" />
+      <View style={styles.cuerpo}>
+        <Web webRef={web} onMessage={onMessage} />
+      </View>
+      <Barra activa={activa} onIr={ir} />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.raiz} edges={["top", "left", "right", "bottom"]}>
-        <StatusBar style="light" />
-        <View style={styles.cuerpo}>
-          <View style={[styles.cuerpo, tab !== "planear" && styles.oculto]}>
-            <Planear onVer={verPresupuestos} />
-          </View>
-          {visitada && (
-            <View style={[styles.cuerpo, tab !== "app" && styles.oculto]}>
-              <Web key={web.n} activa={tab === "app"} js={web.js} />
-            </View>
-          )}
-        </View>
-        <View style={styles.barra} accessibilityRole="tablist">
-          <Tab titulo="Planear" activa={tab === "planear"} onPress={() => setTab("planear")} />
-          <Tab titulo="App" activa={tab === "app"} onPress={irApp} />
-        </View>
-      </SafeAreaView>
+      <Pantalla />
     </SafeAreaProvider>
   );
 }
 
-function Tab({ titulo, activa, onPress }: { titulo: string; activa: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: activa }}
-      style={({ pressed }) => [styles.tab, (activa || pressed) && styles.tabActiva]}
-    >
-      <Text style={[styles.tabTexto, activa && styles.tabTextoActivo]}>{titulo}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  raiz: { flex: 1, backgroundColor: "#0B1426" },
+  raiz: { flex: 1, backgroundColor: FONDO },
   cuerpo: { flex: 1 },
-  oculto: { display: "none" },
-  barra: { flexDirection: "row", backgroundColor: "#16233F", borderTopWidth: 1, borderTopColor: "#243556" },
-  tab: { flex: 1, minHeight: 52, alignItems: "center", justifyContent: "center", borderTopWidth: 3, borderTopColor: "transparent" },
-  tabActiva: { borderTopColor: "#FFC857" },
-  tabTexto: { color: "#9CC4F0", fontSize: 15, fontWeight: "600" },
-  tabTextoActivo: { color: "#FFC857" },
+  barra: { flexDirection: "row", backgroundColor: BARRA, borderTopWidth: 1, borderTopColor: BORDE },
+  tab: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", paddingVertical: 4 },
+  pildora: { minWidth: 62, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, paddingVertical: 6, borderRadius: 14, gap: 2 },
+  texto: { fontSize: 11, fontWeight: "700" },
 });
