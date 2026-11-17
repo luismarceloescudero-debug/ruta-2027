@@ -126,3 +126,12 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Causa de "no funciona": el código de sincronización de un celular no está en `IA_USUARIOS`, así que no hay presupuestos ni "Ubicar mis lugares". Se arregla agregando el ID que muestra Cuentas a ese secreto del Worker (lo hace el dueño o se autoriza).
 - Textos que mandaban a "abrir la app desde Claude" ahora explican el paso real (código en Cuentas + IA activada).
 - `/api/salud` marca `viejo` hasta la primera corrida del cron (08:17 UTC).
+
+## 17/11: reintento de IA, subagentes y app Expo (fase shell)
+- Firefox móvil no cargaba "Económico" al primer intento: `/api/ia` devolvía 502 transitorios (DeepSeek / JSON incompleto). El cliente ahora reintenta hasta 3 veces `ia_error`, `invalid_json`, `network`, `rate_limited` (`conReintento`, `tests/js/reintento.test.js`); un `fetch` caído se vuelve `network`.
+- `IA_USUARIOS` incluye el ID del celular del dueño (96ea1274…).
+- Subagentes del proyecto en `.claude/agents/`: `escritor-sonnet` (escribe, model sonnet) y `lector-haiku` (solo lee, model haiku). El lector NO se llama `Explore`: con nombre de agente integrado se usaría otro modelo.
+- Skills oficiales de Expo (MIT) copiadas en `.claude/skills/` (expo-overview, expo-web-to-native, expo-dom, expo-router, eas-app-stores…).
+- `movil/`: app Expo SDK 58, shell WebView del sitio publicado (paso "ship day one" de expo-web-to-native). Links externos al navegador (`src/destino.ts`, 14 tests), Atrás de Android, deslizar para recargar, pantalla "Reintentar". Verificado: `tsc`, `npm test`, `expo export --platform android`. No probado en un dispositivo.
+- Sigue: probar en Expo Go (`cd movil && npx expo start --tunnel`), cuenta gratis de Expo para EAS build/APK, después nativizar Planear y Lugares según `movil/migration-progress.md`.
+- Desde este entorno `npx expo install` y `expo-doctor` no llegan a api.expo.dev (403 del proxy): instalar con las versiones de `bundledNativeModules.json`.
