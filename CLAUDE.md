@@ -19,6 +19,10 @@ copia, lo que se descarta y por qué. Se toma la idea, nunca código, marcas ni 
 3. Cambios quirúrgicos: tocar solo lo que la tarea pide. No reordenar ni "mejorar" código vecino.
 4. Por objetivos: cada tarea con un criterio de éxito verificable (test o prueba) y repetir hasta cumplirlo.
 5. Terminar es publicar: al cerrar una tarea con tests en verde, subir la rama, abrir el PR y mergearlo a `main` sin preguntar, y confirmar que "Publicar" salió bien. Nunca dejar commits fuera de `main` ni avisar "listo" antes de eso.
+6. Ver antes de implementar: todo cambio visible (diseño, pantallas, flujo, textos, íconos, videos) se muestra antes con
+   capturas antes/después en celular y compu (Playwright) o un video corto (Remotion + ffmpeg con las skills de
+   `remotion-dev/skills` y `digitalsamba/claude-code-video-toolkit`), y se espera el visto bueno del dueño. Los arreglos
+   de errores que no cambian el diseño van directo, entregados con su antes/después.
 
 ## ECC (Everything Claude Code)
 
