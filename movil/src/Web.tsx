@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import { destino } from "./destino";
+import { JS_ANTES, JS_SINCRONIA } from "./pestanas";
+
+export type WebRef = ComponentRef<typeof WebView>;
 
 const SITIO = "https://ruta-2027.mescudero.workers.dev";
 const FONDO = "#0B1426";
@@ -12,20 +15,20 @@ function abrirAfuera(url: string) {
   else WebBrowser.openBrowserAsync(url).catch(() => {});
 }
 
-export default function Web({ activa, js }: { activa: boolean; js?: string }) {
-  const web = useRef<ComponentRef<typeof WebView>>(null);
+export default function Web({ webRef, onMessage }: { webRef: RefObject<WebRef | null>; onMessage: (data: string) => void }) {
+  const web = webRef;
   const puedeVolver = useRef(false);
   const [fallo, setFallo] = useState(false);
 
   useEffect(() => {
-    if (Platform.OS !== "android" || !activa) return;
+    if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (!puedeVolver.current) return false;
       web.current?.goBack();
       return true;
     });
     return () => sub.remove();
-  }, [activa]);
+  }, [web]);
 
   const permitir = useCallback((req: { url: string }) => {
     if (destino(req.url, SITIO) === "adentro") return true;
@@ -47,7 +50,9 @@ export default function Web({ activa, js }: { activa: boolean; js?: string }) {
         <WebView
           ref={web}
           source={{ uri: SITIO }}
-          injectedJavaScriptBeforeContentLoaded={js}
+          injectedJavaScriptBeforeContentLoaded={JS_ANTES}
+          injectedJavaScript={JS_SINCRONIA}
+          onMessage={(e: { nativeEvent: { data: string } }) => onMessage(e.nativeEvent.data)}
           style={[styles.web, fallo && styles.oculto]}
           containerStyle={styles.web}
           javaScriptEnabled

@@ -25,10 +25,10 @@ nativizan pantallas por valor. Inventario hecho por `lector-haiku` el 17/11 (lí
 Al nativizar, las llamadas dejan de ser relativas: base `https://ruta-2027.mescudero.workers.dev` (revisar CORS).
 
 ## Worklist
-- [ ] Shell: WebView del sitio publicado (port-as-is de todo). Probar en Expo Go.
+- [ ] Shell: probar en Expo Go (WebView + barra nativa).
 - [ ] Shell: confirmar que localStorage (clave de sincronización) persiste entre aperturas.
-- [x] Planear: **hybrid**. Formulario nativo hecho (`src/Planear.tsx`, lógica en `src/plan.ts`, guardado en AsyncStorage `ruta2027_plan` con la misma forma que la web). "Ver 3 presupuestos" pasa a la pestaña App y el WebView carga con el plan inyectado (`injectedJavaScriptBeforeContentLoaded`); los resultados siguen en la web, el usuario toca el botón de la web. Falta: calendario libre, subzonas/lugares destacados, probar en dispositivo.
-- [x] Estructura: pestañas inferiores simples (Pressable, corre en Expo Go): Planear (nativa) y App (WebView).
+- [x] Shell con pestañas nativas (17/11): WebView del sitio a pantalla completa + barra inferior nativa con las 5 secciones de la web (Planear, Lugares, Viajes, Tips, Cuentas; mismos íconos SVG). Tocar una pestaña hace click en `nav.tabs [data-tab=ID]` + háptico; la web avisa la pestaña activa por `postMessage` (click + MutationObserver de `aria-current`). La barra de la web se oculta solo dentro de la app. Lógica en `src/pestanas.ts` (tests en `tests/pestanas.test.ts`). Falta probar en dispositivo.
+- [ ] Planear: vuelve a ser web hasta nativizarlo completo (calendario de findes largos + 3 presupuestos). Se retiró la versión nativa a medias (Planear.tsx, plan.ts, AsyncStorage).
 - [ ] Lugares: nativize-now.
 - [ ] Viajes: nativize-later (mapa embebido).
 - [ ] Tips: port-as-is.
