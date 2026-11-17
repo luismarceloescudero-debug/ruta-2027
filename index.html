@@ -1193,8 +1193,8 @@ const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u03
 function exclLabel(z){return z.startsWith("l:")?z.slice(2):z.startsWith("p:")?`${z.slice(2)} (provincia)`:z;}
 function excluido(p){const E=S.plan.excl||[];if(!E.length)return false;
   return E.some(z=>z.startsWith("l:")?(norm(p.localidad).includes(norm(z.slice(2)))):z.startsWith("p:")?norm(p.provincia)===norm(z.slice(2)):zonaDe(p).includes(z));}
-function baseLoc(o){const b=(o.alojamientos||[]).find(a=>/base/i.test(a.rol||""))||(o.alojamientos||[])[0];return ((b&&b.localidad)||o.destino||"").split(",")[0].trim();}
-function baseProv(o){const b=(o.alojamientos||[]).find(a=>/base/i.test(a.rol||""));const s=((b&&b.localidad)||o.destino||"").split(",");return s.length>1?s[s.length-1].trim():"";}
+function baseLoc(o){const al=o.alojamientos||[],b=al.length?al[idxBase(al)]:null;return ((b&&b.localidad)||o.destino||"").split(",")[0].trim();}
+function baseProv(o){const al=o.alojamientos||[],b=al.length?al[idxBase(al)]:null;const s=((b&&b.localidad)||o.destino||"").split(",");return s.length>1?s[s.length-1].trim():"";}
 const PAISES=["Argentina","Chile","Uruguay","Brasil","Paraguay","Bolivia"];
 const AR_REG=["Patagonia","Cuyo","Noroeste","Centro","Litoral","Costa Atlántica","Buenos Aires"];
 function paisDe(p){
@@ -1310,7 +1310,7 @@ function exportarOpciones(P,places,web,fecha){
     `## Datos del viaje`,`- Presupuesto: ${plan.moneda} ${f(plan.monto)} (${plan.modo==="max"?"tope máximo":"aproximado"}), ${plan.personas||1} persona(s)`,
     `- Sale de: ${plan.salida||"sin dato"}, en ${plan.transporte||"sin dato"}`,`- Fechas: ${plan.desde||"?"} al ${plan.hasta||"?"}`,``];
   opciones.forEach(o=>{
-    const suma=o.costos.reduce((s,c)=>s+c.monto,0);
+    const suma=totFilas(o.costos,0);
     L.push(`## ${o.nivel}: ${o.titulo}`,`${o.destino}${o.fechas?", "+o.fechas:""}`,``,...(o.notaRuta?[o.notaRuta,``]:[]),o.resumen,``,`| Concepto | Monto |`,`|---|---|`);
     o.costos.forEach(c=>L.push(`| ${c.concepto} | ${o.moneda} ${f(c.monto)} |`));
     L.push(`| **Total declarado** | **${o.moneda} ${f(o.total)}** |`,``,`Suma de los costos listados: ${o.moneda} ${f(suma)}${Math.round(suma)===Math.round(o.total)?"":" (NO coincide con el total declarado)"}.`,`Entra en el presupuesto: ${o.entra?"sí":"no"}.`,``);
@@ -1450,6 +1450,7 @@ function cleanOp(o,i){
   o.ruta.vuelta=Array.isArray(o.ruta.vuelta)?o.ruta.vuelta.filter(okPt):[];
   o.lugares=(Array.isArray(o.lugares)?o.lugares:[]).filter(id=>S.places.some(p=>p.id===id));
   o.reservas=Array.isArray(o.reservas)?o.reservas.slice(0,6):[];
+  o.total=totFilas(o.costos,+o.total||0);
   return o;
 }
 async function runLevel(i,prompt){
@@ -1626,7 +1627,8 @@ function ajusteViaje(o,vIda,vVuelta,P,r,real){
   const iaCh=ida.concat(vue).some(p=>/chile/i.test(p.lugar||""));
   const esPaso=c=>/noche[s]? de paso/i.test(c.concepto||""),iaPaso=(o.costos||[]).filter(esPaso).reduce((x,c)=>x+(+c.monto||0),0);
   const nLin=(o.costos||[]).filter(esPaso).reduce((x,c)=>x+nochesLinea(c.concepto),0);
-  const pPaso=iaPaso&&nLin?iaPaso/nLin:cv(r.aloj0*rooms);
+  const nPasoIA=(o.alojamientos||[]).filter(esPasoAl).reduce((x,a)=>x+(+a.noches||0),0);
+  const pPaso=iaPaso&&nLin?iaPaso/Math.max(nLin,nPasoIA):cv(r.aloj0*rooms);
   const costos=(o.costos||[]).filter(c=>!esPaso(c)).map(c=>({concepto:c.concepto,monto:+c.monto||0}));
   [["ida",sI],["vuelta",sV]].forEach(([n,s])=>s.paradas.filter(p=>p.tipo==="paso").forEach(p=>costos.push({concepto:`Noche de paso (${n}) en ${p.lugar}`,monto:pPaso,ajuste:true})));
   const dKm=Math.round(sI.dKm+sV.dKm);

@@ -158,9 +158,22 @@ test("alojHTML con las filas nuevas: fechas de check-in acumuladas en orden ida,
 });
 
 test("exportarOpciones y saveProp incluyen notaRuta", () => {
-  const E = cargar(["exportarOpciones", "NIVELES", "safeUrl", "okPt"], { });
+  const E = cargar(["exportarOpciones", "totFilas", "NIVELES", "safeUrl", "okPt"], { });
   const o = mk(); o.notaRuta = "Ruta elegida: X";
   const r = E.exportarOpciones({ ops: [o, null, null], moneda: "ARS" }, [], {}, "2027-01-01");
   assert.strictEqual(r.json.opciones[0].notaRuta, "Ruta elegida: X");
   assert.ok(r.md.includes("Ruta elegida: X"));
+});
+
+test("una sola línea 'Noches de paso (ida y vuelta)' se reparte entre las noches de paso de la IA (no se cobra doble)", async () => {
+  const g = entorno(), o = mk();
+  o.costos = [{ concepto: "Alojamiento base", monto: 300000 }, { concepto: "Noches de paso (ida y vuelta)", monto: 140000 }];
+  o.alojamientos = [{ rol: "Noche de paso ida", localidad: "Neuquén", noches: 1, precio_noche: 70000 },
+    { rol: "Base", localidad: "Villa Traful", noches: 3, precio_noche: 100000 },
+    { rol: "Noche de paso vuelta", localidad: "Neuquén", noches: 1, precio_noche: 70000 }];
+  g.S.plan.ops[0] = o;
+  await g.M.elegirRuta(0, "ida", "directa");
+  const pasoC = o.costos.filter((c) => /^Noche de paso/.test(c.concepto));
+  assert.ok(pasoC.length > 0);
+  pasoC.forEach((c) => assert.strictEqual(c.monto, 70000));
 });
