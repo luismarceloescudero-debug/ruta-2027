@@ -31,6 +31,8 @@ const MODELO = "claude-sonnet-5-5";
 const MODELO_DEEPSEEK = "deepseek-chat"; // se cambia sin tocar codigo con el secreto/variable IA_MODELO
 const TOPE_DIA = 30; // pedidos de IA por codigo y por dia (se cambia con IA_TOPE_DIA)
 const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
+const TOPE_ESCRITURAS = 1000; // guardados por IP y por dia, sume los codigos que sume (ESCRITURAS_TOPE_DIA)
+const ESPERA_IA = 150000; // ms maximos esperando al modelo
 const tope = (v, def) => (v == null || v === "" || !Number.isFinite(Number(v)) ? def : Number(v)); // "0" apaga, vacío = por defecto
 const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
@@ -220,6 +222,9 @@ async function api(req, env, url) {
     if (new TextEncoder().encode(txt).length > MAX_DOC) return resp({ code: "quota_exceeded" }, 413);
     let d; try { d = JSON.parse(txt); } catch { return resp({ code: "invalido" }, 400); }
     if (!d || typeof d !== "object" || d.id !== id) return resp({ code: "invalido" }, 400);
+    // La IP se guarda solo como hash: alcanza para contar sin saber de quien es.
+    const ip = "ip:" + (await sha("ruta2027-ip:" + (req.headers.get("cf-connecting-ip") || "sin-ip")));
+    if ((await usoHoy(env, ip)) > tope(env.ESCRITURAS_TOPE_DIA, TOPE_ESCRITURAS)) return resp({ code: "tope_escrituras" }, 429);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs WHERE u = ?").bind(u).first();
     if (n.n >= MAX_DOCS) return resp({ code: "quota_exceeded" }, 413);
     await env.DB.prepare("INSERT INTO docs (u, id, data) VALUES (?, ?, ?) ON CONFLICT(u, id) DO UPDATE SET data = excluded.data").bind(u, id, txt).run();
@@ -241,21 +246,27 @@ async function api(req, env, url) {
     if (imgs.length && !usaClaude) return resp({ code: "sin_imagenes" }, 422);
     if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return resp({ code: "tope_diario" }, 429);
     let r, leer;
+    const signal = AbortSignal.timeout(ESPERA_IA);
+    try {
     if (usaClaude) {
       const content = [...imgs.map((x) => ({ type: "image", source: { type: "base64", media_type: x.type, data: x.data } })), { type: "text", text: texto }];
-      r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", signal,
         headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({ model: MODELO, max_tokens: 8000, messages: [{ role: "user", content }] }) });
       leer = (j) => (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
     } else {
-      r = await fetch("https://api.deepseek.com/chat/completions", { method: "POST",
+      r = await fetch("https://api.deepseek.com/chat/completions", { method: "POST", signal,
         headers: { authorization: "Bearer " + env.DEEPSEEK_API_KEY, "content-type": "application/json" },
         body: JSON.stringify({ model: env.IA_MODELO || MODELO_DEEPSEEK, max_tokens: Math.min(Number(env.IA_MAX_TOKENS) || 8000, 32000), stream: false, messages: [{ role: "user", content: texto }] }) });
       leer = (j) => (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
     }
+    } catch (e) {
+      if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return resp({ code: "ia_timeout" }, 504);
+      return resp({ code: "ia_error" }, 502);
+    }
     if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
     if (!r.ok) return resp({ code: "ia_error" }, 502);
-    let j; try { j = await r.json(); } catch { return resp({ code: "ia_error" }, 502); }
+    let j; try { j = await r.json(); } catch (e) { return resp({ code: e && e.name === "TimeoutError" ? "ia_timeout" : "ia_error" }, e && e.name === "TimeoutError" ? 504 : 502); }
     const crudo = leer(j), out = primerJSON(crudo);
     if (out !== null) return resp({ result: out });
     // Sin JSON: se informa por que (fin "length" = el modelo gasto los tokens antes de responder) sin devolver su texto.
@@ -285,6 +296,8 @@ const CABECERAS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "cache-control": "no-cache",
+  // Ningun otro sitio puede meter la app en un iframe; si el mismo sitio (/movil/) y localhost (vista previa de Expo).
+  "content-security-policy": "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*",
 };
 
 export default {

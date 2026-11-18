@@ -17,3 +17,7 @@ test("msgIA: nunca manda a abrir Claude por un error del Worker", () => {
 test("msgIA: código desconocido devuelve el texto por defecto", () => {
   assert.strictEqual(msgIA("raro", "x", "No salió."), "No salió.");
 });
+
+test("msgIA: la IA que tarda demasiado tiene mensaje propio", () => {
+  for (const c of ["ia_timeout", "timeout"]) assert.match(msgIA(c, "x"), /tard/i, c);
+});
