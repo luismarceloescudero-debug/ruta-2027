@@ -177,3 +177,13 @@ test("una sola línea 'Noches de paso (ida y vuelta)' se reparte entre las noche
   assert.ok(pasoC.length > 0);
   pasoC.forEach((c) => assert.strictEqual(c.monto, 70000));
 });
+
+test("entra se decide con el total que se muestra (redondeado por fila), no con la suma cruda", () => {
+  const { aplicarRuta } = cargar(["totFilas", "clon", "esPasoAl", "idxBase", "alojDeRuta", "aplicarRuta"], { JSON });
+  const o = { rutaSel: { ida: "chile" }, alojamientos: [] };
+  const a = { costos: [{ concepto: "Alojamiento", monto: 60000 }, { concepto: "Combustible y peajes (+1 km)", monto: 208.4 }, { concepto: "Comidas", monto: 39791.7 }],
+    total: 60000 + 208.4 + 39791.7, ida: { paradas: [], km: 1, horas: 1, noches: 0 }, vuelta: { paradas: [], km: 1, horas: 1, noches: 0 }, noEntra: false, real: true, pPaso: 0 };
+  aplicarRuta(o, a, { monto: 100000, modo: "max" }, false, "nota", false);
+  assert.equal(o.total, 100000);
+  assert.equal(o.entra, true);
+});
