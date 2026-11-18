@@ -244,3 +244,30 @@ test("/api/ia: si el modelo no contesta a tiempo devuelve ia_timeout (504) y le 
     assert.ok(senal, "fetch recibe un AbortSignal");
   } finally { globalThis.fetch = f; }
 });
+test("/api/datos PUT: con IPv6 el tope cuenta por la red /64, no por la direccion exacta", async () => {
+  const w = await cargarWorker(), env = { DB: dbDatos(), ESCRITURAS_TOPE_DIA: "2" };
+  assert.equal((await guardar(w, env, "2001:db8:1:2::1", "AAAAAAAAAAAAAAAAAAAAAAAAAA")).status, 200);
+  assert.equal((await guardar(w, env, "2001:0db8:0001:0002:ffff::9", "BBBBBBBBBBBBBBBBBBBBBBBBBB")).status, 200);
+  assert.equal((await guardar(w, env, "2001:db8:1:2:aaaa:bbbb:cccc:dddd", "CCCCCCCCCCCCCCCCCCCCCCCCCC")).status, 429, "misma /64");
+  assert.equal((await guardar(w, env, "2001:db8:1:3::1", "CCCCCCCCCCCCCCCCCCCCCCCCCC")).status, 200, "otra /64");
+});
+
+test("/api/salud sin clave no muestra el detalle interno de los chequeos; con clave si", async () => {
+  const w = await cargarWorker();
+  const fila = { ts: Date.now(), chequeo: "datos", ok: 0, ms: 5, detalle: "1 documento roto de 4321" };
+  const env = { DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [fila] }) }), all: async () => ({ results: [fila] }) }) } };
+  const sin = await (await w.fetch(new Request("https://x.test/api/salud"), env)).json();
+  assert.equal(sin.ok, false); assert.deepEqual(sin.fallas, ["datos"]);
+  assert.doesNotMatch(JSON.stringify(sin), /4321/);
+  const con = await (await pedir(w, env, "/api/salud", { metodo: "GET" })).json();
+  assert.match(JSON.stringify(con), /4321/);
+});
+
+test("/ir a Google solo deja /maps/ o /maps?, no /mapsalgo", async () => {
+  const w = await cargarWorker();
+  const ir = (u) => w.fetch(new Request("https://x.test/ir?u=" + encodeURIComponent(u)), {});
+  assert.equal((await ir("https://www.google.com/maps/search/?api=1&query=x")).status, 302);
+  assert.equal((await ir("https://www.google.com/maps?q=x")).status, 302);
+  assert.equal((await ir("https://www.google.com/mapsevil")).status, 400);
+  assert.equal((await ir("https://www.google.com/maps%2F..%2Furl?q=https://evil.example")).status, 400);
+});

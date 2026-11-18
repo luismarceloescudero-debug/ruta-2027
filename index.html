@@ -456,7 +456,7 @@ function respaldoValidar(o){
   const docs=Array.isArray(o)?o:(o&&Array.isArray(o.docs)?o.docs:null);
   if(!docs)throw new Error("formato");
   return docs.filter(d=>d&&typeof d==="object"&&(d.kind==="place"||d.kind==="trip")&&typeof d.id==="string"&&d.id&&d.id.length<=80&&!d.id.includes("/"))
-    .map(d=>d.kind==="place"?{...d,link:safeUrl(d.link)}:{...d});
+    .map(d=>d.kind==="place"?{...d,link:safeUrl(d.link),estado:ESTADOS[d.estado]?d.estado:"quiero"}:{...d});
 }
 const newId=p=>p+"_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const fmtDate=d=>{if(!d)return"";const [y,m,dd]=d.split("-");return `${+dd}/${+m}/${y}`;};
@@ -608,7 +608,7 @@ function filtered(list){
 
 function rowHTML(p){
   const where=[p.localidad,p.provincia].filter(Boolean).join(", ");
-  const est=p.estado||"quiero";
+  const est=ESTADOS[p.estado]?p.estado:"quiero";
   return `<button class="row" data-place="${esc(p.id)}" style="--c:${COLOR[p.tipo]||"var(--tip)"}">
     <span class="bar" aria-hidden="true"></span>
     <span><span class="name">${esc(p.nombre)}</span>
