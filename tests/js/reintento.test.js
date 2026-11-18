@@ -27,3 +27,11 @@ test("como máximo 3 intentos", async () => {
   await assert.rejects(conReintento(async () => { n++; throw { code: "ia_error" }; }, 0));
   assert.strictEqual(n, 3);
 });
+
+test("ia_timeout y timeout no se reintentan (el usuario ya esperó mucho)", async () => {
+  for (const code of ["ia_timeout", "timeout"]) {
+    let n = 0;
+    await assert.rejects(conReintento(async () => { n++; throw { code }; }, 0));
+    assert.strictEqual(n, 1, code);
+  }
+});

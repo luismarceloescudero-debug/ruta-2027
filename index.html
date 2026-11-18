@@ -509,6 +509,7 @@ const nuevaClave=()=>{const A="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";return [...cryp
 function msgIA(c,que,por){
   if(c==="rate_limited")return "La IA está ocupada. Esperá un minuto y probá de nuevo.";
   if(c==="tope_diario")return "Llegaste al tope de consultas de hoy. Probá mañana.";
+  if(c==="ia_timeout"||c==="timeout")return "La IA tardó demasiado en contestar. Probá de nuevo en un rato.";
   if(c==="ia_no_autorizada")return "La IA no está activa para tu código. Mirá Cuentas.";
   if(c==="sin_imagenes")return "Por ahora la IA fuera de Claude no lee capturas. Escribí el texto.";
   if(c==="not_granted")return "Para "+que+" tenés que permitir que la app use Claude.";
@@ -516,7 +517,7 @@ function msgIA(c,que,por){
 }
 const conReintento=async(fn,espera=1500)=>{for(let i=0;;i++){try{return await fn();}catch(e){if(i>=2||!["ia_error","invalid_json","network","rate_limited"].includes(e&&e.code))throw e;await new Promise(r=>setTimeout(r,espera*(i+1)));}}};
 async function apiFetch(m,ruta,body){
-  const r=await fetch(ruta,{method:m,headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(()=>{throw {code:"network"};});
+  const r=await fetch(ruta,{method:m,signal:AbortSignal.timeout(ruta==="/api/ia"?170000:30000),headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&e.name==="TimeoutError"?"timeout":"network"};});
   let j=null;try{j=await r.json();}catch{}
   if(!r.ok)throw {code:(j&&j.code)||"network"};
   return j;

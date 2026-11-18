@@ -203,3 +203,44 @@ test("/_publicar con token roto responde 401 sin pedir las claves a GitHub", asy
     assert.equal(n, 0);
   } finally { globalThis.fetch = f; }
 });
+
+// ---- Limites agregados el 18/11: escrituras por IP, iframes ajenos y espera maxima de la IA ----
+// D1 de mentira para /api/datos: cuenta el uso diario y responde 0 docs al COUNT.
+const dbDatos = () => {
+  const uso = new Map();
+  return { uso, prepare: (sql) => ({ bind: (...a) => ({
+    first: async () => { if (/COUNT/.test(sql)) return { n: 0 }; if (!/ia_uso/.test(sql)) return null; const k = a[0] + "|" + a[1]; uso.set(k, (uso.get(k) || 0) + 1); return { n: uso.get(k) }; },
+    run: async () => ({}), all: async () => ({ results: [] }) }) }) };
+};
+const guardar = (w, env, ip, clave, id = "a") => w.fetch(new Request("https://x.test/api/datos/" + id, { method: "PUT",
+  headers: { authorization: "Clave " + clave, "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify({ id }) }), env);
+
+test("/api/datos PUT: tope diario de escrituras por IP, aunque se inventen codigos nuevos", async () => {
+  const w = await cargarWorker(), env = { DB: dbDatos(), ESCRITURAS_TOPE_DIA: "2" };
+  assert.equal((await guardar(w, env, "1.2.3.4", "AAAAAAAAAAAAAAAAAAAAAAAAAA")).status, 200);
+  assert.equal((await guardar(w, env, "1.2.3.4", "BBBBBBBBBBBBBBBBBBBBBBBBBB")).status, 200);
+  const r = await guardar(w, env, "1.2.3.4", "CCCCCCCCCCCCCCCCCCCCCCCCCC");
+  assert.equal(r.status, 429);
+  assert.equal((await r.json()).code, "tope_escrituras");
+  assert.equal((await guardar(w, env, "5.6.7.8", "CCCCCCCCCCCCCCCCCCCCCCCCCC")).status, 200, "otra IP no se ve afectada");
+  assert.ok(![...env.DB.uso.keys()].some((k) => k.includes("1.2.3.4")), "la IP no se guarda en claro");
+});
+
+test("la pagina solo se deja meter en un iframe del mismo sitio o de localhost", async () => {
+  const w = await cargarWorker();
+  const env = { SITIO: { get: async () => "<html></html>" } };
+  const r = await w.fetch(new Request("https://x.test/"), env);
+  const csp = r.headers.get("content-security-policy") || "";
+  assert.match(csp, /frame-ancestors 'self' http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/);
+});
+
+test("/api/ia: si el modelo no contesta a tiempo devuelve ia_timeout (504) y le pasa un limite a fetch", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE); const f = globalThis.fetch; let senal = null;
+  globalThis.fetch = async (url, init) => { senal = init.signal; throw new DOMException("tarde", "TimeoutError"); };
+  try {
+    const r = await pedir(w, { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, DB: dbFalsa() }, "/api/ia", { body: { prompt: "x" } });
+    assert.equal(r.status, 504);
+    assert.equal((await r.json()).code, "ia_timeout");
+    assert.ok(senal, "fetch recibe un AbortSignal");
+  } finally { globalThis.fetch = f; }
+});
