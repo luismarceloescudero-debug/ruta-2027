@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { cargar } = require("./cargar.js");
 
-const { safeUrl, respaldoValidar } = cargar(["safeUrl", "respaldoValidar"]);
+const { safeUrl, respaldoValidar } = cargar(["safeUrl", "ESTADOS", "respaldoValidar"]);
 
 test("safeUrl acepta https y completa el esquema", () => {
   assert.equal(safeUrl("https://www.instagram.com/reel/abc/"), "https://www.instagram.com/reel/abc/");
