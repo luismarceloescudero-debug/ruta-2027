@@ -483,6 +483,7 @@ async function saveItem(item){
     try{await S.col.doc(item.id).set(item);}
     catch(e){
       if(e&&e.code==="quota_exceeded")setNotice("Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.");
+      else if(e&&e.code==="tope_escrituras")setNotice("Llegaste al tope de guardados de hoy. Probá mañana.");
       else setNotice("No se pudo guardar el cambio. Revisá tu conexión y probá de nuevo.");
       throw e;
     }
@@ -517,9 +518,9 @@ function msgIA(c,que,por){
 }
 const conReintento=async(fn,espera=1500)=>{for(let i=0;;i++){try{return await fn();}catch(e){if(i>=2||!["ia_error","invalid_json","network","rate_limited"].includes(e&&e.code))throw e;await new Promise(r=>setTimeout(r,espera*(i+1)));}}};
 async function apiFetch(m,ruta,body){
-  const r=await fetch(ruta,{method:m,signal:AbortSignal.timeout(ruta==="/api/ia"?170000:30000),headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&e.name==="TimeoutError"?"timeout":"network"};});
+  const r=await fetch(ruta,{method:m,signal:AbortSignal.timeout?AbortSignal.timeout(ruta==="/api/ia"?170000:30000):undefined,headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"network"};});
   let j=null;try{j=await r.json();}catch{}
-  if(!r.ok)throw {code:(j&&j.code)||"network"};
+  if(!r.ok||j===null)throw {code:(j&&j.code)||"network"};
   return j;
 }
 function fueraDeClaude(){
@@ -714,7 +715,7 @@ async function activarClave(c){
   try{localStorage.setItem(CLAVE_K,c);}catch{st.textContent="Este navegador no deja guardar el código.";return;}
   st.textContent="Conectando…";
   try{for(const d of [...S.places,...S.trips])await apiFetch("PUT","/api/datos/"+encodeURIComponent(d.id),d);}
-  catch{try{localStorage.removeItem(CLAVE_K);}catch{}st.textContent="No pude conectar. Revisá la conexión y probá de nuevo.";return;}
+  catch(e){try{localStorage.removeItem(CLAVE_K);}catch{}st.textContent=e&&e.code==="tope_escrituras"?"Llegaste al tope de guardados de hoy. Probá mañana.":"No pude conectar. Revisá la conexión y probá de nuevo.";return;}
   location.reload();
 }
 function bindRespaldo(){
@@ -1698,7 +1699,7 @@ function aplicarRuta(o,a,P,error,nota,aprox){
   a.costos.forEach(c=>{const m=/^Noche de paso \((ida|vuelta)\) en /.exec(c.concepto);if(m){const t=cola[m[1]].shift();if(t)c.concepto=`Noche de paso (${m[1]}) en ${/^Noche de paso, /.test(t.lugar)?t.lugar.slice(15):t.lugar.split(",")[0]}`;}});
   o.costos=a.costos;o.total=totFilas(a.costos,a.total);o.ruta={ida:a.ida.paradas,vuelta:a.vuelta.paradas};o.detalle=null;
   o.alojamientos=alojDeRuta(o.alojamientos,a);o.rutaAplic=JSON.stringify(o.rutaSel);
-  const monto=+P.monto||0;o.entra=!a.noEntra&&(!monto||(P.modo==="max"?a.total<=monto:a.total<=monto*1.15));
+  const monto=+P.monto||0;o.entra=!a.noEntra&&(!monto||(P.modo==="max"?o.total<=monto:o.total<=monto*1.15));
   o.notaRuta=nota;
   o.rutaInfo={calc:"",real:a.real&&!error,noEntra:!!a.noEntra,nochesBase:a.nochesBase,hmax:a.hmax,nombresAprox:!!aprox,ida:{km:a.ida.km,horas:a.ida.horas,noches:a.ida.noches},vuelta:{km:a.vuelta.km,horas:a.vuelta.horas,noches:a.vuelta.noches}};
 }

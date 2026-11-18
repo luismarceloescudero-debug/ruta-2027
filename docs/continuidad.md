@@ -190,7 +190,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Pendiente (decisión o trabajo aparte): fijar versión de `eas-cli` y las actions por SHA; no registrar en `auditoria` los hits de caché de `/api/web`; `/api/salud` con menos detalle o con caché; reintentos anidados de `conReintento` dentro de `runLevel` (hasta 6 llamadas por nivel).
 
 ### 18/11/2026 — Tres límites que faltaban
-- **Escrituras por IP**: `PUT /api/datos` cuenta por IP y por día (`ESCRITURAS_TOPE_DIA`, por defecto 1000; "0" apaga). La IP se guarda solo como hash en `ia_uso` (`u = "ip:<sha>"`). Pasado el tope: 429 `tope_escrituras`. Inventar códigos nuevos no lo saltea.
-- **Iframes ajenos**: la página sale con `Content-Security-Policy: frame-ancestors 'self' http://localhost:* http://127.0.0.1:*`. Sigue andando la vista previa de Expo en localhost y `/movil/` del mismo sitio; el WebView del APK no usa iframe.
+- **Escrituras por IP**: `PUT /api/datos` cuenta por IP y por día (`ESCRITURAS_TOPE_DIA`, por defecto 1000; "0" bloquea todo guardado). La IP se guarda solo como hash en `ia_uso` (`u = "ip:<sha>"`). Pasado el tope: 429 `tope_escrituras`. Inventar códigos nuevos no lo saltea.
+- **Iframes ajenos**: la página sale con `Content-Security-Policy: frame-ancestors 'self' http://localhost:* http://127.0.0.1:*`. Sigue andando la vista previa de Expo en localhost (`Web.web.tsx`); el WebView del APK no usa iframe.
 - **Espera máxima de la IA**: el Worker corta al modelo a los 150 s (504 `ia_timeout`); el cliente corta `/api/ia` a los 170 s y el resto de `/api/*` a los 30 s (`timeout`). Ninguno de los dos se reintenta y `msgIA` muestra "La IA tardó demasiado".
+- Auditoría de corrección (skill `code-review-and-quality`): `apiFetch` sin `AbortSignal.timeout` (iOS 15 / WebView viejo) ahora anda; un 200 que no es JSON ya no cuenta como guardado; `entra` usa el total mostrado; `tope_escrituras` tiene mensaje propio. Tests: `apifetch.test.js`, `rutaaplicada.test.js`.
 - Tests: `worker.test.js` (3 nuevos), `reintento.test.js`, `msgia.test.js`. `combinaciones.test.js` tarda varios minutos (es exhaustivo), no está colgado.
