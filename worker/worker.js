@@ -33,6 +33,13 @@ const TOPE_DIA = 30; // pedidos de IA por codigo y por dia (se cambia con IA_TOP
 const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
 const TOPE_ESCRITURAS = 1000; // guardados por IP y por dia, sume los codigos que sume (ESCRITURAS_TOPE_DIA)
 const ESPERA_IA = 150000; // ms maximos esperando al modelo
+// IPv6: una conexion comun recibe una red /64 entera; se cuenta por esa red y no por cada direccion.
+export function redIP(ip) {
+  if (!ip.includes(":")) return ip;
+  const [a, b = ""] = ip.toLowerCase().split("::"), ini = a ? a.split(":") : [], fin = b ? b.split(":") : [];
+  const g = ip.includes("::") ? [...ini, ...Array(Math.max(0, 8 - ini.length - fin.length)).fill("0"), ...fin] : ini;
+  return g.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(":") + "::/64";
+}
 const tope = (v, def) => (v == null || v === "" || !Number.isFinite(Number(v)) ? def : Number(v)); // "0" apaga, vacío = por defecto
 const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
@@ -178,7 +185,9 @@ async function api(req, env, url) {
   if (url.pathname === "/api/estado") return resp(u ? { ia: hayIA(env) && permitidos(env).has(u), id: u } : { ia: false });
   if (url.pathname === "/api/salud") {
     const r = await env.DB.prepare("SELECT ts, chequeo, ok, ms, detalle FROM salud ORDER BY ts DESC LIMIT 60").all();
-    return resp(estadoSalud(r.results || []));
+    const s = estadoSalud(r.results || []);
+    // Sin clave solo el semaforo: el detalle (conteos y errores internos) es para quien usa la app.
+    return resp(u ? s : { ...s, chequeos: s.chequeos.map((c) => ({ chequeo: c.chequeo, ok: c.ok })) });
   }
   if (!u) return resp({ code: "sin_clave" }, 401);
   if (url.pathname === "/api/auditoria" && req.method === "GET") {
@@ -223,7 +232,7 @@ async function api(req, env, url) {
     let d; try { d = JSON.parse(txt); } catch { return resp({ code: "invalido" }, 400); }
     if (!d || typeof d !== "object" || d.id !== id) return resp({ code: "invalido" }, 400);
     // La IP se guarda solo como hash: alcanza para contar sin saber de quien es.
-    const ip = "ip:" + (await sha("ruta2027-ip:" + (req.headers.get("cf-connecting-ip") || "sin-ip")));
+    const ip = "ip:" + (await sha("ruta2027-ip:" + redIP(req.headers.get("cf-connecting-ip") || "sin-ip")));
     if ((await usoHoy(env, ip)) > tope(env.ESCRITURAS_TOPE_DIA, TOPE_ESCRITURAS)) return resp({ code: "tope_escrituras" }, 429);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs WHERE u = ?").bind(u).first();
     if (n.n >= MAX_DOCS) return resp({ code: "quota_exceeded" }, 413);
@@ -287,7 +296,7 @@ function ir(req, url) {
   let d;
   try { d = new URL(u); } catch { return mal(); }
   if (d.protocol !== "https:" || d.username || d.password || d.port || !IR_HOSTS.has(d.hostname)) return mal();
-  if (d.hostname === "www.google.com" && !d.pathname.startsWith("/maps")) return mal();
+  if (d.hostname === "www.google.com" && !(d.pathname === "/maps" || d.pathname.startsWith("/maps/"))) return mal();
   return new Response(null, { status: 302, headers: { location: d.href, "referrer-policy": "no-referrer", "cache-control": "no-store" } });
 }
 
