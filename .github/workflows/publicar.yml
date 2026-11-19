@@ -26,12 +26,17 @@ jobs:
       SITIO: https://ruta-2027.mescudero.workers.dev
     steps:
       - uses: actions/checkout@v4
-      - name: Subir index.html al Worker
+      - name: Subir index.html y estaticos al Worker
         run: |
           token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ruta-2027-worker" | jq -r .value)
+          subir() { curl -fsS -X POST "$SITIO/_publicar/$1" -H "Authorization: Bearer $token" \
+            -H "content-type: application/octet-stream" --data-binary "@$1"; }
           curl -fsS -X POST "$SITIO/_publicar" -H "Authorization: Bearer $token" \
             -H "content-type: text/html" --data-binary @index.html
+          for f in sw.js manifest.webmanifest; do test -f "$f" && subir "$f"; done
+          for f in icons/*.png; do test -f "$f" && subir "$f"; done
+          for f in fonts/*.woff2; do test -f "$f" && subir "$f"; done
       - name: Comprobar que se ve
         run: curl -fsS "$SITIO/" | grep -q "Ruta 2027"
       - name: Probar la API en vivo (sincronización)

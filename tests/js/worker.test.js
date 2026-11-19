@@ -271,3 +271,73 @@ test("/ir a Google solo deja /maps/ o /maps?, no /mapsalgo", async () => {
   assert.equal((await ir("https://www.google.com/mapsevil")).status, 400);
   assert.equal((await ir("https://www.google.com/maps%2F..%2Furl?q=https://evil.example")).status, 400);
 });
+
+// ---- Fase 4: estaticos (sw.js, manifest, iconos, fuentes) servidos por ruta ----
+const sitioEstatico = () => {
+  const m = new Map();
+  return { m, get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); } };
+};
+
+test("los estaticos se sirven por ruta con su content-type y el resto cae en index.html", async () => {
+  const w = await cargarWorker();
+  const sitio = sitioEstatico();
+  sitio.m.set("index.html", "<!DOCTYPE html><html>Ruta 2027</html>");
+  sitio.m.set("sw.js", new TextEncoder().encode("/* sw */").buffer);
+  sitio.m.set("manifest.webmanifest", new TextEncoder().encode('{"name":"Ruta 2027"}').buffer);
+  sitio.m.set("icons/icon-192.png", new TextEncoder().encode("png").buffer);
+  sitio.m.set("fonts/archivo.woff2", new TextEncoder().encode("woff").buffer);
+  const env = { SITIO: sitio };
+
+  const sw = await w.fetch(new Request("https://x.test/sw.js"), env);
+  assert.equal(sw.status, 200);
+  assert.equal(sw.headers.get("content-type"), "application/javascript; charset=utf-8");
+  assert.equal(sw.headers.get("cache-control"), "no-cache");
+  assert.equal(await sw.text(), "/* sw */");
+
+  const man = await w.fetch(new Request("https://x.test/manifest.webmanifest"), env);
+  assert.equal(man.headers.get("content-type"), "application/manifest+json");
+  assert.equal(man.headers.get("cache-control"), "no-cache");
+
+  const icono = await w.fetch(new Request("https://x.test/icons/icon-192.png"), env);
+  assert.equal(icono.headers.get("content-type"), "image/png");
+  assert.equal(icono.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+  const fuente = await w.fetch(new Request("https://x.test/fonts/archivo.woff2"), env);
+  assert.equal(fuente.headers.get("content-type"), "font/woff2");
+
+  const ruta = await w.fetch(new Request("https://x.test/alguna/ruta"), env);
+  assert.equal(ruta.status, 200);
+  assert.equal(await ruta.text(), "<!DOCTYPE html><html>Ruta 2027</html>");
+
+  const faltante = await w.fetch(new Request("https://x.test/icons/no-existe.png"), env);
+  assert.equal(faltante.status, 404);
+
+  const mal = await w.fetch(new Request("https://x.test/icons/../secreto"), env);
+  assert.equal(mal.status, 200, "una ruta no estatica cae en index.html, no escapa del KV");
+});
+
+test("/_publicar/<ruta> sube estaticos a su clave y rechaza rutas fuera de la lista", async () => {
+  const w = await cargarWorker();
+  const { jwt, jwks } = await firmar(BUENO);
+  const sitio = sitioEstatico();
+  const env = { SITIO: sitio };
+  const f = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(jwks));
+  try {
+    const r = await w.fetch(new Request("https://x.test/_publicar/sw.js", { method: "POST",
+      headers: { authorization: "Bearer " + jwt }, body: "console.log(1)" }), env);
+    assert.equal(r.status, 200);
+    assert.equal(sitio.m.get("sw.js").byteLength, 14);
+    const idx = await w.fetch(new Request("https://x.test/_publicar", { method: "POST",
+      headers: { authorization: "Bearer " + jwt }, body: "<!DOCTYPE html><html>Ruta 2027</html>" }), env);
+    assert.equal(idx.status, 200);
+    assert.equal(sitio.m.get("index.html"), "<!DOCTYPE html><html>Ruta 2027</html>");
+    assert.equal((await w.fetch(new Request("https://x.test/_publicar/otro.js", { method: "POST",
+      headers: { authorization: "Bearer " + jwt }, body: "x" }), env)).status, 400);
+    // URL normaliza los .. antes de llegar al worker; la ruta no se reconoce como publicacion y no escribe nada.
+    const esc = await w.fetch(new Request("https://x.test/_publicar/icons/../../.dev.vars", { method: "POST",
+      headers: { authorization: "Bearer " + jwt }, body: "secreto" }), env);
+    assert.notEqual(esc.status, 200);
+    assert.equal(sitio.m.has(".dev.vars"), false);
+  } finally { globalThis.fetch = f; }
+});
