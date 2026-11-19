@@ -1,0 +1,58 @@
+// Service worker de Ruta 2027: app shell offline.
+// El nombre del cache se deriva del hash del index.html servido: cuando cambia la app,
+// cambia el hash, se crea un cache nuevo y en "activate" se borran los anteriores.
+const SHELL = ["/", "/manifest.webmanifest",
+  "/icons/icon-192.png", "/icons/icon-512.png",
+  "/icons/icon-maskable-192.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png"];
+
+async function hashDe(buf) {
+  const d = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+async function nombreCache() {
+  try {
+    const r = await fetch("/", { cache: "no-cache" });
+    if (!r.ok) return null;
+    return "ruta-2027-" + await hashDe(await r.clone().arrayBuffer());
+  } catch { return null; }
+}
+
+self.addEventListener("install", (e) => {
+  e.waitUntil((async () => {
+    const nombre = (await nombreCache()) || "ruta-2027-offline";
+    const cache = await caches.open(nombre);
+    await cache.addAll(SHELL);
+    self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil((async () => {
+    const nombre = (await nombreCache()) || "ruta-2027-offline";
+    const claves = await caches.keys();
+    await Promise.all(claves.filter((k) => k !== nombre).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== self.location.origin) return;
+  // Navegacion: red primero para ver siempre la ultima version; cae al cache sin conexion.
+  if (e.request.mode === "navigate") {
+    e.respondWith((async () => {
+      try {
+        const r = await fetch(e.request);
+        if (r.ok) return r;
+      } catch { /* sin red */ }
+      const c = await caches.match("/");
+      return c || Response.error();
+    })());
+    return;
+  }
+  // Estaticos: cache primero, red como respaldo.
+  e.respondWith((async () => {
+    const c = await caches.match(e.request);
+    return c || fetch(e.request);
+  })());
+});
