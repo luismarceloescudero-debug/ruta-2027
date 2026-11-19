@@ -2251,5 +2251,6 @@ document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{S.tab=b.d
 $("#fab").onclick=()=>S.tab==="viajes"?openTrip(null):openAdd();
 init();
 </script>
+<script>if("serviceWorker"in navigator&&location.protocol.startsWith("http")){addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})})}</script>
 </body>
 </html>
