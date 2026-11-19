@@ -232,6 +232,8 @@ test("la pagina solo se deja meter en un iframe del mismo sitio o de localhost",
   const r = await w.fetch(new Request("https://x.test/"), env);
   const csp = r.headers.get("content-security-policy") || "";
   assert.match(csp, /frame-ancestors 'self' http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'none'/);
 });
 
 test("/api/ia: si el modelo no contesta a tiempo devuelve ia_timeout (504) y le pasa un limite a fetch", async () => {
