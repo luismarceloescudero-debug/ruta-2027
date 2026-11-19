@@ -1,0 +1,15 @@
+name = "ruta-2027"
+main = "worker/worker.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ruta-2027"
+database_id = "28925909-5237-4537-8466-83b0fe1d123b"
+
+[[kv_namespaces]]
+binding = "SITIO"
+id = "95107b67c3d549a1a9c86fa16b0f1695"
+
+[triggers]
+crons = ["17 8 * * *"]
