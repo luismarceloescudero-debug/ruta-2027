@@ -3,7 +3,8 @@
 // cambia el hash, se crea un cache nuevo y en "activate" se borran los anteriores.
 const SHELL = ["/", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png",
-  "/icons/icon-maskable-192.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png"];
+  "/icons/icon-maskable-192.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png",
+  "/fonts/archivo-latin.woff2", "/fonts/atkinson-hyperlegible-400.woff2", "/fonts/atkinson-hyperlegible-700.woff2"];
 
 async function hashDe(buf) {
   const d = await crypto.subtle.digest("SHA-256", buf);

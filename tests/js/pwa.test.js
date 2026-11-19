@@ -14,6 +14,18 @@ test("index.html apunta al manifest, al icono y registra el service worker", () 
   assert.match(html, /navigator\.serviceWorker\.register\("\/sw\.js"\)/);
 });
 
+test("las fuentes son self-hosted: sin Google Fonts ni preconnect", () => {
+  const html = leer("index.html");
+  assert.doesNotMatch(html, /fonts\.(googleapis|gstatic)\.com/);
+  assert.match(html, /@font-face\{font-family:Archivo/);
+  assert.match(html, /url\(\/fonts\/archivo-latin\.woff2\)/);
+  assert.match(html, /url\(\/fonts\/atkinson-hyperlegible-400\.woff2\)/);
+  assert.match(html, /url\(\/fonts\/atkinson-hyperlegible-700\.woff2\)/);
+  for (const f of ["archivo-latin.woff2", "atkinson-hyperlegible-400.woff2", "atkinson-hyperlegible-700.woff2"]) {
+    assert.ok(fs.existsSync(path.join(raiz, "fonts", f)), f);
+  }
+});
+
 test("manifest.webmanifest es un JSON valido e instalable", () => {
   const m = JSON.parse(leer("manifest.webmanifest"));
   assert.equal(m.name, "Ruta 2027");
