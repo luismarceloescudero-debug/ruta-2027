@@ -197,3 +197,23 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Auditoría de seguridad (skill `find-security-vulnerabilities-in-code`, a mano porque Strix pide Docker): XSS guardado por `estado` de un lugar importado (`rowHTML` y `respaldoValidar` ahora solo aceptan estados de `ESTADOS`); el tope por IP cuenta IPv6 por red /64 (`redIP`); `/api/salud` sin clave muestra solo el semáforo; `/ir` a Google exige `/maps` o `/maps/`. Tests: `xss.test.js`, `worker.test.js`.
 - Quedan anotados (no explotables hoy): `/_publicar` sin chequear `job_workflow_ref`; `primerJSON` O(n²) con texto largo; `ia_uso` nunca se purga; `eas-cli@latest` sin versión fija.
 - Tests: `worker.test.js` (3 nuevos), `reintento.test.js`, `msgia.test.js`. `combinaciones.test.js` tarda varios minutos (es exhaustivo), no está colgado.
+
+## 19/11 — Fase 4 PWA hecha (manifest, service worker, fuentes locales, CSP, .ics)
+
+- **`.ics`**: `viajeIcs()` arma un VEVENT de día completo descargable para agendar fuera de Claude, con `icsEsc`/`icsFold`
+  que escapan el texto y doblan las líneas. Tests: `ics.test.js`.
+- **Manifest + íconos**: `manifest.webmanifest` (name/short_name, `display:"standalone"`, `start_url:"/"`, theme-color,
+  4 íconos any/maskable 192/512) y, en el `<head>`, `<link rel="manifest">`, `theme-color` (claro/oscuro),
+  `<link rel="icon">` y apple-touch-icon. Íconos PNG generados con Pillow (escudo "27"); `.gitignore` sumó `!icons/*.png`.
+- **Service worker** (`sw.js`): cachea el app shell (index + manifest + íconos + fuentes), navegación red-primero con
+  fallback a caché y estáticos caché-primero, `skipWaiting` + `clients.claim`, nombre de caché por hash SHA-256 del index.
+  Registro en index.html. Tests: `pwa.test.js`.
+- **Fuentes locales**: Archivo y Atkinson Hyperlegible en woff2 self-hosted, `@font-face` inline con `unicode-range` latin;
+  se sacaron los `<link>` y `preconnect` de Google Fonts. Las 3 fuentes van en el app shell.
+- **Estáticos en KV**: el Worker sirve `sw.js`, `manifest.webmanifest`, `icons/*.png` y `fonts/*.woff2` por ruta con su
+  content-type y caché (`estaticoValido`/`estaticoCabeceras`), el resto cae en index.html (SPA). `publicar.yml` publica
+  todos esos archivos además de index.html. Tests en `worker.test.js`.
+- **CSP**: `CABECERAS` suma `object-src 'none'; base-uri 'none'` (seguro y sin romper la app). La CSP completa con
+  `script-src`/`connect-src`/`img-src`/`frame-src` queda diferida: la app es un `<script>` inline y llama a
+  OSRM/Nominatim/Google Maps.
+- Tests: 135 en verde (`node --test "tests/js/*.test.js"`).
