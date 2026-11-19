@@ -306,7 +306,8 @@ const CABECERAS = {
   "referrer-policy": "strict-origin-when-cross-origin",
   "cache-control": "no-cache",
   // Ningun otro sitio puede meter la app en un iframe; si el mismo sitio (/movil/) y localhost (vista previa de Expo).
-  "content-security-policy": "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*",
+  // object-src/base-uri endurecen sin romper la app (sin plugins ni base ajena); la CSP completa queda diferida.
+  "content-security-policy": "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'",
 };
 
 // Rutas de estaticos que la CI puede publicar y que el fetch sirve por separado.
