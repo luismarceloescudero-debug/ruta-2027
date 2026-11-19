@@ -309,24 +309,59 @@ const CABECERAS = {
   "content-security-policy": "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*",
 };
 
+// Rutas de estaticos que la CI puede publicar y que el fetch sirve por separado.
+// Solo estos nombres (y los iconos/fuentes dentro de sus carpetas), para no abrir el KV a claves arbitrarias.
+export function estaticoValido(ruta) {
+  if (ruta === "sw.js" || ruta === "manifest.webmanifest") return true;
+  return /^icons\/[\w-]+\.png$/.test(ruta) || /^fonts\/[\w-]+\.woff2$/.test(ruta);
+}
+
+function estaticoCabeceras(ruta) {
+  const tipo = ruta.endsWith(".js") ? "application/javascript; charset=utf-8"
+    : ruta.endsWith(".webmanifest") ? "application/manifest+json"
+    : ruta.endsWith(".png") ? "image/png"
+    : ruta.endsWith(".woff2") ? "font/woff2"
+    : "application/octet-stream";
+  // Los iconos y fuentes son inmutables (nombre con hash/version); el SW y el manifest se revalidan siempre.
+  const cache = /\.(png|woff2)$/.test(ruta) ? "public, max-age=31536000, immutable" : "no-cache";
+  return { "content-type": tipo, "x-content-type-options": "nosniff", "cache-control": cache };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (req.method === "POST" && url.pathname === "/_publicar") {
+    if (req.method === "POST" && url.pathname.startsWith("/_publicar")) {
       const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       let ok = false;
       if (/^[\w-]+\.[\w-]+\.[\w-]+$/.test(jwt)) {
         try { ok = await verificar(jwt, await (await fetch(ISS + "/.well-known/jwks")).json()); } catch { ok = false; }
       }
       if (!ok) return new Response("no autorizado", { status: 401 });
-      const html = await req.text();
-      if (html.length > MAX || !/^<!DOCTYPE html>/i.test(html)) return new Response("contenido invalido", { status: 400 });
-      await env.SITIO.put("index.html", html);
-      return new Response("publicado " + html.length);
+      const ruta = url.pathname.slice("/_publicar".length).replace(/^\/+/, "");
+      // Sin ruta: el index.html como hasta ahora, con su validacion.
+      if (ruta === "") {
+        const html = await req.text();
+        if (html.length > MAX || !/^<!DOCTYPE html>/i.test(html)) return new Response("contenido invalido", { status: 400 });
+        await env.SITIO.put("index.html", html);
+        return new Response("publicado " + html.length);
+      }
+      // Con ruta: un estatico, subido a su clave KV como bytes.
+      if (!estaticoValido(ruta)) return new Response("ruta no permitida", { status: 400 });
+      const datos = await req.arrayBuffer();
+      if (datos.byteLength > MAX) return new Response("contenido invalido", { status: 400 });
+      await env.SITIO.put(ruta, datos);
+      return new Response("publicado " + datos.byteLength);
     }
     if (url.pathname === "/ir") return ir(req, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url).catch(() => resp({ code: "error" }, 500));
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
+    // Estaticos servidos por su ruta; el resto cae en index.html (SPA).
+    const estatico = url.pathname.slice(1);
+    if (estaticoValido(estatico)) {
+      const datos = await env.SITIO.get(estatico, "arrayBuffer");
+      if (!datos) return new Response("no encontrado", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response(req.method === "HEAD" ? null : datos, { headers: estaticoCabeceras(estatico) });
+    }
     const html = await env.SITIO.get("index.html");
     if (!html) return new Response("Ruta 2027 se está publicando. Probá en un minuto.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
     return new Response(req.method === "HEAD" ? null : html, { headers: CABECERAS });
