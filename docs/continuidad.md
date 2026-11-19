@@ -217,3 +217,12 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
   `script-src`/`connect-src`/`img-src`/`frame-src` queda diferida: la app es un `<script>` inline y llama a
   OSRM/Nominatim/Google Maps.
 - Tests: 135 en verde (`node --test "tests/js/*.test.js"`).
+
+## 19/11 — Pendiente de cierre: redeploy del Worker (estáticos)
+
+- El código de `worker/worker.js` cambió en esta fase (handler `/_publicar/<ruta>` y servido por ruta de `sw.js`,
+  `manifest.webmanifest`, `icons/` y `fonts/`), pero el Worker EN VIVO todavía no lo tiene: el `publicar.yml` del merge
+  subió `index.html` (OK) y falló en el primer estático con 405 (el worker viejo solo acepta `POST /_publicar` exacto).
+- Falta: `wrangler deploy` (ya hay `wrangler.toml` con los bindings `DB`/`SITIO` y el cron `17 8 * * *`) y re-correr
+  `publicar.yml` (workflow_dispatch) para subir los estáticos. Hasta entonces: las fuentes caen en el fallback del
+  sistema, el manifest no instala y el service worker no registra (el worker viejo sirve index.html para esas rutas).
