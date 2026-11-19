@@ -1135,11 +1135,40 @@ function gcalHTML(){
   return `<div class="gcal" aria-live="polite">${txt}${fail&&G.msg?`<p>${esc(G.msg)}</p>`:""}<div class="gcal-row"><button class="btn ghost" id="gcalOn">Actualizar agenda</button></div></div>`;
 }
 const nextDay=s=>{const d=parse(s);d.setDate(d.getDate()+1);return iso(d);};
+const icsEsc=s=>String(s==null?"":s).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
+const icsFold=s=>s.length<=74?s:s.match(/[\s\S]{1,74}/g).join("\r\n ");
+function viajeIcs(t){
+  if(!t||!/^\d{4}-\d{2}-\d{2}$/.test(t.desde||""))return null;
+  const fin=(t.hasta&&/^\d{4}-\d{2}-\d{2}$/.test(t.hasta)&&t.hasta>=t.desde)?t.hasta:t.desde;
+  const [fa,fm,fd]=fin.split("-").map(Number);
+  const hasta=new Date(Date.UTC(fa,fm-1,fd+1)).toISOString().slice(0,10).replace(/-/g,"");
+  const base=(t.alojamientos||[]).find(a=>/base/i.test(a.rol||""));
+  const desc=["Escapada armada en Ruta 2027.",
+    t.total?"Total estimado: "+t.total:(t.presupuesto?"Presupuesto: "+t.presupuesto:""),
+    t.salida?"Salen desde: "+t.salida:"",
+    (t.alojamientos||[]).length?"Alojamiento: "+t.alojamientos.map(a=>`${a.rol||""} ${a.nombre||""} (${a.localidad||""}, ${+a.noches||0} noches)`.trim()).join("; "):"",
+    (t.checklist||[]).length?"Para reservar: "+t.checklist.map(c=>(c.ok?"[hecho] ":"")+c.t).join("; "):"",
+    t.itinerario||""].filter(Boolean).join("\n\n").slice(0,4000);
+  const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Ruta 2027//ES","BEGIN:VEVENT",
+    "UID:"+(t.id||"viaje")+"@ruta-2027",
+    "DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"")+"Z",
+    "DTSTART;VALUE=DATE:"+t.desde.replace(/-/g,""),
+    "DTEND;VALUE=DATE:"+hasta,
+    "SUMMARY:"+icsEsc(t.nombre||"Escapada")];
+  if(desc)L.push("DESCRIPTION:"+icsEsc(desc));
+  if(base&&base.localidad)L.push("LOCATION:"+icsEsc(base.localidad));
+  L.push("END:VEVENT","END:VCALENDAR");
+  return L.map(icsFold).join("\r\n")+"\r\n";
+}
 function gcalTripHTML(t){
-  if(!S.gcal.mcp||!t.desde)return "";
-  const g=t.gcal;
-  const link=g&&g.link&&/^https:\/\/(www\.google\.com\/calendar|calendar\.google\.com)\//.test(g.link)?g.link:`https://calendar.google.com/calendar/r/day/${t.desde.replace(/-/g,"/")}`;
-  return `<label>Google Calendar</label>${g?`<p class="hint" style="margin-top:0">Ya está en tu Google Calendar. Si cambiás las fechas, editalo allá.</p><a class="rtlink" href="${esc(link)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver en Google Calendar</a>`:`<button class="btn" id="gcalAdd" style="width:100%">Agendar en Google Calendar</button>`}<div class="status" id="gst" aria-live="polite"></div>`;
+  if(!t.desde)return "";
+  let gcal="";
+  if(S.gcal.mcp){
+    const g=t.gcal;
+    const link=g&&g.link&&/^https:\/\/(www\.google\.com\/calendar|calendar\.google\.com)\//.test(g.link)?g.link:`https://calendar.google.com/calendar/r/day/${t.desde.replace(/-/g,"/")}`;
+    gcal=`<label>Google Calendar</label>${g?`<p class="hint" style="margin-top:0">Ya está en tu Google Calendar. Si cambiás las fechas, editalo allá.</p><a class="rtlink" href="${esc(link)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver en Google Calendar</a>`:`<button class="btn" id="gcalAdd" style="width:100%">Agendar en Google Calendar</button>`}`;
+  }
+  return `${gcal}<label>Agendar en tu calendario</label><button class="btn" id="icsAdd" style="width:100%">Descargar .ics</button><div class="status" id="gst" aria-live="polite"></div>`;
 }
 async function gcalAddTrip(t){
   const b=$("#gcalAdd"),st=$("#gst");if(!b||b.disabled)return;
@@ -1163,6 +1192,14 @@ async function gcalAddTrip(t){
     b.disabled=false;b.textContent="Agendar en Google Calendar";
     st.textContent=(c==="server_unavailable"||c==="upstream_error"||c==="cancelled")?"No sé si se creó el evento. Revisá tu Google Calendar antes de volver a intentar.":(gcalErr(e,"agendar el viaje")||"No se pudo agendar desde acá.");
   }
+}
+function bajarIcs(t){
+  const ics=viajeIcs(t);if(!ics)return;
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar;charset=utf-8"}));
+  a.download=(t.nombre||"viaje").replace(/[^\w\s-]/g,"").trim().replace(/\s+/g,"-").toLowerCase()+".ics";
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
 }
 function tripDays(){
   const set=new Set();
@@ -2130,6 +2167,7 @@ function openTrip(t){
     if($("#gen"))$("#gen").onclick=()=>genItin(t);
     bindChk(t);bindWeb();bindPrecio(t);S._sheetRefresh=()=>{const nt=S.trips.find(x=>x.id===t.id);if(nt&&dlg.open)openTrip(nt);};
     if($("#gcalAdd"))$("#gcalAdd").onclick=()=>gcalAddTrip(t);
+    if($("#icsAdd"))$("#icsAdd").onclick=()=>bajarIcs(t);
   });
 }
 function chkHTML(t){
