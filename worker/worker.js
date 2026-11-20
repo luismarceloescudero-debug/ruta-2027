@@ -210,7 +210,7 @@ async function api(req, env, url) {
     const tipo = String(b.tipo || "web").slice(0, 30), clave = "web:" + (await sha([q.toLowerCase(), ex.join(","), limite].join("|")));
     if (!b.fresco) {
       const c = await env.SITIO.get(clave);
-      if (c) { let d = null; try { d = JSON.parse(c); } catch {} if (d) { await registrar(env, u, { tipo, q, prov: d.prov, ms: 0, n: d.resultados.length, estado: "cache", resultados: d.resultados }); return resp({ resultados: d.resultados, cache: true, prov: d.prov }); } }
+      if (c) { let d = null; try { d = JSON.parse(c); } catch {} if (d) { return resp({ resultados: d.resultados, cache: true, prov: d.prov }); } }
     }
     if ((await usoHoy(env, u + ":web")) > tope(env.WEB_TOPE_DIA, TOPE_WEB)) return resp({ code: "tope_diario" }, 429);
     const t0 = Date.now();

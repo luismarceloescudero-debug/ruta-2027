@@ -522,7 +522,7 @@ function msgIA(c,que,por){
   if(c==="not_granted")return "Para "+que+" tenés que permitir que la app use Claude.";
   return por||"No salió. Probá de nuevo.";
 }
-const conReintento=async(fn,espera=1500)=>{for(let i=0;;i++){try{return await fn();}catch(e){if(i>=2||!["ia_error","invalid_json","network","rate_limited"].includes(e&&e.code))throw e;await new Promise(r=>setTimeout(r,espera*(i+1)));}}};
+const conReintento=async(fn,espera=1500,max=2)=>{for(let i=0;;i++){try{return await fn();}catch(e){if(i>=max||!["ia_error","invalid_json","network","rate_limited"].includes(e&&e.code))throw e;await new Promise(r=>setTimeout(r,espera*(i+1)));}}};
 async function apiFetch(m,ruta,body){
   const r=await fetch(ruta,{method:m,signal:AbortSignal.timeout?AbortSignal.timeout(ruta==="/api/ia"?170000:30000):undefined,headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"network"};});
   let j=null;try{j=await r.json();}catch{}
@@ -539,7 +539,7 @@ function fueraDeClaude(){
     onSnapshot(cb,err){subs.push({cb,err});tirar();if(!timer)timer=setInterval(()=>{if(!document.hidden)tirar();},30000);return()=>{};}})};
   const leer=f=>new Promise((ok,mal)=>{const r=new FileReader();r.onload=()=>ok({type:f.type,data:String(r.result).split(",")[1]});r.onerror=mal;r.readAsDataURL(f);});
   const sample={limits:async()=>({images:{maxCount:5}}),
-    json:async(prompt,o)=>{const images=o&&o.images?await Promise.all([...o.images].slice(0,5).map(leer)):[];return (await conReintento(()=>apiFetch("POST","/api/ia",{prompt,images}))).result;}};
+    json:async(prompt,o)=>{const images=o&&o.images?await Promise.all([...o.images].slice(0,5).map(leer)):[];return (await conReintento(()=>apiFetch("POST","/api/ia",{prompt,images}),1500,o&&Number.isInteger(o.reintentos)?o.reintentos:2)).result;}};
   let ia=null;
   return async n=>{
     if(n==="db")return db;
@@ -1505,7 +1505,7 @@ async function runLevel(i,prompt){
   let pr=prompt;
   for(let intento=0;intento<2;intento++){
     try{
-      const r=await S.sample.json(pr,{modelTier:"default",cache:false});
+      const r=await S.sample.json(pr,{modelTier:"default",cache:false,reintentos:intento===0?2:0});
       if(!r||typeof r!=="object"||!r.titulo)throw {code:"invalid_json"};
       const o=cleanOp(r,i);
       const over=P.modo==="max"&&Number(o.total)>Number(P.monto);
