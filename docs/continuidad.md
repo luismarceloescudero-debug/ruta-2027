@@ -248,3 +248,15 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - **Reintentos**: `conReintento(fn, espera, max)`; `runLevel` reintenta errores transitorios solo en el primer intento (tope 4 llamadas por nivel, antes 6).
 - Archivo `docs/continuidad.md` vuelve a saltos LF.
 - Sin pendientes abiertos de la auditoria del 17-19/11. Solo queda lo que depende del dueño: feriados puente 2027 cuando salga el decreto, y probar el APK.
+
+## 20/11 — Sistema anti-errores aplicado a la app
+- Origen: catalogo de errores reales (`~/.claude/errores-y-lecciones.md`) y propuesta de Opus 5.5. Reglas globales en `~/.claude/CLAUDE.md` (< 6 KB).
+- Nuevo en el repo: `.gitattributes` (LF), `tools/verificar_vivo.py` + `verificar.json` (chequeos del sitio en vivo con evidencia; en CI deja la tabla
+  en el resumen del job), ruta `/version` del Worker (devuelve `WORKER_SHA` = sha256 de `worker/worker.js` con LF), job `worker` en `publicar.yml`
+  (despliega con wrangler si existe el secreto `CLOUDFLARE_API_TOKEN`; sin el, solo avisa) y paso "Verificar en vivo" que falla si el Worker esta viejo.
+- **Decision pendiente del dueño**: crear el token de Cloudflare (Workers Scripts:Edit, D1:Edit, Workers KV:Edit, solo esa cuenta) y cargarlo como secretos
+  `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` en GitHub. Hasta entonces el deploy del Worker es por el conector de Cloudflare, con OK del dueño,
+  poniendo `WORKER_SHA` (plain_text) = sha256 de `worker/worker.js` (saltos LF). Orden obligatorio: tests verdes -> deploy del Worker -> merge.
+- Entre sesiones: hooks en `~/.claude/hooks/` (`sesiones.py` impide dos sesiones en la misma carpeta, `cierre_check.py` exige commit/CI/continuidad,
+  `bloquear_instalar.py`, `revisar_commit.py`, `sesion_inicio.py`). Respaldo de la config anterior: `~/.claude/backups/antierrores-2026-11-20`.
+- Quedan: rama remota `fase-4-movil-web` (Worker sirviendo la app Expo en `/movil/`, sin mergear: revisar si sigue vigente) y el PR de Dependabot de `setup-node`.

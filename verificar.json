@@ -1,0 +1,16 @@
+{
+  "base": "https://ruta-2027.mescudero.workers.dev",
+  "chequeos": [
+    {"nombre": "Pagina principal", "ruta": "/", "tipo_contiene": "text/html", "cuerpo_contiene": "Ruta 2027"},
+    {"nombre": "CSP completa con hash de scripts", "ruta": "/", "cabecera_contiene": {"content-security-policy": "script-src 'self' 'sha256-"}},
+    {"nombre": "Cabecera nosniff", "ruta": "/", "cabecera_contiene": {"x-content-type-options": "nosniff"}},
+    {"nombre": "Service worker con su tipo", "ruta": "/sw.js", "tipo_contiene": "javascript"},
+    {"nombre": "Manifest con su tipo", "ruta": "/manifest.webmanifest", "tipo_contiene": "manifest"},
+    {"nombre": "Icono PNG", "ruta": "/icons/icon-192.png", "tipo_contiene": "image/png"},
+    {"nombre": "Fuente woff2", "ruta": "/fonts/archivo-latin.woff2", "tipo_contiene": "font/woff2"},
+    {"nombre": "API estado", "ruta": "/api/estado", "cuerpo_contiene": "\"ia\""},
+    {"nombre": "API datos exige clave", "ruta": "/api/datos", "estado": 401},
+    {"nombre": "Salud del sitio", "ruta": "/api/salud", "cuerpo_contiene": "\"ok\""},
+    {"nombre": "Worker en vivo = codigo del repo", "ruta": "/version", "json_igual": {"sha": "@sha256:worker/worker.js"}}
+  ]
+}

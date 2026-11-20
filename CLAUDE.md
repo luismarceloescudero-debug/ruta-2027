@@ -24,9 +24,14 @@ copia, lo que se descarta y por qué. Se toma la idea, nunca código, marcas ni 
    `remotion-dev/skills` y `digitalsamba/claude-code-video-toolkit`), y se espera el visto bueno del dueño. Los arreglos
    de errores que no cambian el diseño van directo, entregados con su antes/después.
 
-## ECC (Everything Claude Code)
+## Controles anti-errores (desde el 20/11/2026; el plugin ECC y las skills de terceros ya no están instalados)
 
-Al abrir una fase, `planner`; tests primero con `tdd-guide`; al cerrar, `code-reviewer` y `security-reviewer`.
+- Al abrir una fase: skill `spec-primero` (spec en `docs/specs/` con criterio de éxito e invariantes) y tests que fallan antes del código.
+- Al cerrar: skill `cierre-con-evidencia`. "Listo" = PR mergeado + CI de `main` verde + `python tools/verificar_vivo.py verificar.json`
+  en verde contra el sitio en vivo + `docs/continuidad.md` al día. Revisión con los agentes integrados `code-reviewer` y `security-auditor`.
+- El Worker en vivo tiene que ser el del repo: `/version` devuelve el sha256 de `worker/worker.js` y la CI falla si no coincide. Al cambiar
+  `worker/worker.js`, redeployar (CI con `CLOUDFLARE_API_TOKEN`, o el conector de Cloudflare con `WORKER_SHA` = sha256 del archivo) ANTES de mergear.
+- No se instalan skills, plugins ni MCP de terceros (`~/.claude/decisiones.md`). Una sesión por carpeta: cada una en su worktree.
 
 ## Técnica
 

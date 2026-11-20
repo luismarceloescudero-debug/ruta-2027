@@ -19,8 +19,28 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
-  publicar:
+  # Despliega el codigo del Worker desde la CI cuando el dueño cargo el secreto CLOUDFLARE_API_TOKEN
+  # (token acotado: Workers Scripts:Edit, D1:Edit, Workers KV:Edit) y CLOUDFLARE_ACCOUNT_ID. Sin el, solo avisa:
+  # igual el paso "Verificar en vivo" falla si el Worker en vivo no es el del repo (/version).
+  worker:
     needs: [tests]
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Desplegar el Worker (si hay token de Cloudflare)
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Sin CLOUDFLARE_API_TOKEN: el Worker no se despliega desde la CI. El control de /version avisa si queda viejo."
+            exit 0
+          fi
+          sha=$(sed 's/\r$//' worker/worker.js | sha256sum | cut -d' ' -f1)
+          npx --yes wrangler@4.165.0 deploy --var "WORKER_SHA:$sha"
+
+  publicar:
+    needs: [tests, worker]
     runs-on: ubuntu-latest
     env:
       SITIO: https://ruta-2027.mescudero.workers.dev
@@ -44,6 +64,8 @@ jobs:
           tipo() { curl -sI "$SITIO/$1" | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'; }
           tipo sw.js | grep -q javascript || { echo "::error::/sw.js no es JavaScript: redeployar el Worker"; exit 1; }
           tipo manifest.webmanifest | grep -q manifest || { echo "::error::/manifest.webmanifest no es manifest: redeployar el Worker"; exit 1; }
+      - name: Verificar en vivo (CSP, estaticos, API y que el Worker sea el del repo); deja la tabla en el resumen
+        run: python3 tools/verificar_vivo.py verificar.json
       - name: Probar la API en vivo (sincronización)
         run: |
           curl -fsS "$SITIO/api/estado" | jq -e 'has("ia")'
