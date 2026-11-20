@@ -17,8 +17,8 @@ jobs:
       run:
         working-directory: movil
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Falta EXPO_TOKEN
@@ -34,12 +34,12 @@ jobs:
       - name: Vincular el proyecto con la cuenta de Expo
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes eas-cli@latest init --non-interactive --force
+        run: npx --yes eas-cli@27.11.0 init --non-interactive --force
       - name: Compilar APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          npx --yes eas-cli@latest build --platform android --profile apk --non-interactive --wait --json > build.json
+          npx --yes eas-cli@27.11.0 build --platform android --profile apk --non-interactive --wait --json > build.json
           URL=$(node -e "const b=require('./build.json');console.log((Array.isArray(b)?b[0]:b).artifacts.buildUrl)")
           echo "### APK listo" >> "$GITHUB_STEP_SUMMARY"
           echo "[Descargar Ruta 2027.apk]($URL)" >> "$GITHUB_STEP_SUMMARY"
