@@ -226,3 +226,15 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Falta: `wrangler deploy` (ya hay `wrangler.toml` con los bindings `DB`/`SITIO` y el cron `17 8 * * *`) y re-correr
   `publicar.yml` (workflow_dispatch) para subir los estáticos. Hasta entonces: las fuentes caen en el fallback del
   sistema, el manifest no instala y el service worker no registra (el worker viejo sirve index.html para esas rutas).
+
+## 20/11 — Arreglos del Worker (listos en el codigo, FALTA el deploy)
+
+- Plan armado con find-skills (skill `cloudflare/skills@workers-best-practices`, 150K instalaciones) y consultado con Opus 5.5.
+- `worker/worker.js`: `verificar` exige `job_workflow_ref` = `publicar.yml@refs/heads/main` (un token de otro workflow, como `apk.yml`, ya no publica);
+  `correrChequeos` purga `ia_uso` de mas de 30 dias; `primerJSON` prueba como maximo 30 cierres (antes O(n^2)). Tests en `worker.test.js` (22 en verde).
+- `publicar.yml`: nuevo paso que falla con mensaje claro si `/sw.js` o `/manifest.webmanifest` no salen con su tipo (Worker en vivo viejo).
+- Estado del Worker en vivo (leido por API el 20/11): bindings `DB` (d1), `SITIO` (kv), secretos `DEEPSEEK_API_KEY`, `IA_USUARIOS`, `TAVILY_API_KEY`;
+  sin `plain_text`; compat `2025-01-01`; cron `17 8 * * *`. Al redeployar usar `keep_bindings` con todos esos tipos.
+- **PENDIENTE (decision del dueño, toca produccion):** redeployar el Worker (`wrangler deploy` con token, o PUT por la API de Cloudflare) y
+  re-correr `publicar.yml`. Verificar con un token real que el valor de `job_workflow_ref` es el esperado; si Publicar da 401, es eso.
+- Siguen abiertos: `eas-cli@latest` y actions sin SHA, CSP completa, hits de cache de `/api/web` en `auditoria`, reintentos anidados de `conReintento`.
