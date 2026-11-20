@@ -261,4 +261,6 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
   Si la CI falla en el job `worker`, mirar permisos del token; el paso 'Verificar en vivo' avisa si el Worker queda viejo.
 - Entre sesiones: hooks en `~/.claude/hooks/` (`sesiones.py` impide dos sesiones en la misma carpeta, `cierre_check.py` exige commit/CI/continuidad,
   `bloquear_instalar.py`, `revisar_commit.py`, `sesion_inicio.py`). Respaldo de la config anterior: `~/.claude/backups/antierrores-2026-11-20`.
-- Quedan: rama remota `fase-4-movil-web` (Worker sirviendo la app Expo en `/movil/`, sin mergear: revisar si sigue vigente) y el PR de Dependabot de `setup-node`.
+- Decisiones del 20/11 tras consultar las otras sesiones: la rama `fase-4-movil-web` (servir la app Expo en `/movil/` desde el Worker) quedo archivada en el tag
+  `archivo/fase-4-movil-web` y se borro la rama (el APK usa el WebView de la web publicada, no `/movil/`); el PR de Dependabot de `setup-node` (v7.1.0) se mergeo
+  con Publicar en verde; los archivos sin commitear de `GESTION RIPIERA` (rama `feat/rediseno-app`) son de otra sesion viva: no se tocan.
