@@ -254,9 +254,11 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Nuevo en el repo: `.gitattributes` (LF), `tools/verificar_vivo.py` + `verificar.json` (chequeos del sitio en vivo con evidencia; en CI deja la tabla
   en el resumen del job), ruta `/version` del Worker (devuelve `WORKER_SHA` = sha256 de `worker/worker.js` con LF), job `worker` en `publicar.yml`
   (despliega con wrangler si existe el secreto `CLOUDFLARE_API_TOKEN`; sin el, solo avisa) y paso "Verificar en vivo" que falla si el Worker esta viejo.
-- **Decision pendiente del dueño**: crear el token de Cloudflare (Workers Scripts:Edit, D1:Edit, Workers KV:Edit, solo esa cuenta) y cargarlo como secretos
-  `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` en GitHub. Hasta entonces el deploy del Worker es por el conector de Cloudflare, con OK del dueño,
-  poniendo `WORKER_SHA` (plain_text) = sha256 de `worker/worker.js` (saltos LF). Orden obligatorio: tests verdes -> deploy del Worker -> merge.
+- **HECHO 20/11**: el dueño creo el token `ruta-2027-ci` (Workers Scripts:Edit, KV:Edit, D1:Edit, Account Settings:Read; vence el 20/11/2027:
+  renovar antes, Cloudflare > Perfil > Tokens de API > Rodar) y lo cargo como secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
+  Desde el merge del PR 31 el Worker se despliega SOLO desde la CI (job `worker` de `publicar.yml`, wrangler 4.165.0, `--var WORKER_SHA`).
+  Verificado en vivo: 11/11 chequeos de `tools/verificar_vivo.py`, `/version` = sha256 de `worker/worker.js`, bindings y cron intactos.
+  Si la CI falla en el job `worker`, mirar permisos del token; el paso 'Verificar en vivo' avisa si el Worker queda viejo.
 - Entre sesiones: hooks en `~/.claude/hooks/` (`sesiones.py` impide dos sesiones en la misma carpeta, `cierre_check.py` exige commit/CI/continuidad,
   `bloquear_instalar.py`, `revisar_commit.py`, `sesion_inicio.py`). Respaldo de la config anterior: `~/.claude/backups/antierrores-2026-11-20`.
 - Quedan: rama remota `fase-4-movil-web` (Worker sirviendo la app Expo en `/movil/`, sin mergear: revisar si sigue vigente) y el PR de Dependabot de `setup-node`.
