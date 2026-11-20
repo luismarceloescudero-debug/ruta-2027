@@ -310,10 +310,35 @@ const CABECERAS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "cache-control": "no-cache",
-  // Ningun otro sitio puede meter la app en un iframe; si el mismo sitio (/movil/) y localhost (vista previa de Expo).
-  // object-src/base-uri endurecen sin romper la app (sin plugins ni base ajena); la CSP completa queda diferida.
-  "content-security-policy": "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'",
 };
+
+// CSP completa. Los scripts inline de la pagina (son propios, no hay handlers en atributos) se permiten por hash,
+// calculado sobre el HTML que se sirve: asi un script inyectado no corre, y no hay que tocar nada al editar la app.
+// Estilos inline si (la app usa style=""). Ningun otro sitio puede meter la app en un iframe; si el mismo sitio
+// (/movil/) y localhost (vista previa de Expo).
+export async function cspPara(html) {
+  const hashes = [];
+  for (const m of String(html).matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+    if (!m[1].trim()) continue;
+    const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[1]));
+    hashes.push("'sha256-" + btoa(String.fromCharCode(...new Uint8Array(d))) + "'");
+  }
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...new Set(hashes)].join(" "),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://router.project-osrm.org https://nominatim.openstreetmap.org",
+    "frame-src https://maps.google.com https://www.google.com",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*",
+  ].join("; ");
+}
 
 // Rutas de estaticos que la CI puede publicar y que el fetch sirve por separado.
 // Solo estos nombres (y los iconos/fuentes dentro de sus carpetas), para no abrir el KV a claves arbitrarias.
@@ -370,7 +395,7 @@ export default {
     }
     const html = await env.SITIO.get("index.html");
     if (!html) return new Response("Ruta 2027 se está publicando. Probá en un minuto.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
-    return new Response(req.method === "HEAD" ? null : html, { headers: CABECERAS });
+    return new Response(req.method === "HEAD" ? null : html, { headers: { ...CABECERAS, "content-security-policy": await cspPara(html) } });
   },
   async scheduled(_ev, env, ctx) { ctx.waitUntil(correrChequeos(env)); },
 };
