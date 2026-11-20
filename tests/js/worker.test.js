@@ -387,3 +387,12 @@ test("CSP completa: scripts solo por hash de los inline propios, sin unsafe-inli
   assert.match(dir("form-action"), /'self'/);
   assert.match(csp, /frame-ancestors 'self'/);
 });
+
+test("/version devuelve la huella del codigo desplegado (WORKER_SHA) para que la CI detecte un Worker viejo", async () => {
+  const w = await cargarWorker();
+  const r = await w.fetch(new Request("https://x.test/version"), { WORKER_SHA: "abc123def456" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { sha: "abc123def456" });
+  const sin = await w.fetch(new Request("https://x.test/version"), {});
+  assert.deepEqual(await sin.json(), { sha: null });
+});

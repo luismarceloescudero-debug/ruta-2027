@@ -383,6 +383,8 @@ export default {
       await env.SITIO.put(ruta, datos);
       return new Response("publicado " + datos.byteLength);
     }
+    // Huella del codigo desplegado: la CI la compara con sha256 de worker/worker.js y falla si el Worker en vivo esta viejo.
+    if (url.pathname === "/version") return resp({ sha: env.WORKER_SHA || null });
     if (url.pathname === "/ir") return ir(req, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url).catch(() => resp({ code: "error" }, 500));
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
