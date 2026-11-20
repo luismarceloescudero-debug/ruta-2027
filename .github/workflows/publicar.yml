@@ -25,7 +25,7 @@ jobs:
     env:
       SITIO: https://ruta-2027.mescudero.workers.dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Subir index.html y estaticos al Worker
         run: |
           token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
