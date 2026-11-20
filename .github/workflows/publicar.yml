@@ -39,6 +39,11 @@ jobs:
           for f in fonts/*.woff2; do test -f "$f" && subir "$f"; done
       - name: Comprobar que se ve
         run: curl -fsS "$SITIO/" | grep -q "Ruta 2027"
+      - name: Comprobar que los estaticos se sirven con su tipo (si no, el Worker en vivo esta viejo)
+        run: |
+          tipo() { curl -sI "$SITIO/$1" | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'; }
+          tipo sw.js | grep -q javascript || { echo "::error::/sw.js no es JavaScript: redeployar el Worker"; exit 1; }
+          tipo manifest.webmanifest | grep -q manifest || { echo "::error::/manifest.webmanifest no es manifest: redeployar el Worker"; exit 1; }
       - name: Probar la API en vivo (sincronización)
         run: |
           curl -fsS "$SITIO/api/estado" | jq -e 'has("ia")'

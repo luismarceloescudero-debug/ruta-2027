@@ -24,6 +24,7 @@ export async function verificar(jwt, jwks, ahora = Date.now() / 1000) {
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
   const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(f), new TextEncoder().encode(h + "." + p));
   return ok && cl.iss === ISS && cl.aud === AUD && cl.repository === REPO && cl.ref === REF &&
+    cl.job_workflow_ref === REPO + "/.github/workflows/publicar.yml@" + REF &&
     typeof cl.exp === "number" && cl.exp > ahora && (cl.nbf || 0) <= ahora + 60;
 }
 
@@ -67,8 +68,11 @@ export function primerJSON(t) {
   try { return JSON.parse(s); } catch {}
   const i = s.search(/[[{]/);
   if (i < 0) return null;
-  for (let j = s.length; j > i; j--) {
+  // Acotado: solo los ultimos 30 cierres posibles (antes probaba todos: O(n^2) con texto largo).
+  let intentos = 0;
+  for (let j = s.length; j > i && intentos < 30; j--) {
     if (s[j - 1] !== "}" && s[j - 1] !== "]") continue;
+    intentos++;
     try { return JSON.parse(s.slice(i, j)); } catch {}
   }
   return null;
@@ -176,6 +180,7 @@ export async function correrChequeos(env, ahora = Date.now()) {
   try {
     await env.DB.prepare("DELETE FROM auditoria WHERE ts < ?").bind(ahora - 90 * 86400e3).run();
     await env.DB.prepare("DELETE FROM salud WHERE ts < ?").bind(ahora - 60 * 86400e3).run();
+    await env.DB.prepare("DELETE FROM ia_uso WHERE dia < ?").bind(new Date(ahora - 30 * 86400e3).toISOString().slice(0, 10)).run();
   } catch {}
   return out;
 }

@@ -13,14 +13,17 @@ const firmar = async (claims, kid = "k1") => {
   return { jwt: `${h}.${p}.${f}`, jwks: { keys: [{ ...jwk, kid: "k1" }] } };
 };
 const BUENO = { iss: "https://token.actions.githubusercontent.com", aud: "ruta-2027-worker",
-  repository: "luismarceloescudero-debug/ruta-2027", ref: "refs/heads/main", exp: 2e9, nbf: 1e9 };
+  repository: "luismarceloescudero-debug/ruta-2027", ref: "refs/heads/main", exp: 2e9, nbf: 1e9,
+  job_workflow_ref: "luismarceloescudero-debug/ruta-2027/.github/workflows/publicar.yml@refs/heads/main" };
 
 test("verificar acepta solo el token de la CI de main de este repo", async () => {
   const { verificar } = await import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js")));
   const ok = await firmar(BUENO);
   assert.equal(await verificar(ok.jwt, ok.jwks, 1.5e9), true);
   for (const cambio of [{ repository: "otro/ruta-2027" }, { ref: "refs/heads/rama" }, { aud: "otro" },
-    { iss: "https://evil.example" }, { exp: 1.4e9 }]) {
+    { iss: "https://evil.example" }, { exp: 1.4e9 },
+    { job_workflow_ref: "luismarceloescudero-debug/ruta-2027/.github/workflows/apk.yml@refs/heads/main" },
+    { job_workflow_ref: undefined }]) {
     const t = await firmar({ ...BUENO, ...cambio });
     assert.equal(await verificar(t.jwt, t.jwks, 1.5e9), false, JSON.stringify(cambio));
   }
@@ -40,6 +43,27 @@ test("claveValida y primerJSON", async () => {
   assert.deepEqual(primerJSON('```json\n[1,2]\n```'), [1, 2]);
   assert.deepEqual(primerJSON('Acá va: {"titulo":"X"} listo'), { titulo: "X" });
   assert.equal(primerJSON("nada"), null);
+});
+
+test("primerJSON con texto enorme y roto no se cuelga (acotado)", async () => {
+  const { primerJSON } = await import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js")));
+  const t0 = Date.now();
+  assert.equal(primerJSON("{" + "}".repeat(60000)), null);
+  assert.ok(Date.now() - t0 < 1500, "tardo " + (Date.now() - t0) + " ms");
+  assert.deepEqual(primerJSON('basura {"a":1} cola'), { a: 1 });
+});
+
+test("correrChequeos purga ia_uso de hace mas de 30 dias", async () => {
+  const { correrChequeos } = await import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js")));
+  const borrados = [];
+  const DB = { prepare: (sql) => ({ bind: (...a) => ({
+    run: async () => { borrados.push([sql, a]); return {}; },
+    first: async () => null, all: async () => ({ results: [] }) }),
+    all: async () => ({ results: [] }), first: async () => null, run: async () => ({}) }) };
+  try { await correrChequeos({ DB, SITIO: { get: async () => null, put: async () => {} } }, Date.now()); } catch {}
+  const d = borrados.find(([sql]) => /DELETE FROM ia_uso/.test(sql));
+  assert.ok(d, "no purga ia_uso");
+  assert.match(String(d[1][0]), /^\d{4}-\d{2}-\d{2}$/);
 });
 
 // ---- /api/ia: motor DeepSeek, lista de codigos permitidos y tope diario ----
