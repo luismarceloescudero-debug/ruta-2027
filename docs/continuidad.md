@@ -235,6 +235,6 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - `publicar.yml`: nuevo paso que falla con mensaje claro si `/sw.js` o `/manifest.webmanifest` no salen con su tipo (Worker en vivo viejo).
 - Estado del Worker en vivo (leido por API el 20/11): bindings `DB` (d1), `SITIO` (kv), secretos `DEEPSEEK_API_KEY`, `IA_USUARIOS`, `TAVILY_API_KEY`;
   sin `plain_text`; compat `2025-01-01`; cron `17 8 * * *`. Al redeployar usar `keep_bindings` con todos esos tipos.
-- **PENDIENTE (decision del dueño, toca produccion):** redeployar el Worker (`wrangler deploy` con token, o PUT por la API de Cloudflare) y
-  re-correr `publicar.yml`. Verificar con un token real que el valor de `job_workflow_ref` es el esperado; si Publicar da 401, es eso.
+- **HECHO 20/11 (con OK del dueño):** Worker redeployado por PUT a la API de Cloudflare con `keep_bindings` (bindings y cron intactos, verificado); `publicar.yml` re-corrido en verde,
+  lo que confirma que `job_workflow_ref` = `publicar.yml@refs/heads/main` es el valor real. `/sw.js` y el manifest ya salen con su tipo.
 - Siguen abiertos: `eas-cli@latest` y actions sin SHA, CSP completa, hits de cache de `/api/web` en `auditoria`, reintentos anidados de `conReintento`.
