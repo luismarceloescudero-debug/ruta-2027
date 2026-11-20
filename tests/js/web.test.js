@@ -93,7 +93,7 @@ test("/api/web: exige clave y permiso, busca con la clave del servidor, registra
     assert.equal(db.aud[0].estado, "ok"); assert.equal(db.aud[0].tipo, "reseñas"); assert.equal(db.aud[0].n, 1); assert.equal(db.aud[0].u, u);
     const otra = await (await pedir(w, env, "/api/web", { body: { q: "hoteles Merlo San Luis" } })).json();
     assert.equal(otra.cache, true); assert.equal(llamadas, 1);
-    assert.equal(db.aud[1].estado, "cache");
+    assert.equal(db.aud.length, 1, "el hit de cache no se audita");
     const fresco = await (await pedir(w, env, "/api/web", { body: { q: "hoteles Merlo San Luis", fresco: true } })).json();
     assert.equal(fresco.cache, false); assert.equal(llamadas, 2);
   });
@@ -173,4 +173,16 @@ test("sin clave, la búsqueda usa Tavily en modo keyless (sin Authorization); co
     assert.equal(vistos[1].h.authorization, "Bearer tvly-k");
     assert.equal(vistos[1].h["x-tavily-access-mode"], undefined);
   } finally { globalThis.fetch = real; }
+});
+
+test("/api/web: un resultado de la cache no se anota en la auditoria (no hay busqueda real que auditar)", async () => {
+  const { default: w } = await modulo(), u = await hashDe(CLAVE);
+  const db = dbWeb(), kv = kvFalso();
+  const env = { TAVILY_API_KEY: "k", IA_USUARIOS: u, DB: db, SITIO: kv };
+  await conFetch(async () => new Response(JSON.stringify({ results: [{ title: "H", url: "https://booking.com/h", content: "x" }] })), async () => {
+    await pedir(w, env, "/api/web", { body: { q: "hoteles Merlo cache" } });
+    const otra = await (await pedir(w, env, "/api/web", { body: { q: "hoteles Merlo cache" } })).json();
+    assert.equal(otra.cache, true);
+    assert.equal(db.aud.length, 1, "solo la busqueda real");
+  });
 });
