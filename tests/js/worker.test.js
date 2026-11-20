@@ -367,3 +367,23 @@ test("/_publicar/<ruta> sube estaticos a su clave y rechaza rutas fuera de la li
     assert.equal(sitio.m.has(".dev.vars"), false);
   } finally { globalThis.fetch = f; }
 });
+
+test("CSP completa: scripts solo por hash de los inline propios, sin unsafe-inline en script-src", async () => {
+  const w = await cargarWorker();
+  const js1 = "alert(1)", js2 = "console.log(2)";
+  const html = `<!DOCTYPE html><html><body><script>${js1}</script><script src="/x.js"></script><script>${js2}</script></body></html>`;
+  const hash = (s) => "'sha256-" + require("node:crypto").createHash("sha256").update(s).digest("base64") + "'";
+  const r = await w.fetch(new Request("https://x.test/"), { SITIO: { get: async () => html } });
+  const csp = r.headers.get("content-security-policy") || "";
+  const dir = (n) => (csp.split(";").map((x) => x.trim()).find((x) => x.startsWith(n + " ")) || "");
+  const sc = dir("script-src");
+  assert.ok(sc.includes(hash(js1)) && sc.includes(hash(js2)), sc);
+  assert.ok(!/unsafe-inline|unsafe-eval|https:/.test(sc), "script-src sin comodines: " + sc);
+  assert.match(sc, /'self'/);
+  assert.match(dir("connect-src"), /'self'.*router\.project-osrm\.org.*nominatim\.openstreetmap\.org/);
+  assert.doesNotMatch(dir("connect-src"), /\*/);
+  assert.match(dir("frame-src"), /https:\/\/maps\.google\.com/);
+  assert.match(dir("default-src"), /'self'/);
+  assert.match(dir("form-action"), /'self'/);
+  assert.match(csp, /frame-ancestors 'self'/);
+});

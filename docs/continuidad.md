@@ -237,4 +237,14 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
   sin `plain_text`; compat `2025-01-01`; cron `17 8 * * *`. Al redeployar usar `keep_bindings` con todos esos tipos.
 - **HECHO 20/11 (con OK del dueño):** Worker redeployado por PUT a la API de Cloudflare con `keep_bindings` (bindings y cron intactos, verificado); `publicar.yml` re-corrido en verde,
   lo que confirma que `job_workflow_ref` = `publicar.yml@refs/heads/main` es el valor real. `/sw.js` y el manifest ya salen con su tipo.
-- Siguen abiertos: `eas-cli@latest` y actions sin SHA, CSP completa, hits de cache de `/api/web` en `auditoria`, reintentos anidados de `conReintento`.
+
+## 20/11 — Cierre de pendientes
+- **Workflows**: `actions/checkout` y `actions/setup-node` fijados por SHA (comentario `# v4`), `eas-cli@27.11.0` fijo en `apk.yml` y `apk-log.yml`
+  (el APK con esa version NO se corrio todavia: si falla, bajar a la version del ultimo APK bueno), y `.github/dependabot.yml` semanal para `github-actions`.
+- **CSP completa** (`cspPara` en el Worker): `default-src 'self'`, `script-src 'self'` + hash sha256 de cada `<script>` inline (calculado sobre el HTML servido; no hay handlers en atributos),
+  `style-src` con `'unsafe-inline'` (la app usa `style=""`), `connect-src` solo propio + OSRM + Nominatim, `frame-src` Google Maps, `form-action 'self'`, mas lo anterior. Probada con el `index.html` real en el navegador: sin violaciones.
+  Si se suma otro host al cliente (fetch, iframe, imagen no https), hay que agregarlo en `cspPara` o el navegador lo bloquea.
+- **Auditoria**: los hits de cache de `/api/web` ya no se anotan en `auditoria` (no son busquedas reales). `resumenAuditoria` sigue leyendo filas viejas con estado `cache`.
+- **Reintentos**: `conReintento(fn, espera, max)`; `runLevel` reintenta errores transitorios solo en el primer intento (tope 4 llamadas por nivel, antes 6).
+- Archivo `docs/continuidad.md` vuelve a saltos LF.
+- Sin pendientes abiertos de la auditoria del 17-19/11. Solo queda lo que depende del dueño: feriados puente 2027 cuando salga el decreto, y probar el APK.
