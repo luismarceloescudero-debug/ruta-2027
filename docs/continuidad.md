@@ -264,3 +264,21 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Decisiones del 20/11 tras consultar las otras sesiones: la rama `fase-4-movil-web` (servir la app Expo en `/movil/` desde el Worker) quedo archivada en el tag
   `archivo/fase-4-movil-web` y se borro la rama (el APK usa el WebView de la web publicada, no `/movil/`); el PR de Dependabot de `setup-node` (v7.1.0) se mergeo
   con Publicar en verde; los archivos sin commitear de `GESTION RIPIERA` (rama `feat/rediseno-app`) son de otra sesion viva: no se tocan.
+
+## 24/11 — Auditoria y reparaciones del Worker y `evaluar` (6 arreglos, 8 tests nuevos)
+
+- Origen: revision de pendientes de `continuidad.md` + auditoria (con skills de terceros, excepcion puntual registrada en
+  `~/.claude/decisiones.md`; el codigo se verifico contra el repo, no se copio de ninguna app). Reparaciones quirurgicas, tests primero.
+- `worker/worker.js`:
+  1. `tope(v, def)` endurecido y exportado: `"0"` apaga, vacio/espacio = por defecto, negativo o no numerico = por defecto
+     (antes un negativo bloqueaba para siempre). 
+  2. GET `/api/datos`: parseo por documento con guard; un doc corrupto ya no tira 500 sobre toda la snapshot, se devuelven los sanos.
+  3. PUT y DELETE `/api/datos`: validacion de charset del id (`/^[A-Za-z0-9_-]{1,80}$/`) tras `decodificar`; rechaza `..`, `/`, espacios, tildes.
+  4. `/api/web`: el `put` al cache KV queda aislado (best-effort); si KV falla se devuelven los resultados igual (antes 502 enmascaraba un resultado bueno).
+  5. `/_publicar` (index.html): rechaza contenido con `<script src>` externo (defensa en profundidad).
+- `index.html` (`evaluar`): el origen no ubicable se guarda como `[null,null,"","x"]` (arreglo "verdadero") y se lo contaba como ubicado
+  desde (0,0). Ahora `ogOk` exige coordenadas reales; si no, `evaluar` devuelve `{estado:"geo", sinGeo}` con el origen contado entre los faltantes.
+- Tests: `tests/js/worker.test.js` (+5) y `tests/js/evaluar.test.js` (nuevo, +3). Suite completa: **149 en verde**, 0 fallos
+  (`node --test "tests/js/*.test.js"`).
+- Deploy: `worker/worker.js` cambio, asi que el job `worker` de `publicar.yml` despliega en el merge a `main` (CI-only desde el 20/11,
+  wrangler 4.165.0, `--var WORKER_SHA`). Verificado en vivo con `tools/verificar_vivo.py` tras el merge.
