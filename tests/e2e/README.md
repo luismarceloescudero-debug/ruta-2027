@@ -16,3 +16,17 @@
   Entra/Se pasa según tope y modo, KPIs, noches de «Dónde dormir» == noches del viaje, nota de ruta, textos
   `undefined`/`NaN`/`null`, y que lo guardado en localStorage coincida con lo que se ve.
 - Sale con código 1 y lista cada falla con los pasos para reproducirla.
+
+---
+
+# Recorrido visual (Playwright, Python)
+
+`python tests/e2e/recorrido.py`
+
+- Sirve el repo con `python -m http.server` en un puerto libre, siembra datos de muestra en `localStorage` y captura cada
+  pantalla de la app: 5 pestañas × celular/compu × claro/oscuro, estados vacíos y hojas de agregar/editar/viaje.
+- No modifica `index.html` ni toca la red real: OSRM, Nominatim, maps.google.com, `/api/*` y las tipografías se simulan
+  con `context.route`. Usa el Chromium empaquetado de Playwright (headless, `--no-sandbox`).
+- Genera una galería HTML autosuficiente en `evidencia/recorrido-24-11.html` (las capturas quedan en
+  `evidencia/recorrido-24-11/`; ambas fuera de git por `evidencia/` y `*.png`).
+- Sale con código 1 si hay `pageerror` o errores de consola, y los lista al final.
