@@ -396,3 +396,64 @@ test("/version devuelve la huella del codigo desplegado (WORKER_SHA) para que la
   const sin = await w.fetch(new Request("https://x.test/version"), {});
   assert.deepEqual(await sin.json(), { sha: null });
 });
+
+// ---- Auditoría 24/11: tope con valores inválidos, docs corruptos, id sin validar, cache y script src ----
+test("tope: negativo, espacio o no numerico vuelven al valor por defecto; 0 apaga", async () => {
+  const { tope } = await import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js")));
+  assert.equal(tope("2", 30), 2);
+  assert.equal(tope("0", 30), 0);
+  for (const v of ["-5", " ", "  ", "abc", "", null, undefined, "Infinity", "NaN"]) {
+    assert.equal(tope(v, 30), 30, String(v));
+  }
+});
+
+test("/api/datos GET: un documento corrupto no tira 500, se devuelven los sanos", async () => {
+  const w = await cargarWorker();
+  const env = { DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [
+    { data: '{"kind":"place","id":"p1"}' }, { data: "no es json" }, { data: '{"kind":"trip","id":"t1"}' },
+  ] }) }) }) } };
+  const r = await pedir(w, env, "/api/datos", { metodo: "GET" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { docs: [{ kind: "place", id: "p1" }, { kind: "trip", id: "t1" }] });
+});
+
+test("/api/datos PUT: id con /, .. o caracteres fuera de [A-Za-z0-9_-] responde 400", async () => {
+  const w = await cargarWorker();
+  const guardados = [];
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({
+    first: async () => ({ n: 0 }), run: async () => { guardados.push([sql, a]); return {}; }, all: async () => ({ results: [] }) }) }) } };
+  for (const id of ["../x", "a/b", "a b", "café"]) {
+    const r = await w.fetch(new Request("https://x.test/api/datos/" + encodeURIComponent(id), { method: "PUT",
+      headers: { authorization: "Clave " + CLAVE, "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" },
+      body: JSON.stringify({ id }) }), env);
+    assert.equal(r.status, 400, id);
+  }
+  assert.equal(guardados.length, 0);
+});
+
+test("/api/web: si el cache KV falla, igual devuelve los resultados (no 502)", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const f = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ results: [{ title: "X", url: "https://example.com/a", content: "c" }] }));
+  try {
+    const env = { TAVILY_API_KEY: "k", IA_USUARIOS: u, WEB_TOPE_DIA: "99", DB: dbFalsa(),
+      SITIO: { get: async () => null, put: async () => { throw new Error("KV caído"); } } };
+    const r = await pedir(w, env, "/api/web", { body: { q: "alojamiento merlo" } });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).resultados.length, 1);
+  } finally { globalThis.fetch = f; }
+});
+
+test("/_publicar rechaza un index.html con <script src> externo", async () => {
+  const w = await cargarWorker();
+  const { jwt, jwks } = await firmar(BUENO);
+  const sitio = sitioEstatico();
+  const f = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(jwks));
+  try {
+    const r = await w.fetch(new Request("https://x.test/_publicar", { method: "POST",
+      headers: { authorization: "Bearer " + jwt }, body: '<!DOCTYPE html><script src="https://evil/x.js"></script>' }), { SITIO: sitio });
+    assert.equal(r.status, 400);
+    assert.equal(sitio.m.has("index.html"), false);
+  } finally { globalThis.fetch = f; }
+});
