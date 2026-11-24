@@ -836,8 +836,11 @@ function evaluar(){
   const og=S.geo.map[oKey()];
   if(!P.salida||!n)return {estado:"faltan"};
   const list=baseList(),conGeo=list.filter(p=>{const g=geoGet(p);return g&&isFinite(g[0])&&g[3]==="loc";});
-  const sinGeo=list.filter(p=>p.localidad&&!geoGet(p)).length+(og?0:1);
-  if(!og)return {estado:"geo",sinGeo};
+  // El origen cuenta como ubicado solo si tiene coordenadas reales: un origen no ubicado se guarda como [null,null,...,"x"]
+  // y es un arreglo "verdadero"; sin este chequeo se computaba desde (0,0). Ademas se lo cuenta entre los faltantes.
+  const ogOk=og&&og[0]!=null&&og[1]!=null&&isFinite(og[0])&&isFinite(og[1]);
+  const sinGeo=list.filter(p=>p.localidad&&!geoGet(p)).length+(ogOk?0:1);
+  if(!ogOk)return {estado:"geo",sinGeo};
   const orig=[og[0],og[1]],paisO=og[2]||"Argentina";
   // agrupar en bases de 20 km
   const grupos=[];
