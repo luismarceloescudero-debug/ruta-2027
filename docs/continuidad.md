@@ -282,3 +282,13 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
   (`node --test "tests/js/*.test.js"`).
 - Deploy: `worker/worker.js` cambio, asi que el job `worker` de `publicar.yml` despliega en el merge a `main` (CI-only desde el 20/11,
   wrangler 4.165.0, `--var WORKER_SHA`). Verificado en vivo con `tools/verificar_vivo.py` tras el merge.
+
+## 24/11 — Recorrido visual de la app (herramienta propia, sin terceros)
+
+- Antes de seguir con las recomendaciones se repasó la app completa a ojo: `tests/e2e/recorrido.py` (Playwright, propio,
+  sin skills de terceros) sirve `index.html` por HTTP, siembra datos de muestra en `localStorage`, simula la red (OSRM,
+  Nominatim, Google Maps, `/api/*`, tipografías) y captura 5 pestañas × celular/compu × claro/oscuro + estados vacíos +
+  hojas de agregar/editar/viaje. Genera `evidencia/recorrido-24-11.html` (fuera de git).
+- Resultado: 27 capturas sin `pageerror` ni errores de consola; sin desbordes, hojas que abren/cierran bien, temas y
+  responsive correctos. No se tocó `index.html`. Sigue pendiente que el dueño dé el visto bueno para pasar a las
+  recomendaciones (Fase 5).
