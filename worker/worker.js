@@ -41,7 +41,13 @@ export function redIP(ip) {
   const g = ip.includes("::") ? [...ini, ...Array(Math.max(0, 8 - ini.length - fin.length)).fill("0"), ...fin] : ini;
   return g.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(":") + "::/64";
 }
-const tope = (v, def) => (v == null || v === "" || !Number.isFinite(Number(v)) ? def : Number(v)); // "0" apaga, vacío = por defecto
+// "0" apaga; vacío/espacio = por defecto; negativo o no numérico = por defecto (antes un negativo bloqueaba para siempre).
+export const tope = (v, def) => {
+  const s = String(v ?? "").trim();
+  if (s === "") return def;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : def;
+};
 const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
 export const claveValida = (c) => /^[A-Z2-7]{26}$/.test(String(c || ""));
@@ -217,7 +223,8 @@ async function api(req, env, url) {
     try {
       const d = await buscarWeb(env, q, limite, ex);
       await registrar(env, u, { tipo, q, prov: d.prov, ms: Date.now() - t0, n: d.resultados.length, estado: d.resultados.length ? "ok" : "vacio", resultados: d.resultados });
-      if (d.resultados.length) await env.SITIO.put(clave, JSON.stringify(d), { expirationTtl: 3600 });
+      // El cache es best-effort: si KV falla al guardar, no se pierde la respuesta buena.
+      if (d.resultados.length) { try { await env.SITIO.put(clave, JSON.stringify(d), { expirationTtl: 3600 }); } catch {} }
       return resp({ resultados: d.resultados, cache: false, prov: d.prov });
     } catch (e) {
       await registrar(env, u, { tipo, q, prov: proveedorWeb(env), ms: Date.now() - t0, n: 0, estado: "error", resultados: [] });
@@ -227,11 +234,13 @@ async function api(req, env, url) {
   const m = url.pathname.match(/^\/api\/datos(?:\/([^/]{1,80}))?$/);
   if (m && req.method === "GET" && !m[1]) {
     const r = await env.DB.prepare("SELECT data FROM docs WHERE u = ?").bind(u).all();
-    return resp({ docs: r.results.map((x) => JSON.parse(x.data)) });
+    const docs = [];
+    for (const x of r.results || []) { try { docs.push(JSON.parse(x.data)); } catch {} }
+    return resp({ docs });
   }
   if (m && m[1] && req.method === "PUT") {
     const id = decodificar(m[1]);
-    if (id === null) return resp({ code: "invalido" }, 400);
+    if (id === null || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return resp({ code: "invalido" }, 400);
     const txt = await req.text();
     if (new TextEncoder().encode(txt).length > MAX_DOC) return resp({ code: "quota_exceeded" }, 413);
     let d; try { d = JSON.parse(txt); } catch { return resp({ code: "invalido" }, 400); }
@@ -246,7 +255,7 @@ async function api(req, env, url) {
   }
   if (m && m[1] && req.method === "DELETE") {
     const id = decodificar(m[1]);
-    if (id === null) return resp({ code: "invalido" }, 400);
+    if (id === null || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return resp({ code: "invalido" }, 400);
     await env.DB.prepare("DELETE FROM docs WHERE u = ? AND id = ?").bind(u, id).run();
     return resp({ ok: true });
   }
@@ -372,7 +381,7 @@ export default {
       // Sin ruta: el index.html como hasta ahora, con su validacion.
       if (ruta === "") {
         const html = await req.text();
-        if (html.length > MAX || !/^<!DOCTYPE html>/i.test(html)) return new Response("contenido invalido", { status: 400 });
+        if (html.length > MAX || !/^<!DOCTYPE html>/i.test(html) || /<script[^>]*\ssrc\s*=/i.test(html)) return new Response("contenido invalido", { status: 400 });
         await env.SITIO.put("index.html", html);
         return new Response("publicado " + html.length);
       }
