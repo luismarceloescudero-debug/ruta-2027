@@ -336,3 +336,12 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Hueco real encontrado y arreglado: `money(v,c)` imprimia la moneda (`o.moneda`, que viene de la IA y no se limpia en `cleanOp`) sin `esc()`. Ahora `money` escapa la moneda. Test: "la moneda que devuelve la IA tampoco deja pasar HTML" (fallaba antes del arreglo).
 - Suite: 173 en verde. Con esto el pendiente de `esc()` en las vistas queda cerrado.
 
+## 25/11 — Plan de vuelta atras (si una publicacion sale mal)
+
+1. Disparador: `verificar_vivo.py` en rojo, `/api/salud` con fallas, o algo roto que ve el dueño en la app.
+2. En un worktree nuevo: `git revert <sha del PR malo>` (o `git revert -m 1` si fue merge) y abrir PR; mergear con los checks en verde.
+3. La CI de `main` vuelve a publicar sola (sitio y Worker). Si el Worker no se redeploya, correr el job `worker` de `publicar.yml` a mano.
+4. Confirmar: `/version` = sha256 de `worker/worker.js` y `python tools/verificar_vivo.py verificar.json` en 11/11.
+5. Los datos del usuario viven en su celular y en D1; revertir codigo no los borra. Si el cambio toco el esquema de D1, no hay vuelta automatica: avisar al dueño antes.
+Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no aplica (un solo usuario, sin feature flags).
+
