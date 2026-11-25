@@ -134,21 +134,21 @@ test("nombreLugar: no cachea errores, espera 1,1 s entre pedidos y persiste en l
   const S = g.S; let n = 0;
   const ctx = { S, AbortSignal: { timeout: () => undefined }, Promise, Date, localStorage: ls, setTimeout: (f, ms) => { esperas.push(ms); f(); },
     fetch: async () => (++n === 1 ? { ok: false, json: async () => ({}) } : { ok: true, json: async () => ({ address: { city: "Zapala", state: "Neuquén" } }) }) };
-  const M = cargar(["NOMBRES", "nom", "guardarNombres", "nombreLugar"], ctx);
+  const M = cargar(["NOMBRES", "nom", "guardarNombres", "nombreLugar", "nombreNominatim", "norm"], ctx);
   assert.strictEqual(await M.nombreLugar(-39, -70), "");
   assert.deepStrictEqual(Object.keys(M.NOMBRES), [], "el error no se cachea");
   assert.strictEqual(await M.nombreLugar(-39, -70), "Zapala, Neuquén");
   assert.ok(esperas.some((ms) => ms > 0 && ms <= 1100), "esperó entre pedidos");
-  assert.deepStrictEqual(JSON.parse(guardado.ruta2027_nombres), { "-39.00,-70.00": "Zapala, Neuquén" });
+  assert.deepStrictEqual(JSON.parse(guardado.ruta2027_nombres2), { "-39.00,-70.00": "Zapala, Neuquén" });
   await M.nombreLugar(-39, -70); assert.strictEqual(n, 2, "segunda vez sale de la caché");
   for (let i = 0; i < 320; i++) M.NOMBRES["k" + i] = "n"; M.guardarNombres();
-  assert.strictEqual(Object.keys(JSON.parse(guardado.ruta2027_nombres)).length, 300);
+  assert.strictEqual(Object.keys(JSON.parse(guardado.ruta2027_nombres2)).length, 300);
 });
 
 test("alojHTML con las filas nuevas: fechas de check-in acumuladas en orden ida, base, vuelta", () => {
   const S = { places: [], web: {}, plan: { nivel: 0, moneda: "ARS" } };
   const g = { S, esc: (v) => String(v ?? ""), money: (v, c) => c + v, irLink: (u) => u, puedeWeb: () => false, webHTML: () => "", safeUrl: (u) => u, location: { protocol: "https:", hostname: "x" } };
-  const M = cargar(["alojHTML", "busquedaAloj", "AL_FILTRO", "enc", "gmSearch", "norm", "iso", "parse", "shortDate"], g);
+  const M = cargar(["alojHTML", "busquedaAloj", "AL_FILTRO", "enc", "gmSearch", "norm", "iso", "parse", "shortDate", "lugarQ", "PAIS_RE", "llOk", "coordsAloj", "geoGet", "geoK", "fechasAloj", "esPasoAl", "llTxt", "paisDe_"], g);
   const o = mk();
   o.alojamientos = [{ rol: "paso", localidad: "A", noches: 1 }, { rol: "Base", localidad: "B", noches: 2 }, { rol: "paso", localidad: "C", noches: 1 }];
   const html = M.alojHTML(o, 4, { desde: "2027-01-10", pers: 2 });
@@ -179,7 +179,7 @@ test("una sola línea 'Noches de paso (ida y vuelta)' se reparte entre las noche
 });
 
 test("entra se decide con el total que se muestra (redondeado por fila), no con la suma cruda", () => {
-  const { aplicarRuta } = cargar(["totFilas", "clon", "esPasoAl", "idxBase", "alojDeRuta", "aplicarRuta"], { JSON });
+  const { aplicarRuta } = cargar(["totFilas", "clon", "esPasoAl", "idxBase", "alojDeRuta", "aplicarRuta", "okPt"], { JSON });
   const o = { rutaSel: { ida: "chile" }, alojamientos: [] };
   const a = { costos: [{ concepto: "Alojamiento", monto: 60000 }, { concepto: "Combustible y peajes (+1 km)", monto: 208.4 }, { concepto: "Comidas", monto: 39791.7 }],
     total: 60000 + 208.4 + 39791.7, ida: { paradas: [], km: 1, horas: 1, noches: 0 }, vuelta: { paradas: [], km: 1, horas: 1, noches: 0 }, noEntra: false, real: true, pPaso: 0 };

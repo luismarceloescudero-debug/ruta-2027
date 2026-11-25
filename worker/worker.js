@@ -92,7 +92,24 @@ const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); 
 const proveedorWeb = (env) => (env.TAVILY_API_KEY ? "tavily" : env.FIRECRAWL_API_KEY ? "firecrawl" : env.WEB_KEYLESS === "no" ? null : "tavily_keyless");
 const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-export function normalizarWeb(prov, j, limite = 5, excluir = []) {
+// Resultados de otro país: el buscador confunde ciudades homónimas (Santa Rosa, La Pampa → Santa Rosa, California).
+// Se mira solo título y URL (el resumen trae demasiado texto suelto). Solo se filtra si el destino es de Sudamérica.
+const PAISES_SUD = ["argentina", "chile", "uruguay", "paraguay", "bolivia", "brasil", "peru"];
+const AJENOS = ["california", "sonoma", "estados unidos", "united states", "texas", "florida", "espana", "spain", "mexico",
+  "colombia", "antioquia", "venezuela", "ecuador", "guatemala", "honduras", "el salvador", "costa rica", "panama", "cuba",
+  "puerto rico", "filipinas", "philippines", "italia", "italy", "francia", "france", "portugal"];
+const sinTilde = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+export function fueraDeZona(r, pais) {
+  const p = sinTilde(pais).trim();
+  if (!PAISES_SUD.includes(p)) return false;
+  let u = ""; try { u = decodeURIComponent(new URL(String(r && r.url)).pathname); } catch {}
+  const t = " " + sinTilde((r && r.titulo) + " " + u).replace(/[^a-z0-9]+/g, " ") + " ";
+  return AJENOS.some((a) => a !== p && t.includes(" " + a + " "));
+}
+// Páginas de Instagram que no son reels ni cuentas: agregadores de etiquetas sin relación con el destino.
+const esRelleno = (d) => /(^|\.)instagram\.com$/.test(d.hostname) && /^\/(popular|explore)\//.test(d.pathname);
+
+export function normalizarWeb(prov, j, limite = 5, excluir = [], pais = "", cuenta = null) {
   const crudo = prov === "firecrawl" ? (j && j.data && (j.data.web || (Array.isArray(j.data) ? j.data : []))) : j && j.results;
   const vistos = new Set(), out = [];
   for (const r of Array.isArray(crudo) ? crudo : []) {
@@ -100,31 +117,36 @@ export function normalizarWeb(prov, j, limite = 5, excluir = []) {
     if (d.protocol !== "https:" || d.username || d.password) continue;
     const h = d.hostname.replace(/^www\./, "");
     if (excluir.some((e) => h === e || h.endsWith("." + e))) continue;
+    if (esRelleno(d)) continue;
     if (vistos.has(d.href)) continue;
     vistos.add(d.href);
-    out.push({ titulo: String(r.title || h).slice(0, 160), url: d.href, resumen: String(r.content || r.description || "").slice(0, 400) });
+    const x = { titulo: String(r.title || h).slice(0, 160), url: d.href, resumen: String(r.content || r.description || "").slice(0, 400) };
+    if (fueraDeZona(x, pais)) { if (cuenta) cuenta.fuera++; continue; }
+    out.push(x);
     if (out.length >= limite) break;
   }
   return out;
 }
 
-export async function buscarWeb(env, q, limite = 5, excluir = []) {
+export async function buscarWeb(env, q, limite = 5, excluir = [], pais = "") {
   const prov = proveedorWeb(env);
   if (!prov) throw new Error("sin_proveedor");
   const auth = prov === "tavily" ? { authorization: "Bearer " + env.TAVILY_API_KEY } : { "x-tavily-access-mode": "keyless" };
   const r = prov !== "firecrawl"
     ? await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(15000), headers: { ...auth, "content-type": "application/json" },
-        body: JSON.stringify({ query: q, max_results: Math.min(limite + excluir.length * 2, 10), search_depth: "basic", exclude_domains: excluir }) })
+        body: JSON.stringify({ query: q, max_results: Math.min(limite + excluir.length * 2 + (pais ? 4 : 0), 10), search_depth: "basic", exclude_domains: excluir }) })
     : await fetch("https://api.firecrawl.dev/v2/search", { method: "POST", signal: AbortSignal.timeout(20000), headers: { authorization: "Bearer " + env.FIRECRAWL_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({ query: q, limit: Math.min(limite + excluir.length * 2, 10), sources: ["web"] }) });
+        body: JSON.stringify({ query: q, limit: Math.min(limite + excluir.length * 2 + (pais ? 4 : 0), 10), sources: ["web"] }) });
   if (!r.ok) throw new Error("http_" + r.status);
-  return { prov, resultados: normalizarWeb(prov, await r.json(), limite, excluir) };
+  const cuenta = { fuera: 0 };
+  return { prov, resultados: normalizarWeb(prov, await r.json(), limite, excluir, pais, cuenta), fuera: cuenta.fuera };
 }
 
 export function resumenAuditoria(filas) {
   const total = filas.length;
-  if (!total) return { total: 0, ok: 0, vacias: 0, errores: 0, tasaOk: 0, msMedio: 0, dominios: [], alertas: [] };
-  const ok = filas.filter((f) => f.estado === "ok" || f.estado === "cache").length;
+  if (!total) return { total: 0, ok: 0, vacias: 0, errores: 0, fueraZona: 0, tasaOk: 0, msMedio: 0, dominios: [], alertas: [] };
+  const ok = filas.filter((f) => f.estado === "ok" || f.estado === "cache" || f.estado === "ok_filtrado").length;
+  const fueraZona = filas.filter((f) => f.estado === "ok_filtrado" || f.estado === "fuera_de_zona").length;
   const vacias = filas.filter((f) => f.estado === "vacio").length, errores = filas.filter((f) => f.estado === "error").length;
   const dom = new Map();
   for (const f of filas) { let us = []; try { us = JSON.parse(f.urls || "[]"); } catch {} for (const x of us) { const h = hostDe(x.u); if (h) dom.set(h, (dom.get(h) || 0) + 1); } }
@@ -132,7 +154,8 @@ export function resumenAuditoria(filas) {
   const alertas = [];
   if (vacias / total >= 0.2) alertas.push(`Muchas búsquedas vacías: ${vacias} de ${total}. Revisá cómo se arman las consultas.`);
   if (errores > 0) alertas.push(`Hubo ${errores} error${errores === 1 ? "" : "es"} del buscador.`);
-  return { total, ok, vacias, errores, tasaOk: ok / total, msMedio: Math.round(filas.reduce((s, f) => s + (+f.ms || 0), 0) / total), dominios, alertas };
+  if (fueraZona > 0) alertas.push(`${fueraZona} búsqueda${fueraZona === 1 ? "" : "s"} trajo resultados de otro país (se descartaron).`);
+  return { total, ok, vacias, errores, fueraZona, tasaOk: ok / total, msMedio: Math.round(filas.reduce((s, f) => s + (+f.ms || 0), 0) / total), dominios, alertas };
 }
 
 export function estadoSalud(filas, ahora = Date.now()) {
@@ -169,6 +192,12 @@ export async function correrChequeos(env, ahora = Date.now()) {
     if (!proveedorWeb(env)) return [false, "no hay clave de buscador cargada"];
     const r = await buscarWeb(env, "alojamientos Merlo San Luis", 3, []);
     return [r.resultados.length > 0, `${r.prov}: ${r.resultados.length} resultados`];
+  });
+  // Ciudad homónima: tiene que volver algo de La Pampa y no solo de otro país
+  await medir("busqueda_zona", async () => {
+    if (!proveedorWeb(env)) return [false, "no hay clave de buscador cargada"];
+    const r = await buscarWeb(env, "hoteles Santa Rosa, La Pampa, Argentina", 3, [], "Argentina");
+    return [r.resultados.length > 0, `${r.resultados.length} de la zona, ${r.fuera} de otro país descartados`];
   });
   await medir("enlaces", async () => {
     const rs = (await env.DB.prepare("SELECT urls FROM auditoria WHERE ts > ? ORDER BY ts DESC LIMIT 40").bind(ahora - 3 * 86400e3).all()).results || [];
@@ -213,7 +242,8 @@ async function api(req, env, url) {
     const q = String(b.q || "").trim().slice(0, 300);
     if (q.length < 3) return resp({ code: "invalido" }, 400);
     const limite = Math.max(1, Math.min(+b.limite || 4, 8)), ex = (Array.isArray(b.ex) ? b.ex : []).map((x) => String(x).toLowerCase()).filter((x) => /^[a-z0-9.-]{3,60}$/.test(x)).slice(0, 8);
-    const tipo = String(b.tipo || "web").slice(0, 30), clave = "web:" + (await sha([q.toLowerCase(), ex.join(","), limite].join("|")));
+    const pais = /^[A-Za-zÁÉÍÓÚáéíóúñÑ ]{3,30}$/.test(String(b.pais || "")) ? String(b.pais).trim() : "";
+    const tipo = String(b.tipo || "web").slice(0, 30), clave = "web:" + (await sha([q.toLowerCase(), ex.join(","), limite, pais.toLowerCase()].join("|")));
     if (!b.fresco) {
       const c = await env.SITIO.get(clave);
       if (c) { let d = null; try { d = JSON.parse(c); } catch {} if (d) { return resp({ resultados: d.resultados, cache: true, prov: d.prov }); } }
@@ -221,10 +251,11 @@ async function api(req, env, url) {
     if ((await usoHoy(env, u + ":web")) > tope(env.WEB_TOPE_DIA, TOPE_WEB)) return resp({ code: "tope_diario" }, 429);
     const t0 = Date.now();
     try {
-      const d = await buscarWeb(env, q, limite, ex);
-      await registrar(env, u, { tipo, q, prov: d.prov, ms: Date.now() - t0, n: d.resultados.length, estado: d.resultados.length ? "ok" : "vacio", resultados: d.resultados });
+      const d = await buscarWeb(env, q, limite, ex, pais);
+      const estado = d.resultados.length ? (d.fuera ? "ok_filtrado" : "ok") : d.fuera ? "fuera_de_zona" : "vacio";
+      await registrar(env, u, { tipo, q, prov: d.prov, ms: Date.now() - t0, n: d.resultados.length, estado, resultados: d.resultados });
       // El cache es best-effort: si KV falla al guardar, no se pierde la respuesta buena.
-      if (d.resultados.length) { try { await env.SITIO.put(clave, JSON.stringify(d), { expirationTtl: 3600 }); } catch {} }
+      if (d.resultados.length) { try { await env.SITIO.put(clave, JSON.stringify({ prov: d.prov, resultados: d.resultados }), { expirationTtl: 3600 }); } catch {} }
       return resp({ resultados: d.resultados, cache: false, prov: d.prov });
     } catch (e) {
       await registrar(env, u, { tipo, q, prov: proveedorWeb(env), ms: Date.now() - t0, n: 0, estado: "error", resultados: [] });

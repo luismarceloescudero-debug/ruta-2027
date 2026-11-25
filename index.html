@@ -939,7 +939,7 @@ async function geoGo(){
 }
 try{const lg=JSON.parse(localStorage.getItem("ruta2027_geo")||"null");if(lg)S.geo.map=lg;}catch{}
 function bindWeb(){
-  document.querySelectorAll("[data-rev]").forEach(b=>b.onclick=()=>webBuscar(b.dataset.rev,b.dataset.q,{limit:3,tipo:"reseñas",ex:["instagram.com","facebook.com"],obj:"Ver las mejores reseñas de un alojamiento para decidir dónde dormir"}));
+  document.querySelectorAll("[data-rev]").forEach(b=>b.onclick=()=>webBuscar(b.dataset.rev,b.dataset.q,{limit:3,tipo:"reseñas",pais:b.dataset.pais,ex:["instagram.com","facebook.com"],obj:"Ver las mejores reseñas de un alojamiento para decidir dónde dormir"}));
   document.querySelectorAll("[data-reels]").forEach(b=>b.onclick=()=>{const o=S.plan.ops&&S.plan.ops[S.plan.nivel];if(o)reelsBuscar(o);});
 }
 function bindEval(){
@@ -984,7 +984,7 @@ function alertas(o){
   else if(en(1))A.push(["info","Enero, temporada alta de verano","Patagonia, sierras y costa con precios altos.",""]);
   else if(en(7))A.push(["info","Julio, vacaciones de invierno","Las fechas cambian por provincia; si coinciden, suben los precios.",""]);
   if(+o.horasIda>8)A.push(["medio",`${(+o.horasIda).toLocaleString("es-AR",{maximumFractionDigits:1})} h al volante a la ida`,"Parar cada 2 horas y no manejar de noche en ruta de montaña.",""]);
-  if(o.desde){const dias=Math.round((parse(o.desde)-new Date())/864e5);if(dias>=0&&dias<=10)A.push(["info","Tu viaje es en pocos días","Mirá el pronóstico extendido antes de salir.",`https://www.google.com/search?q=${enc("pronóstico extendido "+nm)}`,"Ver pronóstico"]);}
+  if(o.desde){const dias=Math.round((parse(o.desde)-new Date())/864e5);if(dias>=0&&dias<=10)A.push(["info","Tu viaje es en pocos días","Mirá el pronóstico extendido antes de salir.",`https://www.google.com/search?q=${enc("pronóstico extendido "+(o.q||nm))}`,"Ver pronóstico"]);}
   const ord={alto:0,medio:1,info:2};return A.sort((a,b)=>ord[a[0]]-ord[b[0]]);
 }
 function alertasHTML(A,max){
@@ -1001,7 +1001,7 @@ function alertasRuta(o,desde,hasta){
   const hi=ida.slice(1).reduce((s,x)=>s+(+x.horas||0),0);
   const origCL=/chile/i.test(ida[0].lugar);
   if(!pasos.length&&pais==="Chile"&&!origCL){const rt=ruta([+ida[0].lat,+ida[0].lng],[+base.lat,+base.lng],true);if(rt&&rt.paso)pasos.push(rt.paso);}
-  return alertas({lat:base.lat,lng:base.lng,pais,nombre:base.lugar.split(",")[0],desde,hasta,pasos,horasIda:hi});
+  return alertas({lat:base.lat,lng:base.lng,pais,nombre:base.lugar.split(",")[0],q:lugarQ(base.lugar),desde,hasta,pasos,horasIda:hi});
 }
 
 /* ---------- Seguimiento de precio ---------- */
@@ -1010,21 +1010,21 @@ function precioCambio(t){const h=(t.precios||[]).filter(x=>+x.total>0);if(h.leng
 function precioHTML(t){
   const h=t.precios||[],c=precioCambio(t);
   const base=(t.alojamientos||[]).find(a=>/base/i.test(a.rol||""))||{};
-  const loc=(base.localidad||"").split(",")[0],mes=t.desde?MESES[+t.desde.slice(5,7)-1]:"";
+  const loc=(base.localidad||"").split(",")[0],lq=lugarQ(base.localidad),mes=t.desde?MESES[+t.desde.slice(5,7)-1]:"";
   const nm=base.id?((S.places.find(p=>p.id===base.id)||{}).nombre||base.nombre):"";
-  const q=nm?`"${nm}" ${loc} precio por noche ${mes} 2027`:`alojamiento ${loc} precio por noche ${mes} 2027 oferta`;
+  const q=nm?`"${nm}" ${lq} precio por noche ${mes} 2027`:`alojamiento ${lq} precio por noche ${mes} 2027 oferta`;
   const k="precio|"+t.id;
   return `<label>Seguimiento de precio</label>
   ${c?alertasHTML([[c.pct<=-3?"info":c.pct>=3?"medio":"info",c.pct<=-3?`Bajó ${Math.abs(c.pct).toFixed(0)}% desde que lo guardaste`:c.pct>=3?`Subió ${c.pct.toFixed(0)}% desde que lo guardaste`:"El precio se mantiene",`${c.dif<0?"Ahorrás":"Pagarías"} ${money(Math.abs(c.dif),c.cur)} ${c.dif<0?"frente":"más que"} al primer precio.`,""]]):""}
   ${h.length?`<ul class="ph">${h.map(x=>`<li><span>${esc(fmtDate(x.f))}${x.nota?`, ${esc(x.nota)}`:""}</span><b>${money(x.total,x.cur||"ARS")}</b></li>`).join("")}</ul>`:`<p class="hint">Todavía no hay precios anotados.</p>`}
   <div class="askrow"><input class="field" id="phVal" inputmode="numeric" placeholder="Total que cotizaste hoy" aria-label="Total que cotizaste hoy"><button class="btn" id="phAdd">Anotar</button></div>
-  ${loc?(S.web[k]?webHTML(k,"No encontré precios publicados."):puedeWeb()?`<button class="clearf" id="phBuscar" data-q="${esc(q)}">Buscar precios publicados de ${esc(nm||loc)}</button>`:""):""}`;
+  ${loc?(S.web[k]?webHTML(k,"No encontré precios publicados."):puedeWeb()?`<button class="clearf" id="phBuscar" data-pais="${esc(paisDe_(lq))}" data-q="${esc(q)}">Buscar precios publicados de ${esc(nm||loc)}</button>`:""):""}`;
 }
 function bindPrecio(t){
   const add=$("#phAdd");if(add)add.onclick=async()=>{const v=+($("#phVal").value||"").replace(/[^\d]/g,"");if(!v){$("#phVal").focus();return;}
     const cur=((t.precios||[])[0]||{}).cur||(String(t.total||"").startsWith("USD")?"USD":"ARS");
     const nt={...t,precios:[...(t.precios||[]),{f:hoyISO(),total:v,cur,nota:"cotizado"}]};try{await saveItem(nt);openTrip(nt);}catch{$("#st").textContent="No se pudo anotar el precio.";}};
-  const pb=$("#phBuscar");if(pb)pb.onclick=()=>webBuscar("precio|"+t.id,pb.dataset.q,{limit:4,tipo:"precio",ex:["instagram.com","facebook.com"],obj:"Comparar el precio actual de un alojamiento con el que se guardó"});
+  const pb=$("#phBuscar");if(pb)pb.onclick=()=>webBuscar("precio|"+t.id,pb.dataset.q,{limit:4,tipo:"precio",pais:pb.dataset.pais,ex:["instagram.com","facebook.com"],obj:"Comparar el precio actual de un alojamiento con el que se guardó"});
 }
 
 /* ---------- Búsqueda web con el conector Firecrawl ---------- */
@@ -1047,7 +1047,7 @@ async function webBuscar(key,query,opts){
   S.web[key]={loading:true};render();
   if(!S.mcp){
     try{
-      const r=await apiFetch("POST","/api/web",{q:query,limite:(opts&&opts.limit)||4,ex:(opts&&opts.ex)||[],tipo:(opts&&opts.tipo)||"web"});
+      const r=await apiFetch("POST","/api/web",{q:query,limite:(opts&&opts.limit)||4,ex:(opts&&opts.ex)||[],tipo:(opts&&opts.tipo)||"web",...(opts&&opts.pais?{pais:opts.pais}:{})});
       S.web[key]={items:(r.resultados||[]).filter(x=>safeUrl(x.url)).map(x=>({url:safeUrl(x.url),title:String(x.titulo||x.url).slice(0,120),desc:String(x.resumen||"").slice(0,240)})),cache:!!r.cache};
     }catch(e){S.web[key]={err:e.code==="sin_buscador"?"El buscador en vivo todavía no está activado: falta cargar su clave en el servidor.":e.code==="tope_diario"?"Llegaste al tope de búsquedas de hoy. Probá mañana.":e.code==="ia_no_autorizada"?"El buscador no está activo para tu código. Mirá Cuentas.":"El buscador no respondió. Probá en un rato."};}
     render();if(dlg.open&&S._sheetRefresh)S._sheetRefresh();return;
@@ -1069,7 +1069,7 @@ function webHTML(key,vacio){
   return `${W.cache?`<p class="hint">Resultado de hace menos de 1 hora.</p>`:""}<div class="web">${W.items.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(x.title)}</b>${x.desc?`<span>${esc(x.desc)}</span>`:""}<small>${esc(host(x.url))}</small></a>`).join("")}</div>`;
 }
 function reelsZonaKey(o){return "reels|"+norm(baseLoc(o)+" "+baseProv(o));}
-function reelsBuscar(o){const b=baseLoc(o);if(!b)return;webBuscar(reelsZonaKey(o),`site:instagram.com reel ${b} ${baseProv(o)} escapada`,{limit:5,tipo:"reels",obj:"Encontrar reels de Instagram populares del destino de una escapada"});}
+function reelsBuscar(o){const b=baseLoc(o);if(!b)return;const lq=lugarQ([b,baseProv(o)].filter(Boolean).join(", "));webBuscar(reelsZonaKey(o),`site:instagram.com reel ${lq} escapada`,{limit:5,tipo:"reels",pais:paisDe_(lq),obj:"Encontrar reels de Instagram populares del destino de una escapada"});}
 function tusReelsZona(o){
   const b=norm(baseLoc(o)),pv=norm(baseProv(o));
   const bg=S.geo&&S.geo.map?Object.entries(S.geo.map).find(([k,v])=>k.startsWith(b)&&v&&isFinite(v[0])):null;
@@ -1567,9 +1567,15 @@ function descartar(z){
 const okPt=x=>x&&x.lugar&&isFinite(+x.lat)&&isFinite(+x.lng)&&Math.abs(+x.lat)<=90&&Math.abs(+x.lng)<=180&&!(+x.lat===0&&+x.lng===0);
 const enc=s=>encodeURIComponent(s||"");
 const gmSearch=q=>`https://www.google.com/maps/search/?api=1&query=${enc(q)}`;
+// Localidad completa (con provincia) + país: sin eso, los buscadores eligen una ciudad homónima (Santa Rosa → California)
+const PAIS_RE=/\b(argentina|chile|uruguay|paraguay|bolivia|brasil|brazil|peru)\b/;
+const paisDe_=t=>{const m=PAIS_RE.exec(norm(t));if(!m)return "Argentina";const p=m[1];return p==="brazil"||p==="brasil"?"Brasil":p==="peru"?"Perú":p[0].toUpperCase()+p.slice(1);};
+const lugarQ=t=>{const s=String(t||"").split(",").map(x=>x.trim()).filter(Boolean).join(", ");return !s||PAIS_RE.test(norm(s))?s:s+", Argentina";};
 function gmDir(pts){
   if(pts.length<2)return "";
-  const o=pts[0].lugar,d=pts[pts.length-1].lugar,w=pts.slice(1,-1).map(x=>x.lugar).join("|");
+  // Con coordenadas no hay ambigüedad (y «Noche de paso, km N» no es un lugar que Google conozca)
+  if(pts.every(okPt))return gmDirLL(pts.map(p=>[+p.lat,+p.lng]));
+  const o=lugarQ(pts[0].lugar),d=lugarQ(pts[pts.length-1].lugar),w=pts.slice(1,-1).map(x=>lugarQ(x.lugar)).join("|");
   return `https://www.google.com/maps/dir/?api=1&origin=${enc(o)}&destination=${enc(d)}${w?"&waypoints="+enc(w):""}&travelmode=driving`;
 }
 /* ---------- Mapa real de la ruta: mapa de Google incrustado, sin claves ni librerías ---------- */
@@ -1736,7 +1742,7 @@ function alojDeRuta(al,a){
   if(!Array.isArray(al)||!al.length)return al;
   const resto=clon(al.filter(x=>!esPasoAl(x)));if(!resto.length)return clon(al);
   const ib=idxBase(resto),nb=a.nochesBase;if(nb)resto[ib].noches=Math.max(0,nb.ahora);
-  const fila=(sent,s)=>s.paradas.filter(p=>p.tipo==="paso").map(p=>({rol:"paso",nombre:`Noche de paso (${sent})`,localidad:p.lugar,noches:1,precio_noche:a.pPaso}));
+  const fila=(sent,s)=>s.paradas.filter(p=>p.tipo==="paso").map(p=>({rol:"paso",nombre:`Noche de paso (${sent})`,localidad:p.lugar,noches:1,precio_noche:a.pPaso,...(okPt(p)?{lat:+p.lat,lng:+p.lng}:{})}));
   return [...fila("ida",a.ida),...resto,...fila("vuelta",a.vuelta)];
 }
 // Escribe sobre la opción lo calculado (a ya trae los nombres de las noches)
@@ -1750,9 +1756,14 @@ function aplicarRuta(o,a,P,error,nota,aprox){
   o.rutaInfo={calc:"",real:a.real&&!error,noEntra:!!a.noEntra,nochesBase:a.nochesBase,hmax:a.hmax,nombresAprox:!!aprox,ida:{km:a.ida.km,horas:a.ida.horas,noches:a.ida.noches},vuelta:{km:a.vuelta.km,horas:a.vuelta.horas,noches:a.vuelta.noches}};
 }
 // Nombres de ciudades (OpenStreetMap/Nominatim): una consulta por vez, con ≥1,1 s entre pedidos; solo se guardan nombres no vacíos
-const NOMBRES=(()=>{try{const x=JSON.parse(localStorage.getItem("ruta2027_nombres")||"{}");return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}catch{return {};}})();
+const NOMBRES=(()=>{try{const x=JSON.parse(localStorage.getItem("ruta2027_nombres2")||"{}");return x&&typeof x==="object"&&!Array.isArray(x)?x:{};}catch{return {};}})();
 const nom={cola:Promise.resolve(),ult:0};
-const guardarNombres=()=>{try{const k=Object.keys(NOMBRES);k.slice(0,Math.max(0,k.length-300)).forEach(x=>delete NOMBRES[x]);localStorage.setItem("ruta2027_nombres",JSON.stringify(NOMBRES));}catch{}};
+const guardarNombres=()=>{try{const k=Object.keys(NOMBRES);k.slice(0,Math.max(0,k.length-300)).forEach(x=>delete NOMBRES[x]);localStorage.setItem("ruta2027_nombres2",JSON.stringify(NOMBRES));}catch{}};
+// Ciudad, provincia y, fuera de Argentina, el país (si no, Booking busca «Temuco, Araucanía, Argentina»)
+function nombreNominatim(j){
+  const a=(j&&j.address)||{},pa=String(a.country||"").trim();
+  return [String(a.city||a.town||a.village||(j&&j.name)||a.county||"").replace(/^(municipio|comuna|departamento|partido) de /i,""),a.state,pa&&norm(pa)!=="argentina"?pa:""].filter(Boolean).join(", ");
+}
 function nombreLugar(lat,lng){
   const k=(+lat).toFixed(2)+","+(+lng).toFixed(2);if(NOMBRES[k])return Promise.resolve(NOMBRES[k]);
   const p=nom.cola.then(async()=>{
@@ -1761,7 +1772,7 @@ function nombreLugar(lat,lng){
     nom.ult=Date.now();
     try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${(+lat).toFixed(5)}&lon=${(+lng).toFixed(5)}&zoom=10&accept-language=es`,{signal:AbortSignal.timeout(8000),referrerPolicy:"no-referrer"});
       if(!r.ok)return "";
-      const j=await r.json(),a=(j&&j.address)||{},n=[String(a.city||a.town||a.village||j.name||a.county||"").replace(/^(municipio|comuna|departamento|partido) de /i,""),a.state].filter(Boolean).join(", ");
+      const n=nombreNominatim(await r.json());
       if(n){NOMBRES[k]=n;guardarNombres();}return n;}catch{return "";}
   });
   nom.cola=p.catch(()=>{});return p;
@@ -1825,19 +1836,41 @@ function mapaInner(key,rs){
 }
 /* Búsquedas de alojamiento ya filtradas según el nivel del presupuesto */
 const AL_FILTRO=[{ord:"price",pun:70,est:[]},{ord:"review_score_and_price",pun:80,est:[]},{ord:"bayesian_review_score",pun:90,est:[4,5]}];
+// Coordenadas de una fila de alojamiento: la propia (noches de paso), la del lugar guardado o la de la caché de ubicaciones
+function coordsAloj(a){
+  const ok=v=>v&&isFinite(+v[0])&&isFinite(+v[1])&&v[0]!==null&&!(+v[0]===0&&+v[1]===0)&&Math.abs(+v[0])<=90&&Math.abs(+v[1])<=180?[+v[0],+v[1]]:null;
+  if(a.lat!=null&&a.lng!=null){const v=ok([a.lat,a.lng]);if(v)return v;}
+  const p=a.id&&(S.places||[]).find(x=>x.id===a.id),g=p&&geoGet(p);if(g&&g[3]==="loc"&&ok(g))return ok(g);
+  const t=String(a.localidad||"").split(",").map(x=>x.trim()).filter(Boolean);if(t.length<2||/^noche de paso/i.test(t[0]))return null;
+  const pre=norm(t[0])+"|"+norm(t[1])+"|";
+  for(const [k,v] of Object.entries((S.geo&&S.geo.map)||{}))if(k.startsWith(pre)&&v&&v[3]==="loc"&&ok(v))return ok(v);
+  return null;
+}
+// Fechas de cada fila en el orden del viaje (noches de paso de ida, base, noches de paso de vuelta), no en el que las listó la IA
+function fechasAloj(A,desde){
+  // Noche de paso sin «ida»/«vuelta» en el texto: antes de la primera base es de ida, después es de vuelta
+  const b0=A.findIndex(a=>!esPasoAl(a)),t=a=>(a.rol||"")+" "+(a.nombre||"");
+  const orden=A.map((a,i)=>({a,i,k:!esPasoAl(a)?1:/vuelta/i.test(t(a))?2:/\bida\b/i.test(t(a))||b0<0||i<b0?0:2})).sort((x,y)=>x.k-y.k||x.i-y.i);
+  const out=A.map(()=>({ci:"",co:""}));if(!desde)return out;
+  let off=0;
+  orden.forEach(({a,i})=>{const n=Math.max(0,Math.round(+a.noches||0));if(n){const d=parse(desde);d.setDate(d.getDate()+off);const ci=iso(d);d.setDate(d.getDate()+n);out[i]={ci,co:iso(d)};}off+=n;});
+  return out;
+}
 function busquedaAloj(x){
   const nv=Math.max(0,Math.min(2,+x.nivel||0)),F=AL_FILTRO[nv],mon=/^[A-Z]{3}$/.test(x.moneda||"")?x.moneda:"ARS";
-  const cityQ=String(x.loc||"").trim(),conPais=/argentina|chile|uruguay|brasil|bolivia|paraguay|per[uú]/i.test(cityQ);
+  const ss=lugarQ(x.loc),ll=Array.isArray(x.ll)&&llOk(x.ll)&&!(x.ll[0]===0&&x.ll[1]===0)?x.ll:null,g=n=>String(+(+n).toFixed(4));
   const tope=+x.precio>0?Math.round(+x.precio*1.3):0,pers=Math.max(1,+x.pers||2),f=[`review_score=${F.pun}`];
   F.est.forEach(e=>f.push(`class=${e}`));
   if(tope)f.push(`price=${mon}-min-${tope}-1`);
-  const ss=conPais?cityQ:cityQ+", Argentina",fechas=x.ci&&x.co?`&checkin=${x.ci}&checkout=${x.co}`:"";
-  const booking=`https://www.booking.com/searchresults.es.html?ss=${enc(ss)}${fechas}&group_adults=${pers}&no_rooms=${Math.ceil(pers/2)}&selected_currency=${mon}&order=${F.ord}&nflt=${enc(f.join(";"))}`;
+  const fechas=x.ci&&x.co?`&checkin=${x.ci}&checkout=${x.co}`:"";
+  // Con coordenadas Booking y Airbnb buscan en ese punto: el texto solo puede caer en una ciudad homónima
+  const booking=`https://www.booking.com/searchresults.es.html?ss=${enc(ss)}${ll?`&latitude=${g(ll[0])}&longitude=${g(ll[1])}&dest_type=latlong`:""}${fechas}&group_adults=${pers}&no_rooms=${Math.ceil(pers/2)}&selected_currency=${mon}&order=${F.ord}&nflt=${enc(f.join(";"))}`;
   const a=[];if(x.ci&&x.co)a.push(`checkin=${x.ci}`,`checkout=${x.co}`);
   a.push(`adults=${pers}`);
   if(tope&&mon==="ARS")a.push(`price_max=${tope}`);
   if(nv>=1)a.push(`room_types%5B%5D=${enc("Entire home/apt")}`);
   if(nv===2)a.push("superhost=true");
+  if(ll)a.push(`ne_lat=${g(ll[0]+0.1)}`,`ne_lng=${g(ll[1]+0.1)}`,`sw_lat=${g(ll[0]-0.1)}`,`sw_lng=${g(ll[1]-0.1)}`,"search_by_map=true");
   const airbnb=`https://www.airbnb.com.ar/s/${enc(ss)}/homes?${a.join("&")}`;
   const fil=[`puntaje ${F.pun/10}+`];if(F.est.length)fil.push("4 o 5 estrellas");
   if(tope)fil.push(`hasta ${String(tope).replace(/\B(?=(\d{3})+(?!\d))/g,".")} ${mon} por noche`);
@@ -1848,24 +1881,22 @@ const irLink=u=>/^https?:$/.test(location.protocol)&&location.hostname!=="localh
 function alojHTML(o,n,f){
   const A=o.alojamientos||[];if(!A.length)return "";
   const tot=A.reduce((s,a)=>s+(+a.noches||0),0);
-  const pers=Math.max(1,+(f&&f.pers)||2);let off=0;
+  const pers=Math.max(1,+(f&&f.pers)||2),FA=fechasAloj(A,f&&f.desde);
   return `<label>Dónde dormir</label>${A.map((a,ai)=>{
     const saved=a.id&&S.places.find(p=>p.id===a.id);
-    const loc=a.localidad||"",cityQ=loc.split(",")[0];
-    let ci="",co="";if(f&&f.desde){const d=parse(f.desde);d.setDate(d.getDate()+off);ci=iso(d);d.setDate(d.getDate()+(+a.noches||1));co=iso(d);}
-    off+=(+a.noches||0);
-    const bs=busquedaAloj({loc:loc||cityQ,ci,co,pers,precio:+a.precio_noche||0,moneda:o.moneda||S.plan.moneda,nivel:S.plan.nivel||0});
+    const loc=a.localidad||"",lq=lugarQ(loc),sinNombre=/^noche de paso/i.test(loc),{ci,co}=FA[ai];
+    const bs=busquedaAloj({loc,ll:coordsAloj(a),ci,co,pers,precio:+a.precio_noche||0,moneda:o.moneda||S.plan.moneda,nivel:S.plan.nivel||0});
     const bq=irLink(bs.booking),aq=irLink(bs.airbnb);
     const nombre=saved?saved.nombre:a.id?a.nombre:"";
     const rk="rev|"+norm((nombre||a.nombre||"")+"|"+loc);
-    const rq=nombre?`"${nombre}" ${cityQ} opiniones reseñas`:`mejores ${/econ/i.test(a.nombre||"")?"alojamientos económicos":"hoteles"} ${cityQ} opiniones de huéspedes`;
+    const rq=nombre?`"${nombre}" ${lq} opiniones reseñas`:`mejores ${/econ/i.test(a.nombre||"")?"alojamientos económicos":"hoteles"} ${lq} opiniones de huéspedes`;
     return `<div class="aloj"><div class="aloj-h"><span class="rol">${esc(a.rol||"")}</span><b>${esc(saved?saved.nombre:a.nombre||"Alojamiento")}</b>
       <span class="meta">${esc(loc)}, ${+a.noches||0} ${+a.noches===1?"noche":"noches"}${ci?`, del ${esc(shortDate(ci))} al ${esc(shortDate(co))}`:""}${+a.precio_noche?`, aprox. ${money(a.precio_noche,o.moneda||S.plan.moneda)} la noche`:""}</span></div>
       <div class="links">${saved&&safeUrl(saved.link)?`<a href="${esc(safeUrl(saved.link))}" target="_blank" rel="noopener noreferrer">Tu reel guardado</a>`:""}
-      <a href="${gmSearch((nombre?nombre+" ":"alojamiento ")+loc)}" target="_blank" rel="noopener noreferrer">Ver en Google Maps</a>
+      <a href="${(()=>{const c=coordsAloj(a);return c?gmSearch(llTxt(c)):gmSearch((nombre?nombre+" ":"alojamiento ")+lq);})()}" target="_blank" rel="noopener noreferrer">Ver en Google Maps</a>
       ${saved?"":`<a href="${esc(bq)}" target="_blank" rel="noopener noreferrer">Buscar en Booking</a><a href="${esc(aq)}" target="_blank" rel="noopener noreferrer">Buscar en Airbnb</a><button type="button" class="clearf" data-copy="${esc(bs.booking)}">Copiar enlace de Booking</button><button type="button" class="clearf" data-copy="${esc(bs.airbnb)}">Copiar enlace de Airbnb</button>`}</div>
       ${saved?"":`<p class="meta">Filtros ya aplicados: ${esc(bs.filtros)}.</p>`}
-      ${S.web[rk]?webHTML(rk,"No encontré reseñas."):puedeWeb()?`<button class="clearf" data-rev="${esc(rk)}" data-q="${esc(rq)}">${nombre?"Ver reseñas":"Ver opciones con buenas reseñas"}</button>`:""}</div>`;
+      ${S.web[rk]?webHTML(rk,"No encontré reseñas."):puedeWeb()&&!sinNombre?`<button class="clearf" data-rev="${esc(rk)}" data-pais="${esc(paisDe_(lq))}" data-q="${esc(rq)}">${nombre?"Ver reseñas":"Ver opciones con buenas reseñas"}</button>`:""}</div>`;
   }).join("")}${tot!==n?`<p class="check">Ojo: las noches suman ${tot} y el viaje tiene ${n}. Revisalo antes de reservar.</p>`:""}
   <p class="hint">Las búsquedas salen con los filtros de este presupuesto y pasan por un redireccionador que no manda desde qué página venís. Una página web no puede abrir el incógnito por sí sola: en la computadora, clic derecho en el enlace y «Abrir en ventana de incógnito»; en el celular, mantené apretado el enlace y elegí «Abrir en pestaña de incógnito», o tocá «Copiar enlace» y pegalo en una pestaña de incógnito.</p>`;
 }
@@ -1876,7 +1907,7 @@ const ICO_MAP=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 function paradasHTML(pts){
   return `<ol class="stops">${pts.map((p,i)=>{const t=p.tipo||(i===0?"salida":"");const nm=p.lugar.split(",")[0];
     const tramo=i&&(+p.horas||+p.km)?`${+p.horas?(+p.horas).toLocaleString("es-AR")+" h":""}${+p.horas&&+p.km?", ":""}${+p.km?Math.round(+p.km)+" km":""} desde ${esc(pts[i-1].lugar.split(",")[0])}`:"";
-    return `<li class="stop s-${esc(t)}"><i aria-hidden="true"></i><a href="${gmSearch(p.lugar)}" target="_blank" rel="noopener noreferrer">${esc(nm)}</a><span class="meta">${esc(TIPO_PARADA[t]||"Parada")}${tramo?", "+tramo:""}</span></li>`;}).join("")}</ol>`;
+    return `<li class="stop s-${esc(t)}"><i aria-hidden="true"></i><a href="${/^noche de paso/i.test(p.lugar)&&okPt(p)?gmSearch(llTxt([+p.lat,+p.lng])):gmSearch(lugarQ(p.lugar))}" target="_blank" rel="noopener noreferrer">${esc(nm)}</a><span class="meta">${esc(TIPO_PARADA[t]||"Parada")}${tramo?", "+tramo:""}</span></li>`;}).join("")}</ol>`;
 }
 function rutaHTML(o,elegir){
   const r=o.ruta||{};if(!r.ida||r.ida.length<2)return "";

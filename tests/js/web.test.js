@@ -58,7 +58,7 @@ test("resumenAuditoria: tasas, tiempos, dominios y alertas", async () => {
   assert.equal(r.msMedio, 326);
   assert.deepEqual(r.dominios[0], { dominio: "booking.com", n: 2 });
   assert.ok(r.alertas.some((a) => /vac/i.test(a)) && r.alertas.some((a) => /error/i.test(a)));
-  assert.deepEqual(resumenAuditoria([]), { total: 0, ok: 0, vacias: 0, errores: 0, tasaOk: 0, msMedio: 0, dominios: [], alertas: [] });
+  assert.deepEqual(resumenAuditoria([]), { total: 0, ok: 0, vacias: 0, errores: 0, fueraZona: 0, tasaOk: 0, msMedio: 0, dominios: [], alertas: [] });
 });
 
 test("estadoSalud: verde solo si la corrida es reciente y no hay fallas", async () => {
@@ -185,4 +185,67 @@ test("/api/web: un resultado de la cache no se anota en la auditoria (no hay bus
     assert.equal(otra.cache, true);
     assert.equal(db.aud.length, 1, "solo la busqueda real");
   });
+});
+
+// ---- Resultados de otro país (Santa Rosa, La Pampa → California). Spec: docs/specs/fix-lugares.md
+const SR_CA = { title: "LOS 10 MEJORES hoteles: Santa Rosa 2026", url: "https://www.tripadvisor.es/Hotels-g33055-Santa_Rosa_Sonoma_County_California-Hotels.html", content: "Hampton Inn" };
+const SR_LP = { title: "Hoteles en Santa Rosa, La Pampa", url: "https://www.booking.com/city/ar/santa-rosa.es.html", content: "Mercure Santa Rosa" };
+
+test("fueraDeZona: detecta otro país por título o URL y respeta el país pedido", async () => {
+  const { fueraDeZona } = await modulo();
+  assert.equal(fueraDeZona({ titulo: SR_CA.title, url: SR_CA.url }, "Argentina"), true);
+  assert.equal(fueraDeZona({ titulo: SR_LP.title, url: SR_LP.url }, "Argentina"), false);
+  assert.equal(fueraDeZona({ titulo: "Historia Angostura Antioquia Fundadores", url: "https://www.instagram.com/x" }, "Argentina"), true);
+  assert.equal(fueraDeZona({ titulo: "Hoteles en Santa Rosa, California", url: "https://x.com" }, ""), false, "sin país no se filtra");
+  assert.equal(fueraDeZona({ titulo: "Termas de Chillán, Chile", url: "https://x.cl" }, "Chile"), false);
+  assert.equal(fueraDeZona({ titulo: "Se usa mucho la nieve nevada en Mendoza", url: "https://x.com.ar" }, "Argentina"), false);
+});
+
+test("normalizarWeb: descarta páginas instagram.com/popular y /explore, y las de otro país si viene el país", async () => {
+  const { normalizarWeb } = await modulo();
+  const j = { results: [
+    { title: "Casas En Venta En La Carolina San Luis", url: "https://www.instagram.com/popular/casas-en-venta" },
+    { title: "x", url: "https://www.instagram.com/explore/tags/merlo/" },
+    { title: "Reel", url: "https://www.instagram.com/reel/DJ2h99QNlzL" }, SR_CA, SR_LP] };
+  assert.deepEqual(normalizarWeb("tavily", j, 5, [], "Argentina").map((r) => r.url), ["https://www.instagram.com/reel/DJ2h99QNlzL", SR_LP.url]);
+  assert.equal(normalizarWeb("tavily", j, 5, []).length, 3, "sin país se queda California pero no /popular ni /explore");
+});
+
+test("/api/web: con país descarta lo de otro país, lo audita y el caché distingue el país", async () => {
+  const { default: w } = await modulo(), u = await hashDe(CLAVE);
+  const db = dbWeb(), kv = kvFalso(); let resp = [SR_CA, SR_LP];
+  const env = { TAVILY_API_KEY: "k", IA_USUARIOS: u, DB: db, SITIO: kv };
+  await conFetch(async () => new Response(JSON.stringify({ results: resp })), async () => {
+    const a = await (await pedir(w, env, "/api/web", { body: { q: "mejores hoteles Santa Rosa, La Pampa, Argentina", pais: "Argentina" } })).json();
+    assert.deepEqual(a.resultados.map((r) => r.url), [SR_LP.url]);
+    assert.equal(db.aud.at(-1).estado, "ok_filtrado");
+    resp = [SR_CA];
+    const b = await (await pedir(w, env, "/api/web", { body: { q: "hoteles Santa Rosa", pais: "Argentina" } })).json();
+    assert.deepEqual(b.resultados, []);
+    assert.equal(db.aud.at(-1).estado, "fuera_de_zona");
+    const c = await (await pedir(w, env, "/api/web", { body: { q: "hoteles Santa Rosa" } })).json();
+    assert.equal(c.cache, false, "otra clave de caché sin país");
+    assert.equal(c.resultados.length, 1);
+  });
+});
+
+test("resumenAuditoria: ok_filtrado cuenta como ok y lo de otro país se alerta", async () => {
+  const { resumenAuditoria } = await modulo();
+  const r = resumenAuditoria([{ estado: "ok_filtrado", ms: 1, urls: "[]" }, { estado: "fuera_de_zona", ms: 1, urls: "[]" }, { estado: "ok", ms: 1, urls: "[]" }]);
+  assert.equal(r.ok, 2); assert.equal(r.fueraZona, 2);
+  assert.ok(r.alertas.some((a) => /otro país/i.test(a)));
+});
+
+test("correrChequeos: chequeo diario de zona con Santa Rosa, La Pampa", async () => {
+  const { correrChequeos } = await modulo();
+  const db = dbWeb();
+  const q = [];
+  const out = await conFetch(async (url, init) => {
+    if (String(url).includes("tavily")) { const b = JSON.parse(init.body); q.push(b.query); return new Response(JSON.stringify({ results: b.query.includes("La Pampa") ? [SR_CA] : [SR_LP] })); }
+    return new Response("ok");
+  }, () => correrChequeos({ TAVILY_API_KEY: "k", DB: db, SITIO: kvFalso() }));
+  const z = out.find((c) => c.chequeo === "busqueda_zona");
+  assert.ok(z, "existe el chequeo");
+  assert.equal(z.ok, 0, "si todo lo que vuelve es de otro país, falla");
+  assert.ok(q.some((x) => /Santa Rosa, La Pampa, Argentina/.test(x)));
 });

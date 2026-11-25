@@ -321,7 +321,7 @@ test("alojHTML con las filas aplicadas: ningun undefined/NaN/null en el HTML", (
   const ctx = vm.createContext({ S: { places: [], web: {}, plan: { moneda: "ARS", nivel: 0 } }, esc: (v) => String(v ?? "").replace(/[&<>"']/g, ""), norm: (s) => String(s || "").toLowerCase(),
     parse: (s) => new Date(s + "T00:00:00"), iso: (d) => d.toISOString().slice(0, 10), shortDate: (s) => s, money: (n, m) => m + " " + Math.round(+n), gmSearch: (q) => "https://g/" + encodeURIComponent(q),
     busquedaAloj: (x) => ({ booking: "https://b/" + x.loc, airbnb: "https://a/" + x.loc, filtros: "Filtros" }), irLink: (u) => u, safeUrl: (u) => u, puedeWeb: () => false, webHTML: () => "" });
-  vm.runInContext(declaracion("alojHTML"), ctx);
+  ["PAIS_RE", "lugarQ", "paisDe_", "esPasoAl", "fechasAloj", "geoK", "geoGet", "coordsAloj", "llTxt", "alojHTML"].forEach((n) => vm.runInContext(declaracion(n), ctx));
   let n = 0;
   const e = ESC[0];
   for (const aj of ["basePrecio", "baseSinPrecio"]) for (const mon of [false, true]) for (const N of NB) {
