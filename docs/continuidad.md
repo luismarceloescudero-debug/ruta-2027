@@ -317,3 +317,10 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Video: `tests/e2e/video.py` graba el mismo recorrido como tour animado (Playwright + ffmpeg, propio, sin skills de
   terceros) y genera `evidencia/tour-compu.mp4` (~32 s) y `evidencia/tour-celular.mp4` (~24 s) para que el dueño revise
   la app sin instalar nada.
+
+## 25/11 — Auditoria de solo lectura (sin cambios de codigo)
+
+- `origin/main` 9358c7b: 166 tests en verde, `verificar_vivo.py` 11/11, `npm audit` 0 vulnerabilidades, `/api/salud` 8/8, CI de main en verde, Worker en vivo = repo.
+- `innerHTML`: 13 usos; los datos del usuario entran por funciones de vista con `esc()`; los `${}` sin `esc()` que quedan son texto (prompts, exportar, `.ics`), no HTML. Sin `eval`/`new Function`/`document.write`.
+- IA: `IA_USUARIOS` ahora tiene 2 IDs (a70a0949…, 96ea1274… Android). Cloudflare no deja leer secretos: para sumar un dispositivo hay que reenviar la lista completa.
+- Pendiente: confirmar que cada campo guardado pase por `esc()` con un test que recorra las vistas; el cajon `stash@{0}` (wip-huerfano-2026-11-25) se puede borrar.
