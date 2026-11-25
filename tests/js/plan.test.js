@@ -67,3 +67,13 @@ test("evaluar pide datos cuando faltan salida o fechas", () => {
   const F = cargar([...BASE, "geoK", "oKey", "prm", "evaluar"], { S });
   assert.equal(F.evaluar().estado, "faltan");
 });
+
+test("alertas: el pronóstico busca la localidad con provincia y país (no «Santa Rosa» suelta)", () => {
+  const hoy = new Date(), d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 3);
+  const f = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const F = cargar([...BASE, "PASOS_URL", "alertas", "enc"], { Date });
+  const A = F.alertas({ lat: -36.62, lng: -64.29, pais: "Argentina", nombre: "Santa Rosa", q: "Santa Rosa, La Pampa, Argentina", desde: f, hasta: f, pasos: [] });
+  const link = A.map((a) => a[3]).find((u) => /pron%C3%B3stico/.test(u || ""));
+  assert.ok(link, "hay link de pronóstico");
+  assert.match(link, /Santa%20Rosa%2C%20La%20Pampa%2C%20Argentina/);
+});

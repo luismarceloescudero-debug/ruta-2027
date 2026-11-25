@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const { busquedaAloj } = cargar(["busquedaAloj", "AL_FILTRO", "enc"], {});
+const { busquedaAloj } = cargar(["busquedaAloj", "AL_FILTRO", "enc", "lugarQ", "PAIS_RE", "norm", "llOk"], {});
 const base = { loc: "Merlo, San Luis", ci: "2027-01-01", co: "2027-01-10", pers: 2, precio: 90000, moneda: "ARS" };
 
 test("busquedaAloj: Booking lleva destino con país, fechas, personas y moneda", () => {

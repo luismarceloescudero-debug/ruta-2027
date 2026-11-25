@@ -292,3 +292,21 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Resultado: 27 capturas sin `pageerror` ni errores de consola; sin desbordes, hojas que abren/cierran bien, temas y
   responsive correctos. No se tocó `index.html`. Sigue pendiente que el dueño dé el visto bueno para pasar a las
   recomendaciones (Fase 5).
+
+## 24/11 (noche) — Búsquedas que caían en otra ciudad u otro país + revisión de rutas y mapas
+
+- Origen: Marcelo vio «Noche de paso ida, Santa Rosa, La Pampa» con resultados de Santa Rosa, **California**. Spec y evidencia:
+  `docs/specs/fix-lugares.md`. Plan aprobado por él el 22/11; tests primero (fallaron antes del arreglo).
+- `index.html`: `lugarQ` (localidad completa + país si falta) y `paisDe_` en reseñas, precios publicados, reels, Google Maps
+  y pronóstico. `busquedaAloj` con coordenadas (`coordsAloj`: fila → lugar guardado → caché de ubicaciones): Booking
+  `latitude/longitude&dest_type=latlong`, Airbnb caja `ne/sw` + `search_by_map`. Las noches de paso llevan lat/lng
+  (`alojDeRuta`). `nombreNominatim` suma el país fuera de Argentina (caché de nombres pasa a `ruta2027_nombres2`).
+  `gmDir` y las paradas usan coordenadas para «Noche de paso, km N». `fechasAloj`: fechas en orden de viaje y 0 noches sin fechas.
+  Sin botón de reseñas para filas «Noche de paso, km N» (no hay nombre que buscar).
+- `worker/worker.js`: `fueraDeZona` (título/URL de otro país, solo si el destino es sudamericano), `normalizarWeb` descarta
+  `instagram.com/popular|explore`, `/api/web` acepta `pais` (va en la clave del caché), auditoría `ok_filtrado`/`fuera_de_zona`,
+  `resumenAuditoria.fueraZona` + alerta, chequeo diario `busqueda_zona` (Santa Rosa, La Pampa).
+- Verificado con Playwright contra los sitios reales: antes Booking «Santa Rosa, Argentina» → Calamuchita y «Temuco, Araucanía,
+  Argentina» → 0; ahora La Pampa (Inas Urquiza, a 0,8 km del centro) y Temuco con 109. `tests/e2e/botones.py --rapido`: 1070 clicks sin fallas.
+- Tests: 166 en verde (`lugares.test.js` nuevo; casos nuevos en `web.test.js` y `plan.test.js`).
+- No verificado: Tavily en vivo con `pais` (necesita un código autorizado); se verá en `/api/auditoria` y en el chequeo del 25/11 08:17 UTC.
