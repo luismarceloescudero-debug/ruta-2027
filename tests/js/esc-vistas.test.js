@@ -108,3 +108,66 @@ test("control: si esc() no escapara, esta prueba lo detecta", () => {
   run(ctx, "S.places=__lugares;");
   assert.match(String(run(ctx, "S.places.map(rowHTML).join('')")), PELIGRO);
 });
+
+// ---- Presupuestos de la IA (viewPlanear / opsHTML y sus partes): lo que devuelve la IA tambien es "dato no confiable" ----
+function opcionVenenosa(i) {
+  const e = (o) => envenenar(o);
+  return {
+    ...e({ titulo: "t", destino: "d, e", fechas: "f", resumen: "r", notaRuta: "n", itinerario: "i", ahorro: "a", reservas: ["r1", "r2"] }),
+    moneda: "ARS", total: 1000, entra: true, lugares: [], _t: 0,
+    costos: [{ concepto: VENENO, monto: 500 }, { concepto: VENENO, monto: -50, ajuste: true }],
+    alojamientos: [{ rol: VENENO, nombre: VENENO, localidad: VENENO, noches: 2, precio_noche: 100 }],
+    ruta: {
+      ida: [{ lugar: VENENO, tipo: "salida" }, { lugar: VENENO, tipo: VENENO, horas: 3, km: 200 }, { lugar: VENENO, tipo: "base", horas: 2 }],
+      vuelta: [{ lugar: VENENO, tipo: "base" }, { lugar: VENENO + "x", tipo: "salida", horas: 5 }],
+    },
+    detalle: { servicios: [{ tramo: VENENO, horas: 2, combustible: [VENENO], paradores: [VENENO], gomerias: [VENENO], aviso: VENENO }], consejos: VENENO },
+  };
+}
+
+function conPlan(ctx) {
+  ctx.__ops = [0, 1, 2].map(opcionVenenosa);
+  run(ctx, `S.plan.ops=__ops; S.plan.nivel=0; S.plan.desde="2027-01-10"; S.plan.hasta="2027-01-12"; S.plan.monto=5000; S.plan.moneda="ARS";
+            S.plan.salida=${JSON.stringify(VENENO)}; S.plan.foco=${JSON.stringify(VENENO)}; S.plan.err=${JSON.stringify(VENENO)};
+            S.plan.excl=[${JSON.stringify("l:" + VENENO)}]; S.plan.lvErr=[${JSON.stringify(VENENO)}];`);
+}
+
+test("los presupuestos de la IA (plan envenenado) no dejan pasar HTML", () => {
+  const ctx = montar();
+  conPlan(ctx);
+  const partes = [["viewPlanear", "viewPlanear()"], ["opsHTML", "opsHTML()"], ["alojHTML", "alojHTML(S.plan.ops[0],2,{desde:'2027-01-10',pers:2})"],
+    ["rutaHTML", "rutaHTML(S.plan.ops[0],true)"], ["servHTML", "servHTML(S.plan.ops[0].detalle)"]];
+  const salidas = {};
+  for (const [n, c] of partes) { try { salidas[n] = String(run(ctx, c)); } catch (e) { salidas[n] = "ERROR " + e.message; } }
+  for (const [n] of partes) {
+    assert.ok(!salidas[n].startsWith("ERROR"), `${n} no corrio con el plan envenenado: ${salidas[n]}`);
+    assert.ok(salidas[n].length > 50, `${n} salio vacia`);
+    assert.doesNotMatch(salidas[n], PELIGRO, `${n} dejo pasar HTML sin escapar`);
+  }
+  assert.match(salidas.opsHTML, /&lt;img src=x/, "el texto de la IA tiene que verse, pero escapado");
+});
+
+test("la opcion que no salio muestra el error de la IA escapado", () => {
+  const ctx = montar();
+  conPlan(ctx);
+  run(ctx, "S.plan.ops=[null,null,null]");
+  const s = String(run(ctx, "opsHTML()"));
+  assert.match(s, /&lt;img src=x/);
+  assert.doesNotMatch(s, PELIGRO);
+});
+
+test("control: si esc() no escapara, la prueba del plan lo detecta", () => {
+  const roto = src.replace(/^const esc=.*$/m, "const esc=v=>String(v??\"\");");
+  const ctx = montar(roto);
+  conPlan(ctx);
+  assert.match(String(run(ctx, "opsHTML()")), PELIGRO);
+});
+
+test("la moneda que devuelve la IA tampoco deja pasar HTML (money() la escapa)", () => {
+  const ctx = montar();
+  conPlan(ctx);
+  run(ctx, `S.plan.ops.forEach(o=>o.moneda=${JSON.stringify(VENENO)}); S.plan.moneda=${JSON.stringify(VENENO)};`);
+  for (const c of ["opsHTML()", "viewPlanear()", "alojHTML(S.plan.ops[0],2,{desde:'2027-01-10',pers:2})"]) {
+    assert.doesNotMatch(String(run(ctx, c)), PELIGRO, `${c} dejo pasar la moneda sin escapar`);
+  }
+});

@@ -1337,7 +1337,7 @@ function viewPlanear(){
   <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
 }
 const totFilas=(cs,def)=>Array.isArray(cs)&&cs.length?cs.reduce((a,c)=>a+Math.sign(+c.monto||0)*Math.round(Math.abs(+c.monto||0)),0):def;
-const money=(v,c)=>`${c} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
+const money=(v,c)=>`${esc(c)} ${Math.round(Number(v)||0).toLocaleString("es-AR")}`;
 function exportarOpciones(P,places,web,fecha){
   const ops=(P.ops||[]).map((o,i)=>o?{o,i}:null).filter(Boolean);
   if(!ops.length)return null;

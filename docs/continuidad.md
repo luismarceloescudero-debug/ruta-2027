@@ -329,3 +329,10 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 
 - `tests/js/esc-vistas.test.js`: carga el script de index.html sin DOM real, llena lugares y viajes con HTML y comillas en todos los textos y exige que `viewLugares`, `viewTips`, `viewViajes`, `rowHTML` y `chkHTML` no dejen pasar una etiqueta. Incluye un control que rompe `esc()` a proposito y confirma que la prueba lo detecta.
 - Limite: `viewPlanear`/`opsHTML` (presupuestos de la IA) no se cubren con este veneno porque necesitan un plan armado; si falla algo ahi, sumar un caso con `S.plan.ops`.
+
+## 25/11 — esc() en los presupuestos de la IA (viewPlanear/opsHTML)
+
+- `tests/js/esc-vistas.test.js` ahora tambien arma un plan con 3 opciones envenenadas (titulo, costos, alojamientos, ruta, detalle de servicios, errores) y exige que `viewPlanear`, `opsHTML`, `alojHTML`, `rutaHTML` y `servHTML` no dejen pasar una etiqueta. Con control de mutacion.
+- Hueco real encontrado y arreglado: `money(v,c)` imprimia la moneda (`o.moneda`, que viene de la IA y no se limpia en `cleanOp`) sin `esc()`. Ahora `money` escapa la moneda. Test: "la moneda que devuelve la IA tampoco deja pasar HTML" (fallaba antes del arreglo).
+- Suite: 173 en verde. Con esto el pendiente de `esc()` en las vistas queda cerrado.
+
