@@ -324,3 +324,8 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - `innerHTML`: 13 usos; los datos del usuario entran por funciones de vista con `esc()`; los `${}` sin `esc()` que quedan son texto (prompts, exportar, `.ics`), no HTML. Sin `eval`/`new Function`/`document.write`.
 - IA: `IA_USUARIOS` ahora tiene 2 IDs (a70a0949…, 96ea1274… Android). Cloudflare no deja leer secretos: para sumar un dispositivo hay que reenviar la lista completa.
 - Pendiente: confirmar que cada campo guardado pase por `esc()` con un test que recorra las vistas; el cajon `stash@{0}` (wip-huerfano-2026-11-25) se puede borrar.
+
+## 25/11 — Test de esc() en las vistas
+
+- `tests/js/esc-vistas.test.js`: carga el script de index.html sin DOM real, llena lugares y viajes con HTML y comillas en todos los textos y exige que `viewLugares`, `viewTips`, `viewViajes`, `rowHTML` y `chkHTML` no dejen pasar una etiqueta. Incluye un control que rompe `esc()` a proposito y confirma que la prueba lo detecta.
+- Limite: `viewPlanear`/`opsHTML` (presupuestos de la IA) no se cubren con este veneno porque necesitan un plan armado; si falla algo ahi, sumar un caso con `S.plan.ops`.
