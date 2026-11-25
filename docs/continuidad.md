@@ -311,3 +311,9 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 - Tests: 166 en verde (`lugares.test.js` nuevo; casos nuevos en `web.test.js` y `plan.test.js`).
 - No verificado: Tavily en vivo con `pais` (necesita un código autorizado); se verá en `/api/auditoria` y en el chequeo del 25/11 08:17 UTC.
 - Cierre: PR #37 mergeado (squash a83ff83), Publicar en verde, `/version` = sha256 de `worker/worker.js`, `verificar_vivo.py` 11/11. Pendiente de mirar: chequeo `busqueda_zona` en `/api/salud` después de las 08:17 UTC del 25/11.
+
+## 24/11 — Tour en video del recorrido
+
+- Video: `tests/e2e/video.py` graba el mismo recorrido como tour animado (Playwright + ffmpeg, propio, sin skills de
+  terceros) y genera `evidencia/tour-compu.mp4` (~32 s) y `evidencia/tour-celular.mp4` (~24 s) para que el dueño revise
+  la app sin instalar nada.
