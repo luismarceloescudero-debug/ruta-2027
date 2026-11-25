@@ -30,3 +30,13 @@
 - Genera una galería HTML autosuficiente en `evidencia/recorrido-24-11.html` (las capturas quedan en
   `evidencia/recorrido-24-11/`; ambas fuera de git por `evidencia/` y `*.png`).
 - Sale con código 1 si hay `pageerror` o errores de consola, y los lista al final.
+
+---
+
+# Tour en video (Playwright, Python)
+
+`python tests/e2e/video.py`
+
+- Graba un recorrido animado de la app (compu 1440x900 y celular 390x844, claro y oscuro) con Playwright y lo convierte
+  a MP4 (h264) con el ffmpeg del sistema. Reusa el seed y los mocks de `recorrido.py`; no toca `index.html` ni la red real.
+- Salida: `evidencia/tour-compu.mp4` y `evidencia/tour-celular.mp4` (fuera de git, por `evidencia/`).
