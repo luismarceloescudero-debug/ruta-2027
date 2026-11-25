@@ -310,3 +310,4 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
   Argentina» → 0; ahora La Pampa (Inas Urquiza, a 0,8 km del centro) y Temuco con 109. `tests/e2e/botones.py --rapido`: 1070 clicks sin fallas.
 - Tests: 166 en verde (`lugares.test.js` nuevo; casos nuevos en `web.test.js` y `plan.test.js`).
 - No verificado: Tavily en vivo con `pais` (necesita un código autorizado); se verá en `/api/auditoria` y en el chequeo del 25/11 08:17 UTC.
+- Cierre: PR #37 mergeado (squash a83ff83), Publicar en verde, `/version` = sha256 de `worker/worker.js`, `verificar_vivo.py` 11/11. Pendiente de mirar: chequeo `busqueda_zona` en `/api/salud` después de las 08:17 UTC del 25/11.
