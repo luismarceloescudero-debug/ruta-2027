@@ -1,6 +1,6 @@
 # Fase 5 — Recomendaciones («Para tus fechas»)
 
-Estado: **Preguntas resueltas el 27/11 (decisiones tomadas con Opus, por pedido del dueño). Falta el visto bueno de las capturas antes de codear. No hay código.** Spec del 27/11/2026.
+Estado: **Implementada en rama (27/11), pendiente visto bueno visual y merge. Ver docs/continuidad.md.** Spec del 27/11/2026.
 
 ## 0. Qué es la Fase 5
 
