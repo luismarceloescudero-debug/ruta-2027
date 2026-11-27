@@ -44,7 +44,7 @@ function montar(codigo = src, red = null) {
     localStorage: { getItem: (k) => almacen[k] ?? null, setItem: (k, v) => { almacen[k] = String(v); }, removeItem: (k) => { delete almacen[k]; } },
     navigator: {}, location: { protocol: "http:", hostname: "localhost", href: "http://localhost/", search: "", origin: "http://localhost" },
     history: { replaceState() {} }, MutationObserver: class { observe() {} }, IntersectionObserver: class { observe() {} },
-    fetch: (u, o) => { llamadas.push({ url: String(u), body: o && o.body ? JSON.parse(o.body) : null }); return red ? red(String(u), o) : Promise.reject(new Error("sin red")); },
+    fetch: (u, o) => { if (/\/api\/(web|ia)$/.test(String(u))) llamadas.push({ url: String(u), body: o && o.body ? JSON.parse(o.body) : null }); return red ? red(String(u), o) : Promise.reject(new Error("sin red")); },
     AbortSignal: { timeout: () => ({}) }, AbortController,
     matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {}, requestAnimationFrame: () => 0,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
@@ -249,9 +249,10 @@ test("12. rendimiento: 455 lugares reales en menos de 500 ms", () => {
   assert.ok(locs.length > 0);
 });
 test("18. datos corruptos (null, nombre numerico) no rompen la lista", () => {
-  const ps = [null, undefined, 5, L({ nombre: 12345, localidad: null, provincia: null, precio: 99, region: undefined }), L({ nombre: null, localidad: "Luján de Cuyo", precio: { x: 1 } }), L({})];
-  const ctx = prep(ps.filter((x) => x !== undefined));
-  assert.doesNotThrow(() => { const r = run(ctx, "recomendar(__d.places,S.plan,__d.geo,__d.hoy,__d.vivos)"); ctx.__r = r; run(ctx, "recHTML(__r)"); });
+  const raros = [L({ nombre: 12345, localidad: null, provincia: null, precio: 99, region: undefined }), L({ nombre: null, localidad: "Luján de Cuyo", precio: { x: 1 } }), L({})];
+  const ctx = prep(raros);
+  ctx.__x = [null, undefined, 5, "texto", ...raros];
+  assert.doesNotThrow(() => { const r = run(ctx, "recomendar(__x,S.plan,__d.geo,__d.hoy,__d.vivos)"); ctx.__r = r; run(ctx, "recHTML(__r)"); });
 });
 
 // ---------------------------------------------------------------- 13-14: veneno (esc / safeUrl) con control de mutacion
