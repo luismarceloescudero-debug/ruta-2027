@@ -361,3 +361,8 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Decisión del dueño: siempre datos reales; si se precarga, se actualiza en el momento. El spec pasa de «solo reglas» a «al instante con lo guardado (con fecha) + refresco en vivo por `/api/web`» (sección 3b).
 - Presupuesto que no alcanza: «No hay propuestas para $X», se muestra el mínimo real y un botón que pide confirmar el cambio; sin monto, se propone el mínimo marcado «sugerido». Los que se pasan van al final. Con motivos.
 - Resueltas P5, P7, P8. Abiertas P1-P4, P6 y la nueva P9 (refresco automático vs manual). Sigue sin código de la app.
+
+## 27/11 (noche) — Fase 5: decisiones de Opus aplicadas al spec
+- Por pedido del dueño se consultó a Opus y se siguieron sus recomendaciones: Fase 5 = recomendaciones (Android/iOS = Fase 6); tarjeta dentro de Planear; 3 destinos × 3 lugares; reservados en franja aparte; solo países tildados; refresco en vivo automático si el precio tiene más de 24 h + botón + tope de 12/día.
+- Open source (sección 3c): se queda OSM/Nominatim/OSRM y la búsqueda por `/api/web`; Leaflet y link `geo:` para después; SearXNG, Valhalla y MapLibre no convienen. No existe fuente abierta de precios de Booking/Airbnb: el precio en vivo es «precio publicado visto hoy», no cotización para las fechas.
+- Todas las preguntas resueltas. Falta el visto bueno del dueño (capturas con la tarjeta dentro de Planear) antes de programar.

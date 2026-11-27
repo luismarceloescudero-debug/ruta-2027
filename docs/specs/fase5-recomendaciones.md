@@ -1,12 +1,11 @@
 # Fase 5 — Recomendaciones («Para tus fechas»)
 
-Estado: **BORRADOR, esperando el visto bueno del dueño. No hay código.** Spec del 27/11/2026.
+Estado: **Preguntas resueltas el 27/11 (decisiones tomadas con Opus, por pedido del dueño). Falta el visto bueno de las capturas antes de codear. No hay código.** Spec del 27/11/2026.
 
-## 0. Una aclaración que necesita decisión
+## 0. Qué es la Fase 5
 
-`docs/continuidad.md` (16/11) llama «Fase 5» a «Android como TWA; iOS después». Las notas del 24/11 en cambio dicen
-«pasar a las recomendaciones (Fase 5)». Este spec toma lo segundo (es lo que pidió el dueño). La tarea de Android/iOS
-queda aparte (guía de prueba del APK). Ver pregunta P1.
+**Resuelto 27/11:** Fase 5 = recomendaciones. Android/iOS pasa a **Fase 6 — app instalable** (ya tiene su guía de prueba del
+APK y no depende de este código; una fase por sesión).
 
 ## 1. Qué existe hoy (para no duplicar)
 
@@ -30,12 +29,13 @@ La tarjeta sale al instante con lo guardado (cada precio con su fecha) y **se re
 En palabras simples: hoy hay que pedirle a la IA que arme el viaje. Esto es la lista corta de «mirá, de lo que ya
 guardaste, esto entra en tus fechas y en tu plata», que se ve al instante y después se corrige con precios de hoy.
 
-## 3. Alcance propuesto (a confirmar, ver preguntas)
+## 3. Alcance (decidido 27/11)
 
-- Una tarjeta **«Para tus fechas»** arriba de la pestaña **Lugares** (P2: o en Planear).
-- Lee `S.plan`. Sin fechas → no muestra recomendaciones, muestra «Elegí tus fechas en Planear».
+- Una tarjeta **«Para tus fechas»** dentro de **Planear**, debajo de fechas, monto y zonas (ahí el botón «Probar con $X» cambia el monto y se ve al toque; Lugares se abre seguido y gastaría búsquedas sin estar planeando).
+- Lee `S.plan`. Se muestra solo si hay fechas; sin fechas no aparece.
 - Agrupa por **destino** (localidad+provincia), no por lugar suelto: hasta **3 destinos**, cada uno con hasta **3
   lugares guardados** y 1 línea de motivos («a 310 km · entra en tu presupuesto · finde largo»).
+- Máximo 3 destinos × 3 lugares, sin «ver más» (entra en 390 px y mantiene el refresco en 3 consultas).
 - Tocar un lugar abre el mismo detalle de hoy (`openPlace`). Botón «Armar presupuestos con este destino» que fija
   `S.plan.zonas`/`foco` y abre Planear (usa lo existente, no una IA nueva).
 - Función pura `recomendar(S.places, S.plan, geo, hoy)` → arreglo ordenado. Sin DOM, testeable.
@@ -43,7 +43,7 @@ guardaste, esto entra en tus fechas y en tu plata», que se ve al instante y des
 ### Reglas de puntaje (todas deterministas)
 
 1. **Se descartan**: `tipo==="tip"`, `estado==="visitado"`, `excluido(p)`, fuera de `enZonas(p)`.
-2. **Distancia**: con coordenadas, `hav(origen, lugar)×1,25` km; se descarta si pasa de `horas × 70 km/h` ×1 día por
+2. **Distancia** (siempre local, sin red; OSRM solo se usa al abrir la ruta de un destino): con coordenadas, `hav(origen, lugar)×1,25` km; se descarta si pasa de `horas × 70 km/h` ×1 día por
    sentido (tope = lo que el dueño dijo aguantar). Sin coordenadas: no se descarta, pierde puntos y dice «ubicación a
    confirmar». Sin origen: se omite el filtro y se avisa.
 3. **Presupuesto**: costo estimado = `precioNoche × noches × habitaciones` (alojamientos) + `precio` por persona/entrada de
@@ -51,7 +51,7 @@ guardaste, esto entra en tus fechas y en tu plata», que se ve al instante y des
    nunca se inventa. Pasa de `monto` → baja o se marca «se pasa por $X» (P5).
 4. **Fechas/temporada**: `alertas` existentes (paso cerrado en invierno, finde largo). Una alerta de bloqueo saca el
    destino; una informativa suma un chip.
-5. **Estado**: `reservado` sube (ya está comprometido; se muestra primero con «reservado»), `quiero` normal.
+5. **Estado**: los `reservado` dentro de fechas y zonas van en una franja aparte **«Ya reservado en estas fechas»** (una línea cada uno). No cuentan en los 3 destinos ni se refrescan en vivo (su precio ya está fijado). `quiero` normal.
 6. Desempate: más lugares `quiero` en el destino, luego orden alfabético (resultado estable).
 
 ## 3b. Datos en vivo (decisión del dueño, 27/11)
@@ -59,11 +59,14 @@ guardaste, esto entra en tus fechas y en tu plata», que se ve al instante y des
 Regla: **un precio nunca se muestra como actual si no lo es.** Cada precio lleva su etiqueta: «de hoy 14:05» (en vivo),
 «hace 3 h» (caché) o «guardado el 12/10» (precarga vieja).
 
+0. Etiquetas de frescura: «visto hoy 14:05 en <dominio>», «visto hace 3 h», «guardado el 12/10». Un precio de la web es **precio
+   publicado orientativo, no una cotización para tus fechas**: el precio exacto se ve con el link de `busquedaAloj` (Booking/Airbnb con
+   check-in/check-out), que va siempre al lado.
 1. **Al instante** (0 red): se calcula con los precios guardados, cada uno con su fecha de carga.
-2. **Después, en segundo plano**: para los destinos mostrados (máx. 3) se piden precios actuales por `/api/web` (Tavily, ya
+2. **Después, en segundo plano** (política P9: automático solo si el precio del destino tiene más de 24 h, una vez por día; botón **Actualizar precios** que respeta la caché de 1 h; tope propio del cliente de 12 consultas por día para recomendaciones, para no comerse las 60 que comparte con Planear; nada se refresca al cambiar filtros o monto): para los destinos mostrados (máx. 3) se piden precios actuales por `/api/web` (Tavily, ya
    existente, con caché KV de 1 h y tope diario `WEB_TOPE_DIA`) y se recalcula. Manda el precio en vivo; si falla o no hay
    resultado, queda el guardado **marcado como viejo**, nunca escondido.
-3. Un precio en vivo solo se acepta si pasa `fueraDeZona` y `safeUrl` y trae un monto legible (nada de inventar).
+3. Se prefieren páginas oficiales (municipio, parque, bodega) a resúmenes de buscadores, y se muestra el dominio. Un precio en vivo solo se acepta si pasa `fueraDeZona` y `safeUrl` y trae un monto legible (nada de inventar).
 4. El precio en vivo hallado se **guarda con fecha** (precarga que se actualiza al abrir): la próxima vez sale al instante
    y se vuelve a refrescar.
 5. Costo: pocas consultas por vista y respetan el tope diario. Si se agota, la tarjeta sigue con los guardados y lo dice.
@@ -78,6 +81,22 @@ Regla: **un precio nunca se muestra como actual si no lo es.** Cada precio lleva
 - Los que se pasan del monto, habiendo otros que entran, van **al final** con «se pasa por $X».
 - Cada destino lleva su **motivo** en palabras corrientes.
 
+## 3c. Fuentes abiertas (P10, decisión 27/11)
+
+Honestidad primero: **no existe fuente abierta de precios de Booking ni Airbnb** (APIs solo para socios; scrapear viola sus términos).
+OSM dice qué alojamientos hay, casi nunca el precio. Con `/api/web` sí se consiguen tarifas publicadas en páginas oficiales
+(campings, parques, bodegas, entradas) y «desde $X» orientativos. Con Tavily sin clave el límite es compartido y a veces falla:
+«quedó el guardado, con fecha» será el caso común, no la excepción.
+
+- **Se adopta ahora (sin dependencias nuevas, CSP igual):** distancia haversine ×1,25 local; OSRM público solo al abrir una ruta;
+  Nominatim/OSM como hoy (una consulta por segundo, desde la caché `geoGet`; sin geocodificar en lote); búsqueda por `/api/web`
+  (la clave queda en el Worker y el proveedor es intercambiable sin tocar el cliente).
+- **Para después (cada una con ficha `decision-del-dueno`):** mapa abierto con Leaflet copiado dentro de `index.html` y teselas de
+  OSM u OpenFreeMap; link `geo:` «Abrir en mi app de mapas» (Organic Maps, OsmAnd; mejor en Android que en iOS).
+- **No conviene:** SearXNG autoalojado (necesita servidor con mantenimiento, no corre en el plan gratis de Cloudflare, solo
+  reenvía a Google/Bing, y las instancias públicas son terceros sin verificar); Valhalla público (no suma sobre OSRM); MapLibre
+  (pesado para un solo archivo).
+
 ## 4. Criterio de éxito (medible)
 
 1. Con los datos de muestra de `tests/e2e/recorrido.py` (plan Mendoza, 24–28/03/2027, $800.000), `recomendar` devuelve
@@ -86,6 +105,7 @@ Regla: **un precio nunca se muestra como actual si no lo es.** Cada precio lleva
 3. Tiempo: 455 lugares reales (volumen del dueño) en **< 100 ms** el primer pintado (tope de test 500 ms para no ser frágil).
 4. Primer pintado: **0 llamadas** de red. Refresco: **como máximo 3** consultas a `/api/web` por vista, sin bloquear la
    pantalla; si fallan, sigue con los precios guardados marcados con su fecha (el test cuenta `fetch`).
+4a. El segundo pintado del mismo día, con precios de menos de 24 h, hace 0 consultas.
 4b. Ningún precio se muestra sin etiqueta de frescura; un precio en vivo reemplaza al guardado y queda guardado con fecha.
 4c. Si nada entra: «No hay propuestas para $X», mínimo estimado y botón; el monto no cambia sin confirmación.
 5. Cobertura de la tarjeta en celular 390×844 y compu 1366×768: sin scroll horizontal, sin errores de consola.
@@ -96,6 +116,8 @@ Regla: **un precio nunca se muestra como actual si no lo es.** Cada precio lleva
 - Todo link pasa por `safeUrl()` antes de guardarse o mostrarse (los lugares traen `link`).
 - Todo texto que entra a `innerHTML` pasa por `esc()` (nombre, localidad, motivos, moneda). Test de veneno como
   `esc-vistas.test.js`, con control de mutación.
+- Ningún precio se rotula como cotización para las fechas: solo «precio visto», con fecha y dominio.
+- La Fase 5 no geocodifica en lote ni consulta OSRM para ordenar.
 - Los precios en vivo entran por `/api/web` (ya filtrado); el cliente no llama a buscadores nuevos (la CSP no cambia).
 - Sin claves en el cliente. Sin dependencias nuevas (`package.json` de la raíz sigue siendo solo de tests).
 - Idealmente sin cambios en `worker/worker.js` (se reutiliza `/api/web`); si hay que tocarlo, redeploy antes del merge.
@@ -116,7 +138,7 @@ Archivo previsto: `tests/js/recomendar.test.js`.
 6. Presupuesto: alojamiento que no entra queda marcado/descartado según P5; sin precio nunca se descarta ni se inventa.
 7. `precio` en USD/CLP se convierte con `aARS` igual que en `precioNoche` (no se duplica la lógica: se reutiliza).
 8. Alerta de paso cerrado en invierno saca el destino; finde largo suma el chip.
-9. `reservado` queda antes que `quiero` con igual puntaje.
+9. Los `reservado` salen en la franja aparte y no ocupan los 3 destinos.
 10. Agrupa por destino: máx. 3 destinos × 3 lugares; el resto no aparece.
 11. Determinismo: mezclar el orden de `S.places` no cambia la salida.
 12. Rendimiento: 455 lugares < 500 ms.
@@ -128,6 +150,9 @@ Archivo previsto: `tests/js/recomendar.test.js`.
 15d. Precio en vivo con monto ilegible o de otro país: se descarta y queda el guardado.
 15e. Ningún destino entra: «No hay propuestas para $X», mínimo y botón; el monto no cambia sin confirmar.
 15f. Sin monto cargado: propone el mínimo «sugerido»; confirmar lo guarda, ignorar no cambia nada.
+15h. Con el precio de menos de 24 h no hay `fetch` automático; el botón «Actualizar precios» sí consulta.
+15i. Se respeta el tope de 12 consultas por día del cliente.
+15j. La etiqueta incluye el dominio y nunca dice «precio para tus fechas».
 15g. Los que se pasan del monto van al final con «se pasa por $X».
 16. Catálogo vacío / un solo lugar / todos visitados → mensaje vacío claro, sin excepción.
 17. Fechas invertidas (`hasta < desde`) o 0 noches → `{estado:"fechas_invalidas"}`.
@@ -159,28 +184,30 @@ límite). Si el dueño quiere, se re-verifica antes de construir.
 |---|---|---|---|
 | **Wanderlog** | Guarda lugares en listas por destino, los ordena en mapa/día y sugiere sumar lugares cercanos a los que ya elegiste | Agrupar por destino y mostrar cercanía a lo ya guardado | Sugerir lugares *nuevos* de su catálogo: acá solo se recomienda lo que el dueño ya guardó (sus reels) |
 | **TripIt** | Arma el itinerario a partir de reservas (mails) y avisa conflictos de fechas | Tratar `reservado` como dato firme y avisar si pisa las fechas | Leer mails: pide acceso a la casilla y datos de terceros |
-| **Google Travel / Explore** | Con fechas y presupuesto muestra destinos con precio estimado y distancia | «Fechas + plata → destinos» como entrada principal; chip con el motivo | Precios en vivo de vuelos/hoteles: requiere API paga y red; acá se usa lo cargado, sin inventar |
+| **Google Travel / Explore** | Con fechas y presupuesto muestra destinos con precio estimado y distancia | «Fechas + plata → destinos» como entrada principal; chip con el motivo | Precios en vivo de hoteles: no hay fuente abierta; se usa el precio publicado visto en la web más el link con fechas |
 | **Polarsteps** | Diario y mapa del viaje hecho, estadísticas de lo recorrido | Marcar `visitado` y no volver a sugerirlo | La parte social/seguimiento en vivo: no es el objetivo y expone ubicación |
 | **Roadtrippers** (extra) | Filtra paradas por desvío máximo de la ruta | Tope de distancia según horas de manejo | Rutas con paradas pagas: ya existe el mapa propio |
 
 Idea transversal tomada: **mostrar siempre el porqué** de cada sugerencia (distancia, plata, fecha). Descartada: una
 puntuación numérica visible («87 %»), porque no explica nada y se discute.
 
-## 9. Preguntas para el dueño (P5, P7 y P8 resueltas el 27/11)
+## 9. Preguntas (todas resueltas el 27/11)
 
-- **P9 (nueva).** Los precios en vivo gastan el tope diario de búsquedas (`WEB_TOPE_DIA`=60). ¿Refresco automático la primera vez del día y manual después («Actualizar precios»)? Propuesta: sí.
+- **P9.** RESUELTA 27/11 (Opus): refresco automático solo si el precio del destino tiene más de 24 h (una vez por día), botón «Actualizar precios», tope del cliente de 12 por día.
+- **P10.** RESUELTA 27/11 (Opus): ver sección 3c.
 
-- **P1.** ¿«Fase 5» son las recomendaciones (este spec) o Android/iOS? Este spec asume recomendaciones.
-- **P2.** ¿Dónde se ve? Propuesta: tarjeta arriba de **Lugares**. Alternativa: dentro de **Planear** debajo de las fechas.
-- **P3.** ¿Cuántos destinos mostrar? Propuesta: 3 destinos × 3 lugares.
-- **P4.** ¿Los `reservado` van primero, o se muestran aparte («Ya reservado») para no mezclarlos?
+- **P1.** RESUELTA 27/11 (Opus): sí, Fase 5 = recomendaciones; Android/iOS pasa a Fase 6.
+- **P2.** RESUELTA 27/11 (Opus): dentro de Planear, debajo de fechas, monto y zonas.
+- **P3.** RESUELTA 27/11 (Opus): 3 destinos × 3 lugares, sin «ver más».
+- **P4.** RESUELTA 27/11 (Opus): los reservados van aparte, en la franja «Ya reservado en estas fechas».
 - **P5.** RESUELTA 27/11: se muestra al final con «se pasa por $X»; si nada entra, «No hay propuestas para $X» + mínimo + botón de confirmar.
-- **P6.** ¿Los destinos fuera de Argentina entran por defecto? Propuesta: solo los países tildados en Planear.
+- **P6.** RESUELTA 27/11 (Opus): solo los países tildados en Planear (`enZonas`).
 - **P7.** RESUELTA 27/11: NO es solo con reglas. Datos reales: al instante con lo guardado (con fecha) y refresco en vivo por `/api/web`. «Sugerir con IA» queda para después.
 - **P8.** RESUELTA 27/11: sí, con motivos en palabras corrientes.
 
 ## 10. Fuentes
 
+- Reglas de uso de Nominatim (1 consulta/s, sin lote) y del servidor demo de OSRM (sin garantía); `busquedaAloj` ya existe en `index.html` y se reutiliza.
 - `docs/continuidad.md` (Fases 0–4, notas 16–25/11), `docs/specs/fix-lugares.md`, `index.html` (`recomendar` no existe; se
   apoyará en `enZonas`, `excluido`, `precioNoche`, `aARS`, `hav`, `geoGet`, `alertas`, `FINDES`).
 - Wanderlog, TripIt, Google Travel, Polarsteps, Roadtrippers: conocimiento general sobre su funcionamiento (sin copiar
