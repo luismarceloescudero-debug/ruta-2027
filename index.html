@@ -1142,7 +1142,7 @@ function recHTML(R){
     const pr=d.precio,badge=d.entra===true?`<span class="badge ok">Entra</span>`:d.entra===false?`<span class="badge no">Se pasa por ${mm(d.pasa)}</span>`:d.costo==null?`<span class="pill">Sin precio</span>`:d.parcial?`<span class="pill">Falta alojamiento</span>`:"";
     let bk="";try{const b=busquedaAloj({loc:d.nombre,ci:P.desde,co:P.hasta,pers:P.personas,nivel:P.nivel||0,ll:d.coord,precio:0,moneda:"ARS"});
       bk=`<a class="rc-a" href="${esc(irLink(b.booking))}" target="_blank" rel="noopener noreferrer">Ver en Booking con tus fechas</a> <a class="rc-a" href="${esc(irLink(b.airbnb))}" target="_blank" rel="noopener noreferrer">Ver en Airbnb</a>`;}catch{}
-    const fuente=pr&&pr.url?` <a class="rc-a" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Ver fuente</a>`:"";
+    const fuente=pr&&pr.url?`<br><a class="rc-a" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Ver fuente</a>`:"";
     return `<div class="rc"><div class="rk-h"><h3>${esc(d.nombre)}</h3>${badge}</div>
       <p class="rc-m">${esc(d.motivos.join(" · "))}</p>
       ${d.chips.length?`<div class="rc-chips">${d.chips.map(c=>`<span class="pill">${esc(c)}</span>`).join("")}</div>`:""}
