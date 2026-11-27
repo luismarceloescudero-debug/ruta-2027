@@ -408,3 +408,9 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 
 ## 27/11 (noche) — Arreglo: `/auth/salir` ya no se lleva otras sesiones
 - Un test de CI (T11) fallo una vez: `salir` borraba la "cadena" por `gh` + `creada`, y dos sesiones creadas en el mismo milisegundo compartian `creada`, asi que cerrar una cerraba la otra. Reproducido con un test determinista (`T11 estable`) y arreglado: el sucesor se identifica por `emitida = rota` del token anterior. Cambia `worker/worker.js` (lo despliega la CI en el merge).
+
+## 27/11 (noche) — Login con cookie: F2 hecha (OAuth de GitHub en el Worker)
+- **F2 (este PR):** `worker/worker.js`: `GET /auth/github/login` (state + nonce + verifier PKCE S256, solo hashes en `oauth_estados`, vence 10 min; sin `scope`; `redirect_uri` fijo; host canonico; `Sec-Fetch-Site`; topes 30/dia por red y 500 vivos), `GET /auth/github/callback` (state de un solo uso con `DELETE ... RETURNING`, nonce ligado al navegador, intercambio del code, lee SOLO el `id` numerico, revoca y descarta el token de GitHub, lista `GITHUB_PERMITIDOS`, sesion pendiente o completa segun `vinculos`), `POST /auth/vincular` (vinculo unico gh->codigo en un solo `DB.batch`, `x-r27` + same-origin siempre, 10/dia por red, solo el codigo en texto). Sin secretos o con `LOGIN_GITHUB=no` todo responde `login_no_configurado`/`config` como en F1.
+- Tests: T3-T7, T9, T19 pasaron de rojo (7 fallaban con `LOGIN_ESTRICTO=1`) a verde; se sumaron 4 (URL de GitHub y PKCE, host canonico/cross-site/tope 500, callback pendiente->completa y revocacion, T25/T26 concurrencia y rechazos de vincular). Suite completa 249/249.
+- Sin PKCE verificado en vivo con GitHub: se manda `code_challenge`; si GitHub lo ignora igual funciona (hay `client_secret`). Lo confirma la prueba real del dueño (F4).
+- **Sigue F3** (cliente en `index.html`: boton «Entrar con GitHub», `haySesion()`, vinculacion guiada, cerrar sesion; T22-T24). No rehacer F0-F2.
