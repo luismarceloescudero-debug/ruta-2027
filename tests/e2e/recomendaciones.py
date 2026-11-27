@@ -64,7 +64,62 @@ def falla(msg):
     print("  FALLA:", msg)
 
 
+JS_SOLAPES = """(raiz) => {
+  const R = document.querySelector(raiz) || document.querySelector('#view');
+  const W = window.innerWidth;
+  const flot = e => { for (let x = e; x && x !== document.documentElement; x = x.parentElement) { const p = getComputedStyle(x).position; if (p === 'fixed' || p === 'sticky') return true; } return false; };
+  const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' && (!e.checkVisibility || e.checkVisibility()); };
+  // rectangulo realmente visible: se recorta contra tiras que se deslizan a proposito (overflow auto/scroll/hidden)
+  const rect = e => { let r = e.getBoundingClientRect(), l = r.left, t = r.top, rr = r.right, b = r.bottom;
+    for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) { const s = getComputedStyle(x);
+      if (['auto', 'scroll'].includes(s.overflowX) || ['auto', 'scroll'].includes(s.overflowY)) { const c = x.getBoundingClientRect();
+        if (['auto', 'scroll'].includes(s.overflowX)) { l = Math.max(l, c.left); rr = Math.min(rr, c.right); }
+        if (['auto', 'scroll'].includes(s.overflowY)) { t = Math.max(t, c.top); b = Math.min(b, c.bottom); } } }
+    return {left: l, right: rr, top: t, bottom: b, width: rr - l, height: b - t}; };
+  const nom = e => e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/)[0] : '') + '[' + (e.textContent || '').trim().slice(0, 24) + ']';
+  const hojas = [...R.querySelectorAll('*')].filter(e => vis(e) && !flot(e) && (
+    ['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA', 'IMG', 'SVG'].includes(e.tagName.toUpperCase()) ||
+    [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())));
+  const out = {desborda: [], recortado: [], solape: [], fuera: []};
+  for (const e of hojas) {
+    const r = rect(e);
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (r.right > W + 1 || r.left < -1) out.desborda.push(nom(e));
+    const s = getComputedStyle(e);
+    if (e.scrollWidth > e.clientWidth + 1 && ['hidden', 'clip'].includes(s.overflowX) && s.textOverflow !== 'ellipsis' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.tagName)) out.recortado.push(nom(e));
+    const card = e.closest('.card, .rc, .rk, .c-rec');
+    if (card && card !== e) { const c = card.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) out.fuera.push(nom(e)); }
+  }
+  for (let i = 0; i < hojas.length; i++) for (let j = i + 1; j < hojas.length; j++) {
+    const a = hojas[i], b = hojas[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const p = rect(a), q = rect(b);
+    const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+    if (w > 2 && h > 2) out.solape.push(nom(a) + ' x ' + nom(b));
+  }
+  // lo flotante no debe tapar texto o botones al llegar al final de la pagina
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  const fl = [...document.querySelectorAll('*')].filter(e => vis(e) && ['fixed', 'sticky'].includes(getComputedStyle(e).position) && e.tagName !== 'HTML');
+  out.tapado = [];
+  const ult = hojas.filter(e => !fl.some(f => f.contains(e))).map(e => [e, e.getBoundingClientRect()]).sort((x, y) => y[1].bottom - x[1].bottom).slice(0, 6);
+  for (const [e, r] of ult) for (const f of fl) { const q = f.getBoundingClientRect();
+    const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+    if (w > 2 && h > 2) out.tapado.push(nom(e) + ' tapado por ' + nom(f)); }
+  window.scrollTo(0, 0);
+  return out;
+}"""
+
+
+def chequear_solapes(pg, nombre, raiz):
+    r = pg.evaluate(JS_SOLAPES, raiz)
+    for clave, txt in (("desborda", "se sale de la pantalla"), ("recortado", "texto recortado"), ("fuera", "se sale de su tarjeta"),
+                       ("solape", "se tapan entre si"), ("tapado", "queda tapado por lo flotante")):
+        if r[clave]:
+            falla(f"{nombre}: {txt} ({len(r[clave])}): {r[clave][:3]}")
+
+
 def chequear(pg, nombre, tema, esperar_tarjeta=True):
+    chequear_solapes(pg, nombre + " [pagina]", "#view")
     ancho = pg.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
     if ancho[0] > ancho[1] + 1:
         falla(f"{nombre}: scroll horizontal ({ancho[0]} > {ancho[1]})")
