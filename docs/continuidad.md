@@ -352,3 +352,7 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Propuesta: tarjeta «Para tus fechas» arriba de Lugares, solo reglas (sin IA ni red), función pura `recomendar()`. Capturas antes/después (maqueta) en `evidencia/fase5/` (fuera de git).
 - Ojo: la continuidad del 16/11 llamaba «Fase 5» a Android/iOS; las notas del 24/11 la llaman recomendaciones. Se tomó lo segundo (pregunta P1).
 - NO hay código de la app. No empezar a programar hasta que el dueño conteste las preguntas. El REA se hizo de memoria, sin verificar en vivo.
+
+## 27/11 — Guía para probar en celular
+
+- `docs/probar-en-celular.md`: pasos para el dueño (APK Android + Safari/iOS, 10 chequeos cada uno, tabla de fallas y línea para pegar). Último APK OK: corrida 44364907064 del 18/11 (build EAS 9e0570fd). Solo docs; no se corrió ningún build. Pendiente: que el dueño la complete y pegue el resultado; ese APK no trae el arreglo de `destino.ts` del 19/11.
