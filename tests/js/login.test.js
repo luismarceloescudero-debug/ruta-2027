@@ -613,3 +613,16 @@ test("T25/T26: dos vincular a la vez del mismo gh -> gana uno; rechazos: sin x-r
   assert.equal((await pedir(w, env, "/auth/vincular", { ...op, token: vencida, clave: OTRA })).status, 401);
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM vinculos").first()).n, 1, "ningun rechazo vinculo nada");
 });
+
+test("F2: client_id y secret con espacios o saltos de linea sobrantes se recortan antes de hablar con GitHub", F2, async () => {
+  const w = await cargarWorker(), env = envGH({ GITHUB_CLIENT_ID: "cid-de-prueba \n", GITHUB_CLIENT_SECRET: " sec-de-prueba\n" }), gh = githubFalso();
+  try {
+    const i = await iniciar(w, env);
+    assert.equal(i.loc.searchParams.get("client_id"), "cid-de-prueba");
+    await volver(w, env, i);
+    const t = gh.llamadas.find((l) => l.url.startsWith("https://github.com/login/oauth/access_token"));
+    const b = JSON.parse(t.init.body);
+    assert.equal(b.client_id, "cid-de-prueba");
+    assert.equal(b.client_secret, "sec-de-prueba");
+  } finally { gh.restaurar(); }
+});

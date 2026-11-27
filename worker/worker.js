@@ -438,7 +438,9 @@ const HOST_CANON = "ruta-2027.mescudero.workers.dev";
 const REDIRECT_URI = "https://" + HOST_CANON + "/auth/github/callback";
 const COOKIE_O = "__Host-r27_o", ESTADO_VIDA = 10 * 60e3, ESTADOS_MAX = 500;
 const AUTH_TOPE = 30, VINCULAR_TOPE = 10, ESPERA_GH = 10000;
-const githubConfigurado = (env) => !!(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) && String(env.LOGIN_GITHUB || "").trim().toLowerCase() !== "no";
+// Los secretos se recortan: un espacio o salto de linea pegado al cargarlos en Cloudflare haria que GitHub rechace el ingreso.
+const cid = (env) => String(env.GITHUB_CLIENT_ID || "").trim(), csec = (env) => String(env.GITHUB_CLIENT_SECRET || "").trim();
+const githubConfigurado = (env) => !!(cid(env) && csec(env)) && String(env.LOGIN_GITHUB || "").trim().toLowerCase() !== "no";
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const redDe = (req) => redIP(req.headers.get("cf-connecting-ip") || "sin-ip");
 const cookieNonceBorrar = () => `${COOKIE_O}=; ${ATRIBUTOS}; Max-Age=0`;
@@ -458,7 +460,7 @@ async function githubLogin(req, env, url, r) {
   const state = aleatorio(), verifier = aleatorio(), nonce = aleatorio();
   await env.DB.prepare("INSERT INTO oauth_estados (sh, verif, nh, vence) VALUES (?, ?, ?, ?)").bind(await sha(state), verifier, await sha(nonce), ahora + ESTADO_VIDA).run();
   const reto = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  const q = new URLSearchParams({ client_id: String(env.GITHUB_CLIENT_ID), redirect_uri: REDIRECT_URI, state, code_challenge: reto, code_challenge_method: "S256", allow_signup: "false" });
+  const q = new URLSearchParams({ client_id: cid(env), redirect_uri: REDIRECT_URI, state, code_challenge: reto, code_challenge_method: "S256", allow_signup: "false" });
   const h = new Headers({ location: "https://github.com/login/oauth/authorize?" + q, "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });
   h.append("set-cookie", `${COOKIE_O}=${nonce}; ${ATRIBUTOS}; Max-Age=600`);
   return new Response(null, { status: 302, headers: h });
@@ -479,7 +481,7 @@ async function githubCallback(req, env, url, cab) {
   try {
     const t = await fetch("https://github.com/login/oauth/access_token", { method: "POST", signal: AbortSignal.timeout(ESPERA_GH),
       headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: REDIRECT_URI, code_verifier: fila.verif }) });
+      body: JSON.stringify({ client_id: cid(env), client_secret: csec(env), code, redirect_uri: REDIRECT_URI, code_verifier: fila.verif }) });
     if (t.status >= 500) return falla(cab, "github_caido");
     const j = await t.json().catch(() => null);
     token = j && !j.error && typeof j.access_token === "string" && j.access_token ? j.access_token : null;
@@ -492,8 +494,8 @@ async function githubCallback(req, env, url, cab) {
     else { const j = u.ok ? await u.json().catch(() => null) : null; id = j && typeof j.id === "number" && Number.isSafeInteger(j.id) && j.id > 0 ? j.id : null; }
   } catch { caido = true; }
   // El token de GitHub no se guarda: se revoca ya (si no se puede, vence solo; no frena el ingreso).
-  try { await fetch("https://api.github.com/applications/" + encodeURIComponent(env.GITHUB_CLIENT_ID) + "/token", { method: "DELETE", signal: AbortSignal.timeout(ESPERA_GH),
-    headers: { authorization: "Basic " + btoa(env.GITHUB_CLIENT_ID + ":" + env.GITHUB_CLIENT_SECRET), accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "ruta-2027" }, body: JSON.stringify({ access_token: token }) }); } catch {}
+  try { await fetch("https://api.github.com/applications/" + encodeURIComponent(cid(env)) + "/token", { method: "DELETE", signal: AbortSignal.timeout(ESPERA_GH),
+    headers: { authorization: "Basic " + btoa(cid(env) + ":" + csec(env)), accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "ruta-2027" }, body: JSON.stringify({ access_token: token }) }); } catch {}
   token = null;
   if (caido) return falla(cab, "github_caido");
   if (id === null) return falla(cab, "estado_invalido");
