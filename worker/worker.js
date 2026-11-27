@@ -51,12 +51,102 @@ export const tope = (v, def) => {
 const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
 export const claveValida = (c) => /^[A-Z2-7]{26}$/.test(String(c || ""));
-async function usuario(req) {
-  const c = (req.headers.get("authorization") || "").replace(/^Clave\s+/i, "");
-  if (!claveValida(c)) return null;
+const hashClave = async (c) => {
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ruta2027:" + c));
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+// ---------- Login con cookie de sesion (docs/specs/login-github-cookie.md, F1: sesiones sin GitHub) ----------
+// El `u` de siempre (hash del codigo) sigue siendo la llave de los datos. La cookie solo es otra forma de llegar a el:
+// en D1 hay una fila con SHA-256 del token (nunca el token), el id de GitHub y el `u` al que esta vinculada.
+const COOKIE_S = "__Host-r27_s";
+const COOKIE_MAX = 34560000; // 400 dias en segundos: el maximo que aceptan los navegadores
+const MS_DIA = 86400e3;
+const SES_INACTIVIDAD = 90 * MS_DIA, SES_ABSOLUTA = 400 * MS_DIA, SES_PENDIENTE = 30 * 60e3;
+const ROTAR_CADA = 30 * MS_DIA, GRACIA = 2 * 60e3, SES_MAX = 10;
+const ATRIBUTOS = "Path=/; Secure; HttpOnly; SameSite=Lax";
+export const cookieSesion = (token) => `${COOKIE_S}=${token}; ${ATRIBUTOS}; Max-Age=${COOKIE_MAX}`;
+export const cookieBorrar = () => `${COOKIE_S}=; ${ATRIBUTOS}; Max-Age=0`;
+// GITHUB_PERMITIDOS: ids numericos de GitHub separados por coma. Sin lista, nadie. Un id con ceros a la izquierda o con letras se ignora.
+export const permitidosGh = (env) => new Set(String(env.GITHUB_PERMITIDOS || "").split(",").map((x) => x.trim()).filter((x) => /^[1-9]\d{0,11}$/.test(x)));
+const aleatorio = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+// Una sola cookie con ese nombre, con forma de token; duplicada, vacia, rara o larga = se ignora.
+function leerCookie(req, nombre) {
+  let v = null, n = 0;
+  for (const par of (req.headers.get("cookie") || "").split(";")) {
+    const i = par.indexOf("=");
+    if (i > 0 && par.slice(0, i).trim() === nombre) { n++; v = par.slice(i + 1).trim(); }
+  }
+  return n === 1 && /^[A-Za-z0-9_-]{16,512}$/.test(v) ? v : null;
 }
+// Navegador y red /64 se guardan solo como huella corta (la gracia de la rotacion vale para el mismo navegador y la misma red).
+const huella = async (t) => (await sha("r27huella:" + t)).slice(0, 16);
+const huellas = async (req) => [await huella(req.headers.get("user-agent") || ""), await huella(redIP(req.headers.get("cf-connecting-ip") || "sin-ip"))];
+
+// Crea una sesion y devuelve el token en claro (para la cookie). Sin `u` = pendiente (30 min, no cuenta para el tope de 10).
+// Con `u` completa: si ya hay 10 de ese gh, se borra la mas vieja, en el mismo lote que el alta.
+export async function crearSesion(env, { gh, u = null, ua = null, red = null }, ahora = Date.now()) {
+  const token = aleatorio(), th = await sha(token);
+  const vence = u ? ahora + SES_INACTIVIDAD : ahora + SES_PENDIENTE;
+  const lote = [];
+  if (u) lote.push(env.DB.prepare("DELETE FROM sesiones WHERE gh = ? AND u IS NOT NULL AND rota IS NULL AND th IN (SELECT th FROM sesiones WHERE gh = ? AND u IS NOT NULL AND rota IS NULL ORDER BY creada DESC LIMIT -1 OFFSET ?)").bind(gh, gh, SES_MAX - 1));
+  lote.push(env.DB.prepare("INSERT INTO sesiones (th, gh, u, creada, ultimo, vence, emitida, rota, ua, red) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)")
+    .bind(th, gh, u || null, ahora, ahora, vence, ahora, ua === null ? null : await huella(ua), red === null ? null : await huella(red)));
+  await env.DB.batch(lote);
+  return token;
+}
+
+// Busca la sesion de la cookie. Devuelve {u, gh} (completa), {u:null, gh, pendiente:true} o null. Una lectura de D1 por pedido;
+// escribe solo para deslizar el vencimiento (a lo sumo una vez por dia) o rotar el token (cada 30 dias). Si hay cookie nueva, la deja en ctx.cookies.
+async function sesionDe(req, env, ctx) {
+  if (String(env.LOGIN_GITHUB || "").trim().toLowerCase() === "no") return null;
+  const token = leerCookie(req, COOKIE_S);
+  if (!token) return null;
+  try {
+    const ahora = Date.now(), th = await sha(token);
+    const f = await env.DB.prepare("SELECT gh, u, creada, ultimo, vence, emitida, rota, ua, red FROM sesiones WHERE th = ?").bind(th).first();
+    if (!f || !permitidosGh(env).has(String(f.gh))) return null;
+    if (f.vence <= ahora || f.creada + SES_ABSOLUTA <= ahora) return null;
+    const [ua, red] = await huellas(req);
+    if (f.rota != null) {
+      // Token ya rotado: sirve unos minutos para otra pestaña del mismo navegador. Fuera de eso se asume robo: caen todas las sesiones de ese gh.
+      if (ahora - f.rota <= GRACIA && f.ua === ua && f.red === red) return { u: f.u, gh: f.gh };
+      await env.DB.prepare("DELETE FROM sesiones WHERE gh = ?").bind(f.gh).run();
+      return null;
+    }
+    if (!f.u) return { u: null, gh: f.gh, pendiente: true };
+    const vence = Math.min(ahora + SES_INACTIVIDAD, f.creada + SES_ABSOLUTA);
+    if (ahora - f.emitida > ROTAR_CADA) {
+      const nuevo = aleatorio();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE sesiones SET rota = ?, ua = ?, red = ? WHERE th = ? AND rota IS NULL").bind(ahora, ua, red, th),
+        env.DB.prepare("INSERT INTO sesiones (th, gh, u, creada, ultimo, vence, emitida, rota, ua, red) SELECT ?, gh, u, creada, ?, ?, ?, NULL, ?, ? FROM sesiones WHERE th = ? AND rota = ?")
+          .bind(await sha(nuevo), ahora, vence, ahora, ua, red, th, ahora),
+      ]);
+      ctx.cookies.push(cookieSesion(nuevo));
+    } else if (ahora - f.ultimo > MS_DIA) {
+      await env.DB.prepare("UPDATE sesiones SET ultimo = ?, vence = ? WHERE th = ?").bind(ahora, vence, th).run();
+    }
+    return { u: f.u, gh: f.gh };
+  } catch { return null; }
+}
+
+// Quien pide: el codigo de siempre (header Clave valido, gana) o, si no, la cookie de sesion. Devuelve {u, via, ...} o null.
+async function autenticar(req, env, ctx) {
+  const c = (req.headers.get("authorization") || "").replace(/^Clave\s+/i, "");
+  if (claveValida(c)) return { u: await hashClave(c), via: "clave" };
+  const s = await sesionDe(req, env, ctx);
+  return s ? { ...s, via: "cookie" } : null;
+}
+export async function usuario(req, env, ctx = { cookies: [] }) { const a = await autenticar(req, env, ctx); return a ? a.u : null; }
+
+// Contra CSRF: una escritura con cookie tiene que traer x-r27 (un formulario ajeno no puede mandarla), y si trae Origin o
+// Sec-Fetch-Site tienen que ser los propios. Con el header Clave no hace falta: el navegador no lo manda solo.
+const csrfOk = (req, url) => {
+  if (req.headers.get("x-r27") !== "1") return false;
+  const o = req.headers.get("origin"), s = req.headers.get("sec-fetch-site");
+  return (o === null || o === url.origin) && (s === null || s === "same-origin");
+};
 // IA_USUARIOS: lista de ids (hash de cada codigo, los muestra /api/estado) separados por coma. Sin lista, nadie usa la IA.
 export const permitidos = (env) => new Set(String(env.IA_USUARIOS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
 const hayIA = (env) => !!(env.DEEPSEEK_API_KEY || env.ANTHROPIC_API_KEY);
@@ -217,19 +307,29 @@ export async function correrChequeos(env, ahora = Date.now()) {
     await env.DB.prepare("DELETE FROM salud WHERE ts < ?").bind(ahora - 60 * 86400e3).run();
     await env.DB.prepare("DELETE FROM ia_uso WHERE dia < ?").bind(new Date(ahora - 30 * 86400e3).toISOString().slice(0, 10)).run();
   } catch {}
+  // Login: sesiones vencidas, pasadas de 400 dias o rotadas hace mas de 30 dias, y logins a medio hacer. Aparte, por si las tablas aun no existen.
+  try {
+    await env.DB.prepare("DELETE FROM sesiones WHERE vence < ? OR creada < ? OR (rota IS NOT NULL AND rota < ?)").bind(ahora, ahora - SES_ABSOLUTA, ahora - 30 * MS_DIA).run();
+    await env.DB.prepare("DELETE FROM oauth_estados WHERE vence < ?").bind(ahora).run();
+  } catch {}
   return out;
 }
 
-async function api(req, env, url) {
-  const u = await usuario(req);
-  if (url.pathname === "/api/estado") return resp(u ? { ia: hayIA(env) && permitidos(env).has(u), id: u } : { ia: false });
+async function api(req, env, url, ctx) {
+  const a = await autenticar(req, env, ctx), u = a && a.u;
+  if (a && a.via === "cookie" && ["POST", "PUT", "DELETE"].includes(req.method) && !csrfOk(req, url)) return resp({ code: "csrf" }, 403);
+  if (url.pathname === "/api/estado") {
+    // Con codigo queda exactamente como siempre; con cookie suma de donde viene.
+    if (u) return resp({ ia: hayIA(env) && permitidos(env).has(u), id: u, ...(a.via === "cookie" ? { via: "cookie", sesion: true } : {}) });
+    return resp(a && a.pendiente ? { ia: false, sesion: true, pendiente: true } : { ia: false });
+  }
   if (url.pathname === "/api/salud") {
     const r = await env.DB.prepare("SELECT ts, chequeo, ok, ms, detalle FROM salud ORDER BY ts DESC LIMIT 60").all();
     const s = estadoSalud(r.results || []);
     // Sin clave solo el semaforo: el detalle (conteos y errores internos) es para quien usa la app.
     return resp(u ? s : { ...s, chequeos: s.chequeos.map((c) => ({ chequeo: c.chequeo, ok: c.ok })) });
   }
-  if (!u) return resp({ code: "sin_clave" }, 401);
+  if (!u) return resp({ code: a && a.pendiente ? "sin_vinculo" : "sin_clave" }, 401);
   if (url.pathname === "/api/auditoria" && req.method === "GET") {
     const r = await env.DB.prepare("SELECT ts, tipo, q, prov, ms, n, estado, urls FROM auditoria WHERE u = ? ORDER BY ts DESC LIMIT 200").bind(u).all();
     const filas = (r.results || []).map((x) => { let us = []; try { us = JSON.parse(x.urls || "[]"); } catch {} return { ...x, urls: us }; });
@@ -330,6 +430,34 @@ async function api(req, env, url) {
   return resp({ code: "no_encontrado" }, 404);
 }
 
+// ---------- /auth/*: sesion por cookie. F1 = sesion, salir y salir-todas; el ingreso con GitHub (F2) todavia responde "no configurado". ----------
+const RUTAS_AUTH = { "/auth/sesion": "GET", "/auth/salir": "POST", "/auth/salir-todas": "POST", "/auth/github/login": "GET", "/auth/github/callback": "GET", "/auth/vincular": "POST" };
+async function auth(req, env, url, ctx) {
+  const cab = { "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
+  const r = (obj, status = 200, extra = {}) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", ...cab, ...extra } });
+  const metodo = RUTAS_AUTH[url.pathname];
+  if (!metodo) return r({ code: "no_encontrado" }, 404);
+  if (req.method !== metodo) return r({ code: "metodo_no_permitido" }, 405, { allow: metodo });
+  if (url.pathname === "/auth/sesion") {
+    const s = await sesionDe(req, env, ctx);
+    return r({ sesion: !!s, vinculada: !!(s && s.u) });
+  }
+  if (url.pathname === "/auth/github/callback") return new Response(null, { status: 302, headers: { ...cab, location: "/?login=config", "set-cookie": "__Host-r27_o=; " + ATRIBUTOS + "; Max-Age=0" } });
+  if (url.pathname === "/auth/github/login" || url.pathname === "/auth/vincular") return r({ code: "login_no_configurado" }, 503);
+  // salir y salir-todas: son POST con cookie, asi que piden lo mismo que cualquier escritura.
+  if (!csrfOk(req, url)) return r({ code: "csrf" }, 403);
+  if (url.pathname === "/auth/salir") {
+    const token = leerCookie(req, COOKIE_S);
+    if (token) await env.DB.prepare("DELETE FROM sesiones WHERE th = ?").bind(await sha(token)).run();
+    return r({ ok: true }, 200, { "set-cookie": cookieBorrar() });
+  }
+  const s = await sesionDe(req, env, ctx);
+  if (!s) return r({ code: "sin_sesion" }, 401);
+  ctx.cookies.length = 0; // si justo se rotó, esa cookie nueva ya no sirve: se cierran todas
+  await env.DB.prepare("DELETE FROM sesiones WHERE gh = ?").bind(s.gh).run();
+  return r({ ok: true }, 200, { "set-cookie": cookieBorrar() });
+}
+
 // /ir?u=<enlace>: redirige a la búsqueda ya armada sin pasar el origen (Referrer-Policy: no-referrer).
 // Solo https, sin usuario ni puerto, y solo estos sitios. No guarda nada ni usa la sesión.
 const IR_HOSTS = new Set(["www.booking.com", "www.airbnb.com.ar", "www.airbnb.com", "www.google.com"]);
@@ -426,7 +554,10 @@ export default {
     // Huella del codigo desplegado: la CI la compara con sha256 de worker/worker.js y falla si el Worker en vivo esta viejo.
     if (url.pathname === "/version") return resp({ sha: env.WORKER_SHA || null });
     if (url.pathname === "/ir") return ir(req, url);
-    if (url.pathname.startsWith("/api/")) return api(req, env, url).catch(() => resp({ code: "error" }, 500));
+    // Si el pedido rotó la cookie, la nueva viaja en la respuesta aunque algo después falle (la fila vieja ya quedó rotada).
+    const conCookies = (r, ctx) => { for (const c of ctx.cookies) r.headers.append("set-cookie", c); return r; };
+    if (url.pathname.startsWith("/api/")) { const ctx = { cookies: [] }; return conCookies(await api(req, env, url, ctx).catch(() => resp({ code: "error" }, 500)), ctx); }
+    if (url.pathname.startsWith("/auth/")) { const ctx = { cookies: [] }; return conCookies(await auth(req, env, url, ctx).catch(() => resp({ code: "error" }, 500)), ctx); }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("metodo no permitido", { status: 405 });
     // Estaticos servidos por su ruta; el resto cae en index.html (SPA).
     const estatico = url.pathname.slice(1);

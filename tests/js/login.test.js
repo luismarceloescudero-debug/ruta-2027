@@ -17,7 +17,7 @@ const cargarWorker = () => cargarModulo().then((m) => m.default);
 
 // Marca de fase pendiente (ver arriba). F1 = sesiones sin GitHub (se saca la marca al hacerse).
 const pend = (fase) => (process.env.LOGIN_ESTRICTO ? {} : { todo: "pendiente " + fase });
-const F1 = pend("F1");
+const F1 = {};
 const F2 = pend("F2");
 
 const DIA = 86400e3;
