@@ -404,6 +404,14 @@ test("auditoria 2: solo se consulta D1 si la cookie tiene la forma exacta de un 
   }
 });
 
+test("T11 estable: salir cierra solo esa sesion aunque otra del mismo gh tenga la misma fecha de creacion (sin depender del reloj)", F1, async () => {
+  const w = await cargarWorker(), env = nuevoEnv(), creada = Date.now() - DIA;
+  const a = await sembrar(env, { creada }), b = await sembrar(env, { creada });
+  assert.equal((await pedir(w, env, "/auth/salir", { metodo: "POST", token: a, csrf: true })).status, 200);
+  assert.equal((await pedir(w, env, "/api/datos", { token: a })).status, 401);
+  assert.equal((await pedir(w, env, "/api/datos", { token: b })).status, 200, "la otra sesion sigue viva");
+});
+
 // ================= F2: OAuth, vinculacion y topes (todavia sin codigo) =================
 
 const CANON = "https://ruta-2027.mescudero.workers.dev";

@@ -451,8 +451,8 @@ async function auth(req, env, url, ctx) {
   if (!csrfOk(req, url)) return r({ code: "csrf" }, 403);
   if (url.pathname === "/auth/salir") {
     const token = leerCookie(req, COOKIE_S);
-    // Borra esa sesion y, si el token ya estaba rotado, tambien su sucesor (misma cadena: mismo gh y misma fecha de creacion).
-    if (token) { const th = await sha(token); await env.DB.prepare("DELETE FROM sesiones WHERE th = ? OR (gh = (SELECT gh FROM sesiones WHERE th = ?) AND creada = (SELECT creada FROM sesiones WHERE th = ?))").bind(th, th, th).run(); }
+    // Borra esa sesion y, si el token ya estaba rotado, tambien su sucesor: el que se emitio en el mismo instante en que este rotó (emitida = rota).
+    if (token) { const th = await sha(token); await env.DB.prepare("DELETE FROM sesiones WHERE th = ? OR (gh = (SELECT gh FROM sesiones WHERE th = ?) AND creada = (SELECT creada FROM sesiones WHERE th = ?) AND emitida = (SELECT rota FROM sesiones WHERE th = ?))").bind(th, th, th, th).run(); }
     return r({ ok: true }, 200, { "set-cookie": cookieBorrar() });
   }
   const s = await sesionDe(req, env, ctx);
