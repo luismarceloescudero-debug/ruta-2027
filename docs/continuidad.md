@@ -376,3 +376,9 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Tests: `tests/js/recomendar.test.js` (41, fallaban 40 antes del codigo); suite 214/214. Capturas reales: `python tests/e2e/recomendaciones.py` (genera `evidencia/fase5-codigo/`, 0 fallas de diseno, 0 errores de consola).
 - Falta: visto bueno visual del dueño → PR, CI en verde, merge `--rebase`, `python tools/verificar_vivo.py verificar.json`, limpiar worktree. `tests/e2e/botones.py --rapido` NO corrio aca (falta `/tmp/prev/osrm.json` y Chrome de Linux; ya pasaba antes): correrlo donde exista.
 - No rehacer: no se agregaron dependencias ni claves; el destino se agrupa por localidad+provincia+pais; los sin precio nunca se descartan (por eso «No hay propuestas» solo sale si TODOS tienen precio y ninguno entra). Revisar el respaldo DeepSeek cuando haya alternativa abierta.
+
+## 27/11 (noche) — Auditorías de la Fase 5 (rama `claude/fase5-codigo-84690f`, sigue SIN PR: espera visto bueno del dueño)
+- Dos auditorías, ambas sobre las 5 pestañas, celular y compu, claro y oscuro: `python tests/e2e/auditar.py` (propia: consola, desbordes, solapes, tapados por lo flotante, nombres accesibles, enlaces, claves en el código) y `python tests/e2e/axe.py` (de tercero: axe-core 4.14.1, Deque, MPL-2.0, instalado FUERA del repo en `~/.claude/herramientas/axe`, autorizado por el dueño el 27/11; salida: borrar esa carpeta si en 30 días no encuentra nada que la propia no encuentre).
+- Arreglado por la auditoría: enlaces de Booking/Airbnb muy chicos para tocar; contraste bajo en el contador de `.pchip` activo y en `.rk.no` (se sacó `opacity`).
+- Queda como aviso (no grave, de antes): orden de títulos en Viajes (`h3` sin `h2`).
+- Lugares de ejemplo: `evidencia/probar_local.py` sirve la rama en 127.0.0.1:8770 y pasa `/api/*` al sitio real; el código de sincronización lo pega el dueño en el navegador (nunca va en un archivo ni en el chat).
