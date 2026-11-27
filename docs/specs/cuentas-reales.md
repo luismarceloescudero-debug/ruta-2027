@@ -1,0 +1,156 @@
+# Números reales y cuentas exactas (fases F0–F9)
+
+Estado: **Plan aprobado en lo grueso por el dueño (27/11/2026); sin código todavía.** Una fase por sesión y por PR. Los hallazgos de la sección 3
+salen de una lectura de Opus y **NO están verificados**: la F0 los prueba con tests que fallan antes de tocar nada.
+
+## 0. En simple (para el dueño)
+
+La app hoy mezcla números buenos (lo que cargaste, los precios que lee en vivo) con supuestos fijos (nafta, peajes, dólar, comida) y, en los
+3 presupuestos de Planear, con costos que inventa la IA. Este plan hace tres cosas: (1) cada número dice **de dónde sale y de qué fecha es**,
+(2) todas las cuentas pasan por **una sola función** que se prueba por otro camino, (3) se piden **cotizaciones reales** a los alojamientos,
+con borradores que mandás vos. El error se **mide** contra viajes reales que cargues a mano.
+
+## 1. Objetivo y criterio de éxito (medible)
+
+| # | Criterio | Cómo se mide |
+|---|---|---|
+| 1 | Ningún número en pantalla sin origen, fecha y enlace (si hay publicación) | test de etiquetas + test de veneno (`esc`, `safeUrl`) |
+| 2 | La IA no aporta ningún monto al total de los presupuestos; solo elige lugares e itinerario | test: el total no cambia si la IA devuelve otros montos |
+| 3 | Un solo `costoViaje` en centavos usado por `evaluar`, `recomendar` y `ajusteViaje` | auditor independiente coincide en 100 % de 10.000 casos aleatorios (tolerancia 1 ARS) |
+| 4 | Error medido contra el set dorado: MAPE del total < 15 %; ≥ 80 % de los casos dentro del rango mín–máx | `tests/js/dorado.test.js` falla si el MAPE empeora más de 2 puntos |
+| 5 | 0 envíos de consultas sin aprobación del dueño | test (F9) |
+
+## 2. Reglas que no se negocian
+
+- Gratis y abierto primero. DeepSeek solo **extrae** texto de resultados reales (spec Fase 5, 3d); nunca inventa ni recuerda precios.
+- Sin dependencias nuevas en la app. Claves solo como secretos del Worker. Todo texto por `esc()`, todo link por `safeUrl()`.
+- Las fuentes nuevas se consultan **desde el cron del Worker**, se guardan en KV con fecha y el cliente las lee por un endpoint propio
+  (la CSP del cliente no cambia y no se gasta el tope de 12/día).
+- Nada de scraping de Booking ni Airbnb (violan sus términos). Google Maps API es paga: descartada.
+- Todo cambio visible se muestra antes con capturas celular y compu y espera el visto bueno (regla 6 del proyecto).
+
+## 3. Diagnóstico (lo que dice Opus; **sin verificar** — F0 lo prueba)
+
+Referencias a `index.html` en el estado del 27/11 (pueden haberse movido).
+
+| # | Hallazgo | Dónde | Error estimado |
+|---|---|---|---|
+| 1 | Costos de los 3 presupuestos los inventa la IA («Costos realistas de hoy») | ~1711 | ±30–60 % |
+| 2 | Nafta, peaje, dólar, CLP y comida son valores fijos del 12/11, iguales en todo el país | ~828 | +10 % por trimestre; Chile ±50 % |
+| 3 | Peaje plano de 1.500 ARS cada 100 km | ~828, 878 | ±100 % del rubro |
+| 4 | Km y horas = línea recta ×1,25 a 75 km/h (en cordillera o ripio el factor real es 1,4–1,8) | ~837, 878 | ±20–40 % |
+| 5 | Dos tarjetas con velocidades distintas: `recomendar` 70 km/h, `evaluar` 75 km/h | ~998 vs ~878 | 7 % |
+| 6 | `evaluar` con monto en USD compara pesos contra dólares | ~894 | ×1570 |
+| 7 | `precioNoche`: «fin de semana» coincide con `/semana/` y divide por 7 | ~848 | −86 % |
+| 8 | `precioNoche`: «para 4» multiplica por `rooms×0,5` (con 2 personas da la mitad) | ~847 | −50 % |
+| 9 | Primer número del texto: «2 noches a $90.000» toma el 2; «abre de 9 a 18, $15.000» se lee como 9 | ~843, ~983 | 100 % |
+| 10 | `recomendar` no suma traslado ni comida: puede decir «entra» cuando falta un 30–50 % | ~1031 | 30–50 % |
+| 11 | Moneda de la IA sin forzar (`cleanOp`) y moneda no verificada en `recIAExtraer` | ~1714, ~1078 | mezcla de monedas |
+| 12 | Precio en vivo = mínimo entre resultados; no distingue por persona de por habitación | ~1061 | −50 % |
+| 13 | La fecha del precio guardado es `createdAt`, falsa si el precio se editó después | ~1029 | — |
+| 14 | Sin cálculo en enteros: USD→ARS→USD acumula flotantes | varios | centavos |
+
+## 4. Fuentes de datos (recomendada / respaldo; **falta confirmar URLs e IDs**)
+
+| Rubro | Recomendada | Respaldo | Error esperado |
+|---|---|---|---|
+| Dólar AR | API BCRA Estadísticas Cambiarias v1.0 (sin token) | carga manual con fecha | < 1 % |
+| Peso chileno | mindicador.cl (datos del BCCh; tercero, límites sin verificar) | API BDE del BCCh (pide registro) | < 1 % |
+| Inflación | API Series de Tiempo (`apis.datos.gob.ar/series`; **falta el ID exacto del IPC**) | IPC de mindicador (Chile) | precio de 6 meses: de −15 % a ±5 % |
+| Nafta AR | dataset «Precios en surtidor» de la Secretaría de Energía en datos.gob.ar (**falta la URL del CSV**; se procesa en el cron y se guarda el promedio por provincia) | valor manual por provincia | ±5 % |
+| Nafta CL | Bencina en Línea (CNE; **API con token no confirmada**) | valor manual en CLP | ±5 % |
+| Peajes | tabla manual por tramo y cabina con la norma de origen (ej.: DNV Res. 248/2026) | peaje plano de hoy | ±15 % |
+| Rutas y tiempos | OSRM cuando exista (el demo prohíbe uso intensivo) | OpenRouteService gratis, 2.000 rutas/día, clave como secreto del Worker | ±5 % km, ±15 % horas |
+| Alojamiento | precio publicado en página oficial vía `/api/web` + el guardado ajustado por IPC | Chile: ADR regional del INE como piso y techo | ±25 % (rango) |
+| Actividades | página oficial vía `/api/web` | guardado + IPC | ±20 % |
+| Comida | `comAR`/`comCL` ajustados por IPC «Restaurantes y comidas fuera del hogar» (**falta el ID**) | valor manual | ±25 % (es un supuesto) |
+
+## 5. Cómo achicar y medir el error
+
+1. Cada número es `{v, min, max, fuente, fecha, enlace, tipo}` con `tipo` ∈ `cotizacion | oficial | web | ia | guardado | supuesto`.
+   Semáforo: verde = cotización recibida u oficial/web de hoy; amarillo = menos de 30 días o ajustado por IPC; rojo = supuesto fijo o sin fecha.
+2. Precio viejo × IPC(mes actual) / IPC(mes del precio), mostrado como «$80.000 del 12/05 → $95.000 hoy (ajustado por inflación)».
+3. Rango mínimo–probable–máximo. «Entra» solo si el **máximo** ≤ monto; «tal vez» si el probable ≤ monto < máximo (política conservadora).
+4. Dos fuentes que se controlan: si web y guardado+IPC difieren más de 35 %, amarillo y se muestran las dos.
+5. **Set dorado**: `tests/fixtures/dorado.json` con 10–15 viajes reales cargados a mano por el dueño con lo que pagó (km reales, nafta, peajes,
+   noches, comida). Métrica: MAPE por rubro y total, y % de casos dentro del rango.
+
+## 6. Pruebas de matemática
+
+- Dinero interno en **centavos** (entero); la conversión de moneda se hace una vez, en `aARS`, con `Math.round`.
+- Propiedades (fast-check, ya está en `tests/js/aleatorio.test.js`): total = suma exacta de filas; más noches nunca baja el total; más
+  personas nunca baja la comida; el mismo plan en ARS y USD da el mismo `entra`; el orden de las filas no cambia el total; mín ≤ probable ≤ máx;
+  precio 0 o ilegible = «sin dato», nunca 0.
+- Auditor independiente `tests/js/auditor.js`: recalcula por otro camino (tabla rubro × cantidad × unidad) y compara con `evaluar`, `recomendar` y `ajusteViaje`.
+- Casos borde: 0 noches, 1 persona, 5 personas (habitaciones impares), plan en USD, destino en Chile con origen en AR, «por semana», «fin de semana»,
+  «para 4», «por persona», «desde $X hasta $Y», «USD 1,500», «$ 45.000,50», «gratis», texto con horarios.
+- **Tests que deben FALLAR antes del arreglo (F0):** (1) `evaluar` con plan USD 1.000 y total 1,2 M ARS dice «no entra»; (2) `precioNoche("$80.000 la noche, fin de
+  semana")` da 11.428; (3) `precioNoche("$100.000 para 4", pers=2)` da 50.000; (4) `recPrecioLugar("abre 9 a 18, $15.000")` da 18; (5) `recomendar` dice «entra» si
+  solo entra sin contar la nafta; (6) moneda de la IA ≠ moneda del plan altera `entra`; (7) un precio en vivo «por persona» se cuenta como por habitación.
+
+## 7. Fases (una por sesión y por PR)
+
+| # | Objetivo | Éxito medible | Archivos | ¿Worker? | Depende de |
+|---|---|---|---|---|---|
+| F0 | Set dorado + auditor + los 7 tests en rojo, sin arreglar nada | los 7 rojos documentados y MAPE de línea base | `tests/js/auditor.js`, `dorado.test.js`, `tests/fixtures/dorado.json` | no | — |
+| F1 | Arreglar la aritmética (hallazgos 5–9, 11) | los 7 en verde y la suite en verde | `index.html` | no | F0 |
+| F2 | `costoViaje(plan, destino, prm)` en centavos, filas `{rubro, cant, unidad, precio, origen, fecha}`; `recomendar` suma traslado y comida | el auditor coincide en 100 % | `index.html` | no | F1 |
+| F3 | Datos de referencia por cron: BCRA, mindicador e IPC en KV con fecha; `/api/ref` | `/api/ref` devuelve `{usd, clp, ipc[], fecha}`; si una fuente cae queda el último valor con su fecha | `worker/worker.js` | **sí, ANTES de mergear** | — |
+| F4 | Origen, fecha, enlace y semáforo en cada número; ajuste por IPC; guardar `precioFecha` al editar un precio | ningún número sin etiqueta | `index.html` | no | F2, F3 |
+| F5 | Rangos y «entra / tal vez / se pasa» | cobertura del set dorado ≥ 80 % | `index.html` | no | F4 |
+| F6 | Nafta por provincia + tabla de peajes por tramo | MAPE de nafta+peajes < 15 % | `worker/worker.js`, `index.html` | **sí** | F3 |
+| F7 | La app calcula todos los costos; la IA solo elige lugares e itinerario | 0 montos de la IA en el total | `index.html` | no | F2, F4 |
+| F8 | OpenRouteService como respaldo de OSRM (opcional) | rutas con km reales en ≥ 90 % | `worker/worker.js` | **sí** | F3 |
+| F9 | Cotizaciones reales por consulta (sección 8) | ≥ 60 % de los alojamientos con contacto, 0 envíos sin aprobación, ≥ 5 cotizaciones en el set dorado | `index.html`, `tests/js/consultas.test.js` | no | F1 (F9b: F2 y F4) |
+
+F1 y F3 pueden ir en paralelo. No mezclar F2 con F4 en un mismo PR. El riesgo mayor es F7 (cambia cómo se arman los presupuestos): capturas antes y después.
+Qué NO hacer: pedirle precios a la IA; scrapear Booking o Airbnb; llamar fuentes nuevas desde el cliente (cambiaría la CSP); bajar el CSV de nafta en cada visita.
+
+## 8. F9 — cotizaciones reales por consulta
+
+Viaje de referencia: **1 al 15 de enero de 2027, 2 personas, en auto, saliendo de Mendoza** (o alternativas que lleven al mismo resultado).
+
+1. **Contactos.** De cada lugar guardado (`nombre`, `localidad`, `provincia`, `cuenta`, `link`, `nota`) se busca por `/api/web` («nombre localidad sitio oficial contacto»; cuenta para el
+   tope de 12/día). Se aceptan: la web propia, la ficha en un registro oficial de turismo y el perfil público que el propio negocio enlaza. Mail (`mailto:` o patrón de mail),
+   WhatsApp (`wa.me/` o teléfono marcado como WhatsApp) y formulario se extraen **con reglas**; si no alcanzan, DeepSeek solo lee ese mismo texto y un contacto que no está escrito se
+   descarta. **Nunca se deduce** un contacto («info@dominio»). Se guarda en el lugar `contacto:{mail, wa, web, fuente, fecha}`, visible y editable.
+2. **Instagram y Facebook (decisión del dueño 27/11: no descartar).** La app deja de excluirlos para **buscar contactos**: lee solo lo que el buscador ya muestra público (biografía,
+   teléfono, mail, link a WhatsApp), sin iniciar sesión. Botón **«Abrir perfil»**: abre la publicación en otra pestaña; **el dueño mira con su cuenta (la de Facebook casi sin uso,
+   con una presentación verdadera, p. ej. «Planifico viajes por Argentina») y pega el contacto**. La app **nunca** lee Instagram/Facebook por su cuenta ni automatiza una sesión:
+   Meta lo prohíbe y puede bloquear la cuenta. Claude no entra a las cuentas del dueño.
+3. **Mensaje fijo y corto.** Asunto «Consulta disponibilidad 1–15/01/2027, 2 personas». Texto: «Hola, ¿cómo están? Quería consultar disponibilidad del 1 al 15 de enero de 2027 (o
+   parte de esas fechas) para 2 personas. ¿Me podrían pasar la tarifa por noche, si incluye desayuno, el anticipo que piden y la política de cancelación? Muchas gracias. [firma]».
+   Solo el nombre de pila, sin teléfono ni DNI; la IA no lo redacta, solo completa fechas, personas y nombre del alojamiento.
+4. **Envío desde la app (decisión del dueño 27/11).** Bandeja «Consultas por enviar». **Un botón por mensaje**, no existe «enviar todos»: «Enviar por mail» abre la **app de correo
+   predeterminada** con un enlace `mailto:` (destinatario, asunto y texto ya escritos; la firma es la de su Gmail) y «Enviar por WhatsApp» abre `wa.me/<número>?text=…`. **Aprieta Enviar el
+   dueño.** Claude, con el conector de Gmail, solo puede crear **borradores** (`create_draft`), nunca enviar. Máximo 10 por día, una consulta por negocio, un recordatorio como máximo a los 5 días;
+   se registra `consultas:[{lugar, canal, fecha, estado}]`.
+5. **Respuestas.** El dueño anota monto, moneda, fechas cubiertas, desayuno, anticipo, cancelación y fecha de la respuesta (todo por `esc()`). Se guarda como
+   `precio:{tipo:"cotizacion", v, cur, fecha, canal, desde, hasta}`: es el **semáforo verde fuerte** y manda sobre el precio publicado, el guardado con IPC y el promedio regional.
+   Entra en `costoViaje`; las cotizaciones y los gastos reales del viaje de enero se suman al set dorado.
+6. **Si no contestan en 7 días** (en este orden): (a) **tarifa de temporada alta publicada por el negocio, mostrada con valor, fecha y enlace a la publicación** (ej.: «Referencia de temporada
+   alta: $120.000 la noche. Publicado el 14/11 en turismo.mendoza.gob.ar. Ver publicación.»); (b) precio guardado con IPC y recargo de enero confirmado por el dueño; (c) en Chile, ADR regional
+   del INE como piso y techo; (d) rango mín–probable–máx en amarillo o rojo con la leyenda «sin respuesta». **Ningún valor sin su enlace y su fecha; sin publicación, «sin dato».**
+7. **Privacidad (Ley 25.326 en Argentina, Ley 19.628 en Chile).** Solo contactos comerciales que el propio negocio publica para recibir consultas, usados solo para eso; no se arman bases fuera de la
+   app, no se comparten y se borran si el negocio lo pide. WhatsApp: uno a uno desde la cuenta personal; nada de difusión masiva ni herramientas automáticas.
+8. **Tests que deben fallar antes del código:** ningún mensaje se arma sin aprobación; un contacto que no está en el texto de la web se descarta; el tope de 10/día se respeta; una cotización recibida
+   reemplaza al precio publicado; HTML pegado en una respuesta no sale crudo; ninguna lectura de Instagram/Facebook se hace sin el dueño; ningún valor de referencia sin enlace y fecha.
+
+## 9. Lo que le toca al dueño
+
+| Decisión o tarea | Estado |
+|---|---|
+| Circuito de envío con un botón por mensaje | **Aprobado** (27/11) |
+| Firma | la de su Gmail |
+| Borradores en su Gmail (nunca enviar) | **Autorizado** (27/11) |
+| Instagram/Facebook: variante (búsqueda pública + «Abrir perfil» manual, sin que la app lea Meta) | propuesta; el dueño ofreció usar su cuenta de Facebook casi sin uso |
+| Cargar 10–15 viajes reales con lo pagado (set dorado) | **pendiente**; el único modo de medir el error |
+| Qué dólar usar para precios en USD (recomendado: oficial del BCRA + recargo configurable con fecha) | pendiente |
+| Token gratis de la CNE (nafta de Chile) y clave gratis de OpenRouteService | opcionales, cuentas a su nombre |
+| Política de rangos: «entra» solo si entra el máximo | recomendada |
+| Fecha de revisión del respaldo DeepSeek | escribirla en `docs/continuidad.md` |
+
+## 10. Dónde se está
+
+- Login con GitHub + cookie: spec en `docs/specs/login-github-cookie.md` (otra tarea, otra rama).
+- Esta serie arranca cuando el dueño dé el orden. Hasta entonces: nada de código.
