@@ -70,14 +70,14 @@ export const cookieBorrar = () => `${COOKIE_S}=; ${ATRIBUTOS}; Max-Age=0`;
 // GITHUB_PERMITIDOS: ids numericos de GitHub separados por coma. Sin lista, nadie. Un id con ceros a la izquierda o con letras se ignora.
 export const permitidosGh = (env) => new Set(String(env.GITHUB_PERMITIDOS || "").split(",").map((x) => x.trim()).filter((x) => /^[1-9]\d{0,11}$/.test(x)));
 const aleatorio = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-// Una sola cookie con ese nombre, con forma de token; duplicada, vacia, rara o larga = se ignora.
+// Una sola cookie con ese nombre y la forma exacta de un token (43 caracteres, como los que emitimos); si no, se ignora sin tocar D1.
 function leerCookie(req, nombre) {
   let v = null, n = 0;
   for (const par of (req.headers.get("cookie") || "").split(";")) {
     const i = par.indexOf("=");
     if (i > 0 && par.slice(0, i).trim() === nombre) { n++; v = par.slice(i + 1).trim(); }
   }
-  return n === 1 && /^[A-Za-z0-9_-]{16,512}$/.test(v) ? v : null;
+  return n === 1 && /^[A-Za-z0-9_-]{43}$/.test(v) ? v : null;
 }
 // Navegador y red /64 se guardan solo como huella corta (la gracia de la rotacion vale para el mismo navegador y la misma red).
 const huella = async (t) => (await sha("r27huella:" + t)).slice(0, 16);
@@ -98,7 +98,7 @@ export async function crearSesion(env, { gh, u = null, ua = null, red = null }, 
 
 // Busca la sesion de la cookie. Devuelve {u, gh} (completa), {u:null, gh, pendiente:true} o null. Una lectura de D1 por pedido;
 // escribe solo para deslizar el vencimiento (a lo sumo una vez por dia) o rotar el token (cada 30 dias). Si hay cookie nueva, la deja en ctx.cookies.
-async function sesionDe(req, env, ctx) {
+async function sesionDe(req, env, ctx, efectos = true) {
   if (String(env.LOGIN_GITHUB || "").trim().toLowerCase() === "no") return null;
   const token = leerCookie(req, COOKIE_S);
   if (!token) return null;
@@ -116,14 +116,16 @@ async function sesionDe(req, env, ctx) {
     }
     if (!f.u) return { u: null, gh: f.gh, pendiente: true };
     const vence = Math.min(ahora + SES_INACTIVIDAD, f.creada + SES_ABSOLUTA);
+    if (!efectos) return { u: f.u, gh: f.gh }; // escritura que no paso el CSRF: se rechaza mas arriba, sin rotar ni deslizar
     if (ahora - f.emitida > ROTAR_CADA) {
       const nuevo = aleatorio();
-      await env.DB.batch([
+      // El alta del token nuevo depende de que el UPDATE haya cambiado una fila (changes() = 1): si otro pedido rotó primero, este no emite nada.
+      const [marca] = await env.DB.batch([
         env.DB.prepare("UPDATE sesiones SET rota = ?, ua = ?, red = ? WHERE th = ? AND rota IS NULL").bind(ahora, ua, red, th),
-        env.DB.prepare("INSERT INTO sesiones (th, gh, u, creada, ultimo, vence, emitida, rota, ua, red) SELECT ?, gh, u, creada, ?, ?, ?, NULL, ?, ? FROM sesiones WHERE th = ? AND rota = ?")
+        env.DB.prepare("INSERT INTO sesiones (th, gh, u, creada, ultimo, vence, emitida, rota, ua, red) SELECT ?, gh, u, creada, ?, ?, ?, NULL, ?, ? FROM sesiones WHERE th = ? AND rota = ? AND changes() = 1")
           .bind(await sha(nuevo), ahora, vence, ahora, ua, red, th, ahora),
       ]);
-      ctx.cookies.push(cookieSesion(nuevo));
+      if (marca.meta.changes === 1) ctx.cookies.push(cookieSesion(nuevo));
     } else if (ahora - f.ultimo > MS_DIA) {
       await env.DB.prepare("UPDATE sesiones SET ultimo = ?, vence = ? WHERE th = ?").bind(ahora, vence, th).run();
     }
@@ -132,10 +134,10 @@ async function sesionDe(req, env, ctx) {
 }
 
 // Quien pide: el codigo de siempre (header Clave valido, gana) o, si no, la cookie de sesion. Devuelve {u, via, ...} o null.
-async function autenticar(req, env, ctx) {
+async function autenticar(req, env, ctx, efectos = true) {
   const c = (req.headers.get("authorization") || "").replace(/^Clave\s+/i, "");
   if (claveValida(c)) return { u: await hashClave(c), via: "clave" };
-  const s = await sesionDe(req, env, ctx);
+  const s = await sesionDe(req, env, ctx, efectos);
   return s ? { ...s, via: "cookie" } : null;
 }
 export async function usuario(req, env, ctx = { cookies: [] }) { const a = await autenticar(req, env, ctx); return a ? a.u : null; }
@@ -316,8 +318,9 @@ export async function correrChequeos(env, ahora = Date.now()) {
 }
 
 async function api(req, env, url, ctx) {
-  const a = await autenticar(req, env, ctx), u = a && a.u;
-  if (a && a.via === "cookie" && ["POST", "PUT", "DELETE"].includes(req.method) && !csrfOk(req, url)) return resp({ code: "csrf" }, 403);
+  const escribe = ["POST", "PUT", "DELETE"].includes(req.method), csrf = !escribe || csrfOk(req, url);
+  const a = await autenticar(req, env, ctx, csrf), u = a && a.u;
+  if (a && a.via === "cookie" && !csrf) return resp({ code: "csrf" }, 403);
   if (url.pathname === "/api/estado") {
     // Con codigo queda exactamente como siempre; con cookie suma de donde viene.
     if (u) return resp({ ia: hayIA(env) && permitidos(env).has(u), id: u, ...(a.via === "cookie" ? { via: "cookie", sesion: true } : {}) });
@@ -448,11 +451,12 @@ async function auth(req, env, url, ctx) {
   if (!csrfOk(req, url)) return r({ code: "csrf" }, 403);
   if (url.pathname === "/auth/salir") {
     const token = leerCookie(req, COOKIE_S);
-    if (token) await env.DB.prepare("DELETE FROM sesiones WHERE th = ?").bind(await sha(token)).run();
+    // Borra esa sesion y, si el token ya estaba rotado, tambien su sucesor (misma cadena: mismo gh y misma fecha de creacion).
+    if (token) { const th = await sha(token); await env.DB.prepare("DELETE FROM sesiones WHERE th = ? OR (gh = (SELECT gh FROM sesiones WHERE th = ?) AND creada = (SELECT creada FROM sesiones WHERE th = ?))").bind(th, th, th).run(); }
     return r({ ok: true }, 200, { "set-cookie": cookieBorrar() });
   }
   const s = await sesionDe(req, env, ctx);
-  if (!s) return r({ code: "sin_sesion" }, 401);
+  if (!s) return r({ code: "sin_sesion" }, 401, { "set-cookie": cookieBorrar() });
   ctx.cookies.length = 0; // si justo se rotó, esa cookie nueva ya no sirve: se cierran todas
   await env.DB.prepare("DELETE FROM sesiones WHERE gh = ?").bind(s.gh).run();
   return r({ ok: true }, 200, { "set-cookie": cookieBorrar() });

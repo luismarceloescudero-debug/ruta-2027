@@ -360,6 +360,50 @@ test("T29 (parte F1): /auth/* responde 405 a metodos no previstos (GET en salir 
   assert.equal((await pedir(w, env, "/auth/salir-todas", { metodo: "POST", csrf: true })).status, 401);
 });
 
+// ---- Hallazgos de la auditoria de seguridad de F1 (security-auditor) ----
+
+test("auditoria 1: dos pedidos a la vez que cruzan los 30 dias emiten UNA sola cookie nueva, y esa cookie existe en D1", F1, async () => {
+  const w = await cargarWorker(), env = nuevoEnv();
+  const viejo = await sembrar(env, { emitida: Date.now() - 31 * DIA });
+  const rs = await Promise.all([1, 2, 3].map(() => pedir(w, env, "/api/datos", { token: viejo })));
+  const nuevos = rs.map(tokenDe).filter(Boolean);
+  assert.equal(nuevos.length, 1, "una sola cookie nueva");
+  assert.ok(rs.every((r) => r.status === 200));
+  assert.equal((await sesionesDe(env, GH)).filter((f) => f.rota === null).length, 1, "una sola sesion vigente (sin duplicados)");
+  assert.equal((await pedir(w, env, "/api/datos", { token: nuevos[0] })).status, 200, "la cookie que se entrego sirve");
+});
+
+test("auditoria 3/5: salir con un token ya rotado cierra tambien al sucesor; salir-todas con sesion muerta manda borrar la cookie", F1, async () => {
+  const w = await cargarWorker(), env = nuevoEnv();
+  const viejo = await sembrar(env, { emitida: Date.now() - 31 * DIA });
+  const nuevo = tokenDe(await pedir(w, env, "/api/datos", { token: viejo }));
+  assert.ok(nuevo);
+  assert.equal((await pedir(w, env, "/auth/salir", { metodo: "POST", token: viejo, csrf: true })).status, 200);
+  assert.equal((await pedir(w, env, "/api/datos", { token: nuevo })).status, 401, "el sucesor tambien quedo cerrado");
+  const r = await pedir(w, env, "/auth/salir-todas", { metodo: "POST", token: randomBytes(32).toString("base64url"), csrf: true });
+  assert.equal(r.status, 401);
+  assert.match(r.headers.get("set-cookie") || "", /Max-Age=0/);
+});
+
+test("auditoria 6: una escritura con cookie que falla el CSRF no rota ni desliza la sesion", F1, async () => {
+  const w = await cargarWorker(), env = nuevoEnv();
+  const viejo = await sembrar(env, { emitida: Date.now() - 31 * DIA, ultimo: Date.now() - 2 * DIA });
+  const antes = JSON.stringify(await sesionesDe(env, GH));
+  const r = await pedir(w, env, "/api/datos/x", { metodo: "PUT", token: viejo, body: { id: "x", kind: "place" } });
+  assert.equal(r.status, 403);
+  assert.equal(r.headers.get("set-cookie"), null);
+  assert.equal(JSON.stringify(await sesionesDe(env, GH)), antes);
+});
+
+test("auditoria 2: solo se consulta D1 si la cookie tiene la forma exacta de un token (43 caracteres)", F1, async () => {
+  const w = await cargarWorker(), env = nuevoEnv();
+  for (const largo of [16, 42, 44, 100]) {
+    env.DB.consultas.length = 0;
+    assert.equal((await pedir(w, env, "/api/estado", { token: "A".repeat(largo) })).status, 200);
+    assert.equal(env.DB.consultas.filter((q) => /sesiones/.test(q)).length, 0, "largo " + largo);
+  }
+});
+
 // ================= F2: OAuth, vinculacion y topes (todavia sin codigo) =================
 
 const CANON = "https://ruta-2027.mescudero.workers.dev";
