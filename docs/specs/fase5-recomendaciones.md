@@ -1,6 +1,6 @@
 # Fase 5 — Recomendaciones («Para tus fechas»)
 
-Estado: **Implementada en rama (27/11), pendiente visto bueno visual y merge. Ver docs/continuidad.md.** Spec del 27/11/2026.
+Estado: **Implementada; visto bueno visual del dueño el 27/11; publicada con el PR de esta rama. Ver docs/continuidad.md.** Spec del 27/11/2026.
 
 ## 0. Qué es la Fase 5
 

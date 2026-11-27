@@ -382,3 +382,8 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Arreglado por la auditoría: enlaces de Booking/Airbnb muy chicos para tocar; contraste bajo en el contador de `.pchip` activo y en `.rk.no` (se sacó `opacity`).
 - Queda como aviso (no grave, de antes): orden de títulos en Viajes (`h3` sin `h2`).
 - Lugares de ejemplo: `evidencia/probar_local.py` sirve la rama en 127.0.0.1:8770 y pasa `/api/*` al sitio real; el código de sincronización lo pega el dueño en el navegador (nunca va en un archivo ni en el chat).
+
+## 27/11 (noche) — Fase 5 PUBLICADA y plan de cuentas reales (Opus)
+- El dueño dio el visto bueno y pidio publicar. PR de `claude/fase5-codigo-84690f` (sin cambios en `worker/worker.js`).
+- **Siguiente (otra sesion, otra rama):** plan de Opus F0-F9 para numeros reales y cuentas exactas. F0 = tests que fallan (USD en `evaluar`, "fin de semana"/"para 4"/primer numero en `precioNoche`/`recPrecioLugar`, `recomendar` sin traslado ni comida, moneda de la IA) + set dorado; F1 = arreglos; F2 = `costoViaje` en centavos; F3 = `/api/ref` por cron (BCRA, IPC; redeploy); F4 origen/fecha/semaforo; F5 rangos; F6 nafta/peajes; F7 la app calcula costos (la IA solo elige); F9 = consultas reales: contactos publicos, plantilla fija, un boton por mensaje (mailto/wa.me), borradores en Gmail SIN enviar, tope 10/dia. Esos hallazgos de Opus NO estan verificados: F0 los prueba.
+- Decisiones del dueño: circuito de envio con un boton por mensaje (si); firma = la de su Gmail; borradores en Gmail autorizados (nunca enviar); viaje de referencia 1-15/01/2027, 2 personas, en auto desde Mendoza. Pendiente: encontrar los lugares cargados (respaldo exportado) y cargar 10-15 viajes reales (set dorado).
