@@ -1,6 +1,6 @@
 # Login con GitHub + cookie de sesión («recordar este dispositivo»)
 
-Estado: **spec del 27/11/2026. F0 (tests) y F1 (Worker, sesiones sin GitHub) hechas el 27/11; F2-F5 pendientes.** Decisión del dueño (27/11): combinar (1) cookie segura puesta por el
+Estado: **spec del 27/11/2026. F0 (tests), F1 (sesiones sin GitHub) y F2 (OAuth en el Worker) hechas el 27/11; F3-F5 pendientes.** Decisión del dueño (27/11): combinar (1) cookie segura puesta por el
 Worker y (3) «Entrar con GitHub», dejando el código de 26 letras como **llave de rescate**. El QR de un solo uso queda para después.
 Falta: visto bueno del dueño a este spec y la ficha `decision-del-dueno` (sección 12) antes de cualquier fase de código.
 
