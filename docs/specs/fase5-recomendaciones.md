@@ -97,6 +97,40 @@ OSM dice qué alojamientos hay, casi nunca el precio. Con `/api/web` sí se cons
   reenvía a Google/Bing, y las instancias públicas son terceros sin verificar); Valhalla público (no suma sobre OSRM); MapLibre
   (pesado para un solo archivo).
 
+## 3d. Respaldo provisorio con DeepSeek (decisión del dueño, 27/11)
+
+Regla del dueño: **open source ante todo; si no hay alternativa abierta real, usar la API de DeepSeek** (el dueño carga algo
+de crédito) **de forma provisoria**.
+
+- Qué es abierto y qué no: los modelos de DeepSeek son de pesos abiertos (licencia permisiva), pero la **API es un servicio
+  pago de un tercero**. Por eso es un respaldo provisorio, con fecha de revisión, y no la base del diseño.
+- Para qué se usa: **solo para leer** el texto que ya trajo `/api/web` y sacar de ahí un monto y su origen. **DeepSeek no
+  navega ni conoce precios de hoy**: sin resultados de la web no hay precio, y nunca se le pide que «recuerde» o «estime» uno.
+- Orden de fuentes de un precio: 1) tarifa publicada en página oficial (extracción por reglas, sin IA); 2) si las reglas no
+  alcanzan, extracción por DeepSeek del mismo texto; 3) el precio guardado, marcado como viejo.
+- Etiqueta honesta: lo sacado con IA dice «leído por IA de <dominio>, a confirmar», nunca «precio de hoy» a secas.
+- Va por `/api/ia` existente (clave en el Worker, `IA_USUARIOS`, tope diario `IA_TOPE_DIA`=30). El tope propio del cliente
+  para recomendaciones (12/día) cuenta consultas web **y** de IA juntas.
+- Plata: antes de una corrida grande se mira el saldo del dueño; sin saldo o con tope agotado, la tarjeta sigue con lo
+  guardado y lo dice, sin errores en pantalla.
+- Revisión: cuando exista una alternativa abierta autoalojable sin mantenimiento (o un modelo abierto en Workers AI de
+  Cloudflare, ya evaluado en la Fase 3), se reemplaza. Anotar la fecha de revisión en `docs/continuidad.md`.
+
+## 3e. Diseño (últimas decisiones del dueño, a respetar)
+
+La tarjeta **no inventa estilo**: reutiliza el diseño vigente «Cristal» (16/11, `impeccable`, comando `adapt`).
+
+- Tokens y clases existentes (`.card`, `.chip`, `.pill`, `.hint`, `.region`); **sin colores ni sombras nuevos fijos**.
+- Modo claro y oscuro: **texto nunca blanco en oscuro**; badges y bloques sólidos (no translúcidos).
+- Tamaños en `rem` con la base fluida actual; nada en `px` para texto.
+- Teléfono (<768): barra de pestañas inferior y el botón fijo «Ver 3 presupuestos» sobre ella; la tarjeta **no los tapa** y
+  deja espacio abajo. Tablet (≥768): riel lateral. Compu (≥1200): menú lateral y, en Planear, formulario arriba y resultados
+  **abajo a todo el ancho** (decisión del 17/11): la tarjeta va ahí, no en una columna fija.
+- Sin scroll horizontal (`overflow-x:clip`, no `hidden`, para no romper el botón sticky).
+- Textos largos (dominios, nombres) parten en vez de ensanchar la página (`overflow-wrap`).
+- Antes de implementar se muestran capturas **reales** (celular 390×844 y compu 1366×768, claro y oscuro, vacío/«sin
+  fechas»/«no hay propuestas») y se espera el visto bueno del dueño (regla del proyecto, punto 6).
+
 ## 4. Criterio de éxito (medible)
 
 1. Con los datos de muestra de `tests/e2e/recorrido.py` (plan Mendoza, 24–28/03/2027, $800.000), `recomendar` devuelve
@@ -116,6 +150,8 @@ OSM dice qué alojamientos hay, casi nunca el precio. Con `/api/web` sí se cons
 - Todo link pasa por `safeUrl()` antes de guardarse o mostrarse (los lugares traen `link`).
 - Todo texto que entra a `innerHTML` pasa por `esc()` (nombre, localidad, motivos, moneda). Test de veneno como
   `esc-vistas.test.js`, con control de mutación.
+- Lo leído por IA se rotula «leído por IA de <dominio>, a confirmar»; DeepSeek solo extrae de resultados de `/api/web`, nunca inventa ni recuerda precios.
+- La clave de DeepSeek vive solo en el Worker (ya existe); el cliente no la ve.
 - Ningún precio se rotula como cotización para las fechas: solo «precio visto», con fecha y dominio.
 - La Fase 5 no geocodifica en lote ni consulta OSRM para ordenar.
 - Los precios en vivo entran por `/api/web` (ya filtrado); el cliente no llama a buscadores nuevos (la CSP no cambia).
@@ -150,6 +186,12 @@ Archivo previsto: `tests/js/recomendar.test.js`.
 15d. Precio en vivo con monto ilegible o de otro país: se descarta y queda el guardado.
 15e. Ningún destino entra: «No hay propuestas para $X», mínimo y botón; el monto no cambia sin confirmar.
 15f. Sin monto cargado: propone el mínimo «sugerido»; confirmar lo guarda, ignorar no cambia nada.
+15k. Extracción por IA con `fetch` simulado: devuelve monto + dominio y la etiqueta dice «leído por IA… a confirmar».
+15l. Si la respuesta de la IA no trae un monto que aparezca en el texto de la web, se descarta (nada inventado).
+15m. Sin resultados web no se llama a la IA para «adivinar» un precio.
+15n. IA sin saldo / `ia_no_autorizada` / `tope_diario`: la tarjeta sigue con lo guardado, sin error visible.
+15o. El tope de 12 por día cuenta web + IA juntas.
+15p. Diseño: sin texto blanco en oscuro, sin `px` en `font-size` de la tarjeta, sin scroll horizontal a 390 y 1366 px, y no tapa el botón sticky (Playwright).
 15h. Con el precio de menos de 24 h no hay `fetch` automático; el botón «Actualizar precios» sí consulta.
 15i. Se respeta el tope de 12 consultas por día del cliente.
 15j. La etiqueta incluye el dominio y nunca dice «precio para tus fechas».

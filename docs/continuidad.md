@@ -366,3 +366,7 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Por pedido del dueño se consultó a Opus y se siguieron sus recomendaciones: Fase 5 = recomendaciones (Android/iOS = Fase 6); tarjeta dentro de Planear; 3 destinos × 3 lugares; reservados en franja aparte; solo países tildados; refresco en vivo automático si el precio tiene más de 24 h + botón + tope de 12/día.
 - Open source (sección 3c): se queda OSM/Nominatim/OSRM y la búsqueda por `/api/web`; Leaflet y link `geo:` para después; SearXNG, Valhalla y MapLibre no convienen. No existe fuente abierta de precios de Booking/Airbnb: el precio en vivo es «precio publicado visto hoy», no cotización para las fechas.
 - Todas las preguntas resueltas. Falta el visto bueno del dueño (capturas con la tarjeta dentro de Planear) antes de programar.
+
+## 27/11 (noche) — Fase 5: DeepSeek de respaldo y diseño
+- Decisión del dueño: open source ante todo; si no hay alternativa abierta real, DeepSeek (con crédito que carga él) de forma provisoria. Spec sección 3d: DeepSeek solo lee los resultados de `/api/web` y saca monto + dominio; nunca inventa ni recuerda precios; etiqueta «leído por IA, a confirmar»; por `/api/ia` existente; revisar cuando haya alternativa abierta.
+- Diseño (sección 3e): se reutiliza «Cristal» (tokens y clases actuales, claro/oscuro, texto nunca blanco en oscuro, `rem`, sin tapar el botón sticky; en compu va abajo a todo el ancho en Planear). Capturas reales y visto bueno antes de programar.
