@@ -525,7 +525,8 @@ async function vincular(req, env, url, ctx, r) {
       env.DB.prepare("INSERT INTO vinculos (gh, u, creado) VALUES (?, ?, ?)").bind(s.gh, u, ahora),
       env.DB.prepare("DELETE FROM sesiones WHERE th = ?").bind(await sha(vieja)),
     ]);
-  } catch {
+  } catch (e) {
+    if (!/UNIQUE|constraint/i.test(String(e && e.message))) return r({ code: "error" }, 503); // un fallo de D1 no es "codigo ya vinculado"
     const g = await env.DB.prepare("SELECT 1 AS x FROM vinculos WHERE gh = ?").bind(s.gh).first();
     return r({ code: g ? "ya_vinculado" : "codigo_ya_vinculado" }, 409);
   }
