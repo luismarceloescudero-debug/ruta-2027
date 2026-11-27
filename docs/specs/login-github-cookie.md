@@ -1,6 +1,6 @@
 # Login con GitHub + cookie de sesión («recordar este dispositivo»)
 
-Estado: **spec del 27/11/2026. SIN código de la app.** Decisión del dueño (27/11): combinar (1) cookie segura puesta por el
+Estado: **spec del 27/11/2026. F0 (tests) y F1 (Worker, sesiones sin GitHub) hechas el 27/11; F2-F5 pendientes.** Decisión del dueño (27/11): combinar (1) cookie segura puesta por el
 Worker y (3) «Entrar con GitHub», dejando el código de 26 letras como **llave de rescate**. El QR de un solo uso queda para después.
 Falta: visto bueno del dueño a este spec y la ficha `decision-del-dueno` (sección 12) antes de cualquier fase de código.
 
@@ -149,7 +149,7 @@ aceptado exactamente igual que hoy (§9). La app siempre deja a la vista «Entra
 - **¿Por qué Lax y no Strict?** El pase se usa en pedidos del mismo sitio (`fetch` a `/api/*`), donde Strict también serviría; pero
   Lax no cambia la seguridad real porque las escrituras exigen además el chequeo de §8, y Strict puede hacer que la **primera**
   carga desde un enlace (WhatsApp, mail) se vea «sin sesión». Se documenta y se deja Lax.
-- **Tabla** `sesiones(th TEXT PK, gh INTEGER NOT NULL, u TEXT, creada INTEGER, ultimo INTEGER, vence INTEGER)`.
+- **Tabla** `sesiones(th TEXT PK, gh INTEGER NOT NULL, u TEXT, creada, ultimo, vence, emitida, rota, ua, red)` (F1: `emitida` = cuándo se emitió este token; `rota` = cuándo se reemplazó, la fila rotada se **conserva** hasta 30 días para poder detectar el reuso y el cron la purga; `ua`/`red` = huella corta del navegador y la red /64 que rotó). La cookie tiene siempre 43 caracteres (32 bytes en base64url); cualquier otra forma se ignora sin consultar D1. `salir` borra la cadena completa (token rotado + sucesor).
 - **Sesión pendiente** (sin `u`): `vence = ahora + 30 min`, sin deslizar ni rotar y sin contar para el tope de 10. Al vincular se emite una sesión **nueva** (token nuevo, `creada = ahora`) y se borra la pendiente.
 - **Vencimiento** (sesión completa): `vence = ahora + 90 días de inactividad`, hasta un tope absoluto de 400 días desde `creada`. Al usarla se
   extiende (deslizante) **como máximo una vez por día** (evita una escritura a D1 por pedido).
