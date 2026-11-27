@@ -23,10 +23,12 @@ queda aparte (guía de prueba del APK). Ver pregunta P1.
 ## 2. Objetivo
 
 Que, con las fechas y el presupuesto ya cargados en Planear, la app le muestre al dueño **qué destinos de sus lugares
-guardados le convienen ahora**, con el motivo de cada uno, **sin gastar IA ni red** y en menos de 100 ms.
+guardados le convienen ahora**, con el motivo de cada uno y **con precios reales y actualizados** (decisión del dueño
+27/11: «siempre preferir datos reales, en vivo o con demora; si se precarga, que se actualice en el momento»).
+La tarjeta sale al instante con lo guardado (cada precio con su fecha) y **se refresca sola con precios en vivo**.
 
 En palabras simples: hoy hay que pedirle a la IA que arme el viaje. Esto es la lista corta de «mirá, de lo que ya
-guardaste, esto entra en tus fechas y en tu plata», instantánea y gratis.
+guardaste, esto entra en tus fechas y en tu plata», que se ve al instante y después se corrige con precios de hoy.
 
 ## 3. Alcance propuesto (a confirmar, ver preguntas)
 
@@ -52,13 +54,40 @@ guardaste, esto entra en tus fechas y en tu plata», instantánea y gratis.
 5. **Estado**: `reservado` sube (ya está comprometido; se muestra primero con «reservado»), `quiero` normal.
 6. Desempate: más lugares `quiero` en el destino, luego orden alfabético (resultado estable).
 
+## 3b. Datos en vivo (decisión del dueño, 27/11)
+
+Regla: **un precio nunca se muestra como actual si no lo es.** Cada precio lleva su etiqueta: «de hoy 14:05» (en vivo),
+«hace 3 h» (caché) o «guardado el 12/10» (precarga vieja).
+
+1. **Al instante** (0 red): se calcula con los precios guardados, cada uno con su fecha de carga.
+2. **Después, en segundo plano**: para los destinos mostrados (máx. 3) se piden precios actuales por `/api/web` (Tavily, ya
+   existente, con caché KV de 1 h y tope diario `WEB_TOPE_DIA`) y se recalcula. Manda el precio en vivo; si falla o no hay
+   resultado, queda el guardado **marcado como viejo**, nunca escondido.
+3. Un precio en vivo solo se acepta si pasa `fueraDeZona` y `safeUrl` y trae un monto legible (nada de inventar).
+4. El precio en vivo hallado se **guarda con fecha** (precarga que se actualiza al abrir): la próxima vez sale al instante
+   y se vuelve a refrescar.
+5. Costo: pocas consultas por vista y respetan el tope diario. Si se agota, la tarjeta sigue con los guardados y lo dice.
+6. ¿Cambia el Worker? Probablemente no (se reutiliza `/api/web`). Si hiciera falta, redeploy ANTES del merge.
+
+### Presupuesto que no alcanza (decisión del dueño)
+
+- Si **ningún** destino entra en el monto: **«No hay propuestas para $800.000»**, con el mínimo real («lo más barato hoy:
+  $1.050.000 en Luján de Cuyo, de hoy 14:05») y un botón **«Probar con $1.050.000»** que carga ese monto en Planear y
+  **pide confirmación** antes de cambiarlo.
+- Sin monto cargado: se **propone el mínimo estimado**, marcado «sugerido», y se confirma con un toque (no cambia en silencio).
+- Los que se pasan del monto, habiendo otros que entran, van **al final** con «se pasa por $X».
+- Cada destino lleva su **motivo** en palabras corrientes.
+
 ## 4. Criterio de éxito (medible)
 
 1. Con los datos de muestra de `tests/e2e/recorrido.py` (plan Mendoza, 24–28/03/2027, $800.000), `recomendar` devuelve
    solo destinos de Cuyo cercanos; **ningún** `visitado`, `tip` ni fuera de zona.
 2. Mismo `S.places`+`S.plan` → **misma salida** (determinista, orden estable).
-3. Tiempo: 455 lugares reales (volumen del dueño) en **< 100 ms** (test con tope generoso de 500 ms para no ser frágil).
-4. **0 llamadas** a `/api/*`, OSRM, Nominatim o `fetch` al mostrar la tarjeta (el test cuenta `fetch`).
+3. Tiempo: 455 lugares reales (volumen del dueño) en **< 100 ms** el primer pintado (tope de test 500 ms para no ser frágil).
+4. Primer pintado: **0 llamadas** de red. Refresco: **como máximo 3** consultas a `/api/web` por vista, sin bloquear la
+   pantalla; si fallan, sigue con los precios guardados marcados con su fecha (el test cuenta `fetch`).
+4b. Ningún precio se muestra sin etiqueta de frescura; un precio en vivo reemplaza al guardado y queda guardado con fecha.
+4c. Si nada entra: «No hay propuestas para $X», mínimo estimado y botón; el monto no cambia sin confirmación.
 5. Cobertura de la tarjeta en celular 390×844 y compu 1366×768: sin scroll horizontal, sin errores de consola.
 6. La suite sigue en verde (hoy 173) + los tests nuevos de la sección 6.
 
@@ -67,8 +96,9 @@ guardaste, esto entra en tus fechas y en tu plata», instantánea y gratis.
 - Todo link pasa por `safeUrl()` antes de guardarse o mostrarse (los lugares traen `link`).
 - Todo texto que entra a `innerHTML` pasa por `esc()` (nombre, localidad, motivos, moneda). Test de veneno como
   `esc-vistas.test.js`, con control de mutación.
+- Los precios en vivo entran por `/api/web` (ya filtrado); el cliente no llama a buscadores nuevos (la CSP no cambia).
 - Sin claves en el cliente. Sin dependencias nuevas (`package.json` de la raíz sigue siendo solo de tests).
-- Sin cambios en `worker/worker.js` (así no hay redeploy ni riesgo en producción).
+- Idealmente sin cambios en `worker/worker.js` (se reutiliza `/api/web`); si hay que tocarlo, redeploy antes del merge.
 - Nunca se inventa un precio, una distancia ni una ciudad: sin dato, se dice «sin dato».
 - No se modifica ni borra ningún dato guardado (solo lectura de `S.places`).
 - `index.html` sigue siendo un solo archivo y los datos nunca salen del dispositivo para esta función.
@@ -92,7 +122,13 @@ Archivo previsto: `tests/js/recomendar.test.js`.
 12. Rendimiento: 455 lugares < 500 ms.
 13. Veneno: HTML/comillas en nombre, localidad, moneda y nota → ninguna etiqueta en la vista (con mutación de `esc()`).
 14. Veneno: `link` con `javascript:` no se renderiza (`safeUrl`).
-15. Cero `fetch` al calcular y renderizar.
+15. Primer pintado sin `fetch`; el refresco hace como máximo 3 y no bloquea.
+15b. Con `fetch` simulado que devuelve un precio de hoy: reemplaza al guardado, queda con fecha y la etiqueta dice «de hoy».
+15c. Con `fetch` caído o tope diario agotado: se ven los guardados con «guardado el …», sin error en pantalla.
+15d. Precio en vivo con monto ilegible o de otro país: se descarta y queda el guardado.
+15e. Ningún destino entra: «No hay propuestas para $X», mínimo y botón; el monto no cambia sin confirmar.
+15f. Sin monto cargado: propone el mínimo «sugerido»; confirmar lo guarda, ignorar no cambia nada.
+15g. Los que se pasan del monto van al final con «se pasa por $X».
 16. Catálogo vacío / un solo lugar / todos visitados → mensaje vacío claro, sin excepción.
 17. Fechas invertidas (`hasta < desde`) o 0 noches → `{estado:"fechas_invalidas"}`.
 18. Un doc corrupto (campos `null`, `nombre` numérico) no rompe la lista.
@@ -130,18 +166,18 @@ límite). Si el dueño quiere, se re-verifica antes de construir.
 Idea transversal tomada: **mostrar siempre el porqué** de cada sugerencia (distancia, plata, fecha). Descartada: una
 puntuación numérica visible («87 %»), porque no explica nada y se discute.
 
-## 9. Preguntas abiertas para el dueño
+## 9. Preguntas para el dueño (P5, P7 y P8 resueltas el 27/11)
+
+- **P9 (nueva).** Los precios en vivo gastan el tope diario de búsquedas (`WEB_TOPE_DIA`=60). ¿Refresco automático la primera vez del día y manual después («Actualizar precios»)? Propuesta: sí.
 
 - **P1.** ¿«Fase 5» son las recomendaciones (este spec) o Android/iOS? Este spec asume recomendaciones.
 - **P2.** ¿Dónde se ve? Propuesta: tarjeta arriba de **Lugares**. Alternativa: dentro de **Planear** debajo de las fechas.
 - **P3.** ¿Cuántos destinos mostrar? Propuesta: 3 destinos × 3 lugares.
 - **P4.** ¿Los `reservado` van primero, o se muestran aparte («Ya reservado») para no mezclarlos?
-- **P5.** Si no entra en la plata, ¿se oculta, o se muestra marcado «se pasa por $X»? Propuesta: marcado, al final.
+- **P5.** RESUELTA 27/11: se muestra al final con «se pasa por $X»; si nada entra, «No hay propuestas para $X» + mínimo + botón de confirmar.
 - **P6.** ¿Los destinos fuera de Argentina entran por defecto? Propuesta: solo los países tildados en Planear.
-- **P7.** ¿Se acepta que sea **solo con reglas** (gratis, instantáneo, sin IA) en esta fase, y que «sugerir con IA» quede
-  para una fase posterior? Propuesta: sí.
-- **P8.** ¿Querés que la tarjeta tenga texto de «por qué» en lenguaje corriente («está a 4 h, entra en tu plata y es finde
-  largo»)? Propuesta: sí.
+- **P7.** RESUELTA 27/11: NO es solo con reglas. Datos reales: al instante con lo guardado (con fecha) y refresco en vivo por `/api/web`. «Sugerir con IA» queda para después.
+- **P8.** RESUELTA 27/11: sí, con motivos en palabras corrientes.
 
 ## 10. Fuentes
 
