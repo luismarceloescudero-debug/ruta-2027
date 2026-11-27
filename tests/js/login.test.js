@@ -18,7 +18,7 @@ const cargarWorker = () => cargarModulo().then((m) => m.default);
 // Marca de fase pendiente (ver arriba). F1 = sesiones sin GitHub (se saca la marca al hacerse).
 const pend = (fase) => (process.env.LOGIN_ESTRICTO ? {} : { todo: "pendiente " + fase });
 const F1 = {};
-const F2 = pend("F2");
+const F2 = {};
 
 const DIA = 86400e3;
 const CLAVE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", OTRA = "BCDEFGHIJKLMNOPQRSTUVWXYZA";
@@ -538,4 +538,78 @@ test("T19: tope por red en /auth/github/login y en /auth/vincular -> 429", F2, a
   const estados = [];
   for (let i = 0; i < 3; i++) estados.push((await vincular()).status);
   assert.equal(estados[2], 429, estados.join(","));
+});
+
+test("F2 login: redirige a GitHub con client_id, redirect_uri fijo, state, PKCE S256, sin scope; guarda solo hashes", F2, async () => {
+  const w = await cargarWorker(), env = envGH({ GITHUB_CLIENT_ID: "cid-de-prueba" });
+  const i = await iniciar(w, env);
+  assert.equal(i.r.status, 302);
+  assert.equal(i.loc.origin + i.loc.pathname, "https://github.com/login/oauth/authorize");
+  assert.equal(i.loc.searchParams.get("client_id"), "cid-de-prueba");
+  assert.equal(i.loc.searchParams.get("redirect_uri"), CANON + "/auth/github/callback");
+  assert.equal(i.loc.searchParams.get("code_challenge_method"), "S256");
+  assert.ok(i.loc.searchParams.get("code_challenge") && !i.loc.searchParams.has("scope"));
+  assert.equal(i.loc.searchParams.get("allow_signup"), "false");
+  const sc = i.r.headers.get("set-cookie");
+  assert.match(sc, /^__Host-r27_o=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/);
+  const f = await env.DB.prepare("SELECT * FROM oauth_estados").first();
+  assert.equal(f.sh, await sha(i.state));
+  assert.equal(f.nh, await sha(i.nonce));
+  assert.ok(!JSON.stringify(f).includes(i.state) && !JSON.stringify(f).includes(i.nonce));
+  assert.equal(b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f.verif))), i.loc.searchParams.get("code_challenge"), "challenge = S256(verifier)");
+});
+const b64 = (buf) => Buffer.from(buf).toString("base64url");
+
+test("T30 (login): host no canonico redirige al canonico; cross-site se rechaza; mas de 500 estados vivos = 429", F2, async () => {
+  const w = await cargarWorker(), env = envGH();
+  const r = await w.fetch(new Request("https://otro.test/auth/github/login", { headers: { "sec-fetch-site": "none" } }), env);
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), CANON + "/auth/github/login");
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_estados").first()).n, 0, "no gasta estado");
+  const x = await w.fetch(new Request(CANON + "/auth/github/login", { headers: { "sec-fetch-site": "cross-site" } }), env);
+  assert.equal(x.status, 403);
+  assert.equal(x.headers.get("set-cookie"), null);
+  for (let n = 0; n < 500; n++) await env.DB.prepare("INSERT INTO oauth_estados (sh, verif, nh, vence) VALUES (?, 'v', 'n', ?)").bind("s" + n, Date.now() + 60e3).run();
+  assert.equal((await iniciar(w, env)).r.status, 429);
+});
+
+test("T29/T6 (callback): cancelado borra el nonce; GitHub 5xx = github_caido; la sesion nace pendiente sin vinculo y completa con vinculo", F2, async () => {
+  const w = await cargarWorker(), env = envGH();
+  const c = await w.fetch(new Request(CANON + "/auth/github/callback?error=access_denied&error_description=<script>"), env);
+  assert.equal(destino(c), "/?login=cancelado");
+  assert.match(c.headers.get("set-cookie"), /__Host-r27_o=; .*Max-Age=0/);
+  const gh = githubFalso();
+  try {
+    const r = await volver(w, env, await iniciar(w, env));
+    assert.equal(destino(r), "/?login=vincular");
+    assert.equal((await env.DB.prepare("SELECT u FROM sesiones").first()).u, null);
+    await env.DB.prepare("INSERT INTO vinculos (gh, u, creado) VALUES (?, ?, ?)").bind(GH, await hashDe(CLAVE), Date.now()).run();
+    const r2 = await volver(w, env, await iniciar(w, env));
+    assert.equal(destino(r2), "/");
+    const tok = tokenDe(r2);
+    assert.equal((await pedir(w, env, "/api/datos", { token: tok, host: CANON })).status, 200);
+    assert.ok(gh.llamadas.some((l) => l.url === "https://api.github.com/user" && l.init.headers.authorization === "Bearer tok_falso"));
+    assert.ok(gh.llamadas.some((l) => l.init.method === "DELETE" && /applications\/id-falso\/token$/.test(l.url)), "revoca el token de GitHub");
+    const filas = JSON.stringify((await env.DB.prepare("SELECT * FROM sesiones").all()).results) + JSON.stringify((await env.DB.prepare("SELECT * FROM vinculos").all()).results);
+    assert.ok(!filas.includes("tok_falso"), "el token de GitHub no se guarda");
+  } finally { gh.restaurar(); }
+});
+
+test("T25/T26: dos vincular a la vez del mismo gh -> gana uno; rechazos: sin x-r27, sesion completa, pendiente vencida, un u en vez del codigo", F2, async () => {
+  const w = await cargarWorker(), env = envGH({ GITHUB_PERMITIDOS: GH + "," + GH2 });
+  const op = { metodo: "POST", clave: CLAVE, host: CANON, h: { ...CSRF_OK, origin: CANON, "x-r27": "1" } };
+  const p1 = await sembrar(env, { u: null, vence: Date.now() + 30 * 60e3 }), p2 = await sembrar(env, { u: null, vence: Date.now() + 30 * 60e3 });
+  const [a, b] = await Promise.all([pedir(w, env, "/auth/vincular", { ...op, token: p1 }), pedir(w, env, "/auth/vincular", { ...op, token: p2 })]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM vinculos").first()).n, 1);
+  const q = await sembrar(env, { gh: GH2, u: null, vence: Date.now() + 30 * 60e3 });
+  const sinCsrf = await pedir(w, env, "/auth/vincular", { metodo: "POST", clave: OTRA, token: q, host: CANON, h: { origin: CANON, "sec-fetch-site": "same-origin" } });
+  assert.equal(sinCsrf.status, 403);
+  const conU = await pedir(w, env, "/auth/vincular", { ...op, token: q, clave: await hashDe(OTRA) });
+  assert.equal(conU.status, 400);
+  const completa = await sembrar(env, { gh: GH2 });
+  assert.equal((await pedir(w, env, "/auth/vincular", { ...op, token: completa, clave: OTRA })).status, 409);
+  const vencida = await sembrar(env, { gh: GH2, u: null, vence: Date.now() - 1000 });
+  assert.equal((await pedir(w, env, "/auth/vincular", { ...op, token: vencida, clave: OTRA })).status, 401);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM vinculos").first()).n, 1, "ningun rechazo vinculo nada");
 });
