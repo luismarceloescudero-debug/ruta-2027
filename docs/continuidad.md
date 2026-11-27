@@ -345,3 +345,10 @@ gratuitos de Workers AI contra DeepSeek Flash y Pro y fijar el modelo; 7) merge 
 5. Los datos del usuario viven en su celular y en D1; revertir codigo no los borra. Si el cambio toco el esquema de D1, no hay vuelta automatica: avisar al dueño antes.
 Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no aplica (un solo usuario, sin feature flags).
 
+
+## 27/11 — Fase 5 (recomendaciones): spec escrito, ESPERANDO visto bueno del dueño
+
+- Spec: `docs/specs/fase5-recomendaciones.md` (objetivo, criterio medible, invariantes `safeUrl`/`esc`/sin claves/sin dependencias, 18 tests en lista, casos borde, REA de Wanderlog/TripIt/Google Travel/Polarsteps/Roadtrippers y 8 preguntas abiertas P1-P8).
+- Propuesta: tarjeta «Para tus fechas» arriba de Lugares, solo reglas (sin IA ni red), función pura `recomendar()`. Capturas antes/después (maqueta) en `evidencia/fase5/` (fuera de git).
+- Ojo: la continuidad del 16/11 llamaba «Fase 5» a Android/iOS; las notas del 24/11 la llaman recomendaciones. Se tomó lo segundo (pregunta P1).
+- NO hay código de la app. No empezar a programar hasta que el dueño conteste las preguntas. El REA se hizo de memoria, sin verificar en vivo.
