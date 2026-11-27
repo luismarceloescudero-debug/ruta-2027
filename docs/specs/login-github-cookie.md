@@ -67,7 +67,7 @@ Rutas nuevas (todas bajo `/auth/`, atendidas **antes** de la caída a `index.htm
 | `/auth/github/callback` | GET | vuelve GitHub; crea la sesión |
 | `/auth/vincular` | POST | vinculación **única** (sección 6) |
 | `/auth/sesion` | GET | «¿tengo sesión? ¿vinculada?» (sin datos personales) |
-| `/auth/salir` | POST | cierra **esta** sesión |
+| `/auth/salir` | POST (GET = `405`, anti logout-CSRF) | cierra **esta** sesión |
 | `/auth/salir-todas` | POST | cierra todas las sesiones de ese usuario |
 
 ### 4.1 `GET /auth/github/login`
@@ -75,8 +75,9 @@ Rutas nuevas (todas bajo `/auth/`, atendidas **antes** de la caída a `index.htm
 1. Si falta `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` o `LOGIN_GITHUB="no"` → `503 {code:"login_no_configurado"}` (HTML mínimo
    si es navegación: vuelve a `/?login=config`).
 2. Tope por red: `usoHoy(env, "auth:"+hash(red /64))` > `AUTH_TOPE_DIA` (30) → `429` (reutiliza `redIP` y la tabla `ia_uso`).
-3. Genera `state` (32 bytes aleatorios, base64url), `verifier` (PKCE, 32 bytes) y `nonce` (32 bytes).
-4. Guarda en D1 `oauth_estados(sh = SHA-256(state), verif, nh = SHA-256(nonce), vence = ahora + 10 min)`. Nunca guarda `state` en claro.
+3. Si el host del pedido no es el canónico (`ruta-2027.mescudero.workers.dev`), redirige al login en el host canónico (el nonce `__Host-` es por host y el callback fallaría). Pide `Sec-Fetch-Site` = `same-origin` o `none` (un `<img src="/auth/github/login">` ajeno no gasta el tope ni pisa el nonce de nadie).
+3b. Genera `state` (32 bytes aleatorios, base64url), `verifier` (PKCE, 32 bytes) y `nonce` (32 bytes).
+4. Antes de insertar borra las vencidas (`DELETE … WHERE vence < ?`) y, si hay más de 500 filas vivas, responde `429` (el tope por red se evade rotando IP; este es el tope global). Guarda en D1 `oauth_estados(sh = SHA-256(state), verif, nh = SHA-256(nonce), vence = ahora + 10 min)`. Nunca guarda `state` en claro.
 5. Responde `302` a `https://github.com/login/oauth/authorize` con `client_id`, `redirect_uri` **fijo**
    (`https://ruta-2027.mescudero.workers.dev/auth/github/callback`, nunca tomado del pedido), `state`, `code_challenge`
    (S256 del verifier), `code_challenge_method=S256`, **sin `scope`** (solo identidad pública; no pedimos email ni repos) y
@@ -95,11 +96,11 @@ Cada falla = `302` a `/?login=<código>` (nunca se refleja texto de GitHub ni de
    usado = **replay**) → `estado_invalido`. Después de este punto el `state` ya no sirve nunca más.
 4. La cookie `__Host-r27_o` tiene que existir y su SHA-256 = `nh`, si no → `estado_invalido`.
 5. Intercambio: `POST https://github.com/login/oauth/access_token` (Accept JSON, `client_id`, `client_secret`, `code`,
-   `redirect_uri`, `code_verifier`), `AbortSignal.timeout(10000)`. Timeout / red / 5xx → `github_caido`. Respuesta con
+   `redirect_uri`, `code_verifier`), `AbortSignal.timeout(10000)`. Si ya existía una cookie `__Host-r27_s`, se **ignora** (nunca se reutiliza su token: sin fijación de sesión). Timeout / red / 5xx → `github_caido`. Respuesta con
    `error` (code ya usado o vencido) o sin `access_token` → `estado_invalido`.
 6. Lectura de identidad: `GET https://api.github.com/user` con `Authorization: Bearer <token>` (timeout 10 s). Se toma **solo
    `id` numérico** (entero positivo, `Number.isSafeInteger`). **Nunca** `login`, nombre, email ni avatar: el `login` se puede
-   cambiar y reasignar a otra persona; el `id` no. El token de GitHub se descarta en seguida: **no se guarda en ningún lado**.
+   cambiar y reasignar a otra persona; el `id` no. El token de GitHub se descarta en seguida (no se guarda) y se **revoca** en GitHub (`DELETE /applications/{client_id}/token`, best-effort, con timeout).
 7. `id` ∉ `GITHUB_PERMITIDOS` → `no_permitido` (no se crea nada; no se dice si el id existe en alguna lista).
 8. Busca `vinculos(gh)`:
    - **hay vínculo** → `u` = el del vínculo → crea sesión **completa**.
@@ -112,7 +113,7 @@ Podés entrar con tu código», `config` «El ingreso con GitHub todavía no est
 
 ## 5. Lista de permitidos (por id numérico)
 
-- Secreto del Worker `GITHUB_PERMITIDOS`: ids numéricos de GitHub separados por coma (mismo estilo que `IA_USUARIOS` y la función
+- Secreto del Worker `GITHUB_PERMITIDOS`: ids numéricos de GitHub (sin ceros a la izquierda; se normaliza con `String(Number(x))` en ambos lados) separados por coma (mismo estilo que `IA_USUARIOS` y la función
   `permitidos(env)`, con su propio parser: solo `^\d{1,12}$`; cualquier otra cosa se ignora).
 - **Sin lista (o vacía) = nadie entra** (cerrado por defecto, igual que la IA).
 - Se revisa en **dos** momentos: en el callback y **en cada pedido con cookie** (en memoria, sin costo). Sacar un id de la lista
@@ -126,10 +127,10 @@ Problema: los datos están bajo `u = hash(código)`. GitHub no conoce ese códig
 2. La app (que ya tiene el código en `localStorage`, o lo pega el dueño) muestra primero cuántos lugares y viajes tiene ese código
    (con `GET /api/datos` y el header, camino que ya existe) y pide confirmar. Evita vincular un código con un error de tipeo (daría
    una cuenta vacía).
-3. `POST /auth/vincular` con `Authorization: Clave <código>` + cookie de sesión pendiente + cabecera anti-CSRF (§8). El Worker:
+3. `POST /auth/vincular` con `Authorization: Clave <código>` + cookie de sesión pendiente. **No usa `usuario()`**: lee la cookie para sacar `gh` y el header para sacar el código; acepta solo el código en texto, **nunca un `u` ya calculado** (el `u` se ve como `id` en `/api/estado`: si se aceptara, alcanzaría para tomar la cuenta). Exige **siempre** `x-r27: 1` y `Sec-Fetch-Site: same-origin` (la exención del header «Clave» de §8 no aplica acá). El Worker:
    `claveValida` → `u`; verifica que la sesión sea pendiente y de un `gh` permitido; hace
    `INSERT INTO vinculos (gh, u, creado) VALUES (?, ?, ?)` con `gh` **PRIMARY KEY** y `u` **UNIQUE** (lo garantiza la base, no el
-   código: sin carreras).
+   código: sin carreras); el `INSERT` en `vinculos` y el alta de la sesión nueva van en un solo `env.DB.batch([...])`.
 4. Éxito → la sesión pasa a completa (`UPDATE sesiones SET u = ?`) y se **rota el token** (§7). Responde `{ok:true}`.
 5. **Una sola vez**: si `gh` ya tiene vínculo → `409 {code:"ya_vinculado"}`; si `u` ya está vinculado a otro `gh` →
    `409 {code:"codigo_ya_vinculado"}`. Cambiar un vínculo (cuenta nueva de GitHub, código nuevo) **no** se hace desde la app:
@@ -149,10 +150,11 @@ aceptado exactamente igual que hoy (§9). La app siempre deja a la vista «Entra
   Lax no cambia la seguridad real porque las escrituras exigen además el chequeo de §8, y Strict puede hacer que la **primera**
   carga desde un enlace (WhatsApp, mail) se vea «sin sesión». Se documenta y se deja Lax.
 - **Tabla** `sesiones(th TEXT PK, gh INTEGER NOT NULL, u TEXT, creada INTEGER, ultimo INTEGER, vence INTEGER)`.
-- **Vencimiento**: `vence = ahora + 90 días de inactividad`, hasta un tope absoluto de 400 días desde `creada`. Al usarla se
+- **Sesión pendiente** (sin `u`): `vence = ahora + 30 min`, sin deslizar ni rotar y sin contar para el tope de 10. Al vincular se emite una sesión **nueva** (token nuevo, `creada = ahora`) y se borra la pendiente.
+- **Vencimiento** (sesión completa): `vence = ahora + 90 días de inactividad`, hasta un tope absoluto de 400 días desde `creada`. Al usarla se
   extiende (deslizante) **como máximo una vez por día** (evita una escritura a D1 por pedido).
 - **Rotación**: al vincular, y cada 30 días de uso, se emite un token nuevo y la cookie nueva; el token viejo queda válido 2 minutos
-  (para dos pestañas que pidan a la vez) y luego se borra. Un token robado y ya rotado deja de servir.
+  (para dos pestañas que pidan a la vez) y luego se borra. Un token robado y ya rotado deja de servir. **Detección de reuso**: si llega un token rotado **fuera** de la gracia, se asume robo y se borran **todas** las sesiones de ese `gh`; la gracia solo vale para el mismo `User-Agent` y la misma red /64.
 - **Cierre de sesión**: `POST /auth/salir` borra la fila y devuelve la cookie con `Max-Age=0`. `POST /auth/salir-todas` borra todas las
   filas del mismo `gh` (botón «Cerrar sesión en todos mis dispositivos»). Revocar = borrar fila; el token ya no vale **en el
   acto**. Tope de 10 sesiones por `gh`: al crear la 11ª se borra la más vieja.
@@ -176,10 +178,11 @@ porque el `u` es el mismo hash. Una sesión **pendiente** (sin `u`) en `/api/dat
 
 - **CSRF** (solo importa para pedidos que llegan con cookie; con header «Clave» no hay problema porque el navegador no lo manda solo):
   cualquier `POST/PUT/DELETE` autenticado por cookie debe cumplir las **tres**:
+  (en `POST/PUT/DELETE`, `Sec-Fetch-Site: none` NO vale; `Origin: null` = 403; si faltan `Origin` y `Sec-Fetch-Site`, se exige `x-r27`.)
   (a) cabecera propia `x-r27: 1` (no es «simple» → un formulario de otro sitio no puede mandarla y un `fetch` de otro sitio
   dispara un preflight que el Worker **no** autoriza);
   (b) si viene `Origin`, igual al origen del Worker (`new URL(req.url).origin`);
-  (c) si viene `Sec-Fetch-Site`, es `same-origin` o `none`. Si falla algo → `403 {code:"csrf"}`.
+  (c) si viene `Sec-Fetch-Site`, es `same-origin` (`none` solo se acepta en GET). Si falla algo → `403 {code:"csrf"}`.
   Además `SameSite=Lax` frena el envío de la cookie en `POST` entre sitios. Tres capas a propósito.
 - **GET con cookie**: solo lecturas JSON con `cache-control: no-store`; sin CORS, otro sitio no puede leer la respuesta.
 - **CORS**: el Worker **no** manda `Access-Control-Allow-*` nunca (hoy tampoco). Se agrega un test que lo exige para `/api/*` y `/auth/*`.
@@ -194,7 +197,7 @@ porque el `u` es el mismo hash. Una sesión **pendiente** (sin `u`) en `/api/dat
 - **Redirección abierta**: el único destino posible después del login es `/` (o `/?login=…`). Nada de `?volver=` libre.
 - **Cabeceras**: las respuestas de `/auth/*` llevan `cache-control: no-store`, `referrer-policy: no-referrer` y
   `x-content-type-options: nosniff`.
-- **Logs**: no se escribe ni `code`, ni `state`, ni token, ni cookie en ningún `console.*` ni en la respuesta.
+- **Logs**: verificar en `wrangler.toml` que `observability` no registre el query string de `/auth/github/callback` (`code` y `state` son de un solo uso, riesgo chico). No se escribe ni `code`, ni `state`, ni token, ni cookie en ningún `console.*` ni en la respuesta.
 
 ## 9. Compatibilidad (invariante principal)
 
@@ -236,7 +239,7 @@ toca la red real ni un secreto real.
 | T11 | `POST /auth/salir` revoca: el mismo token después → `401`; `salir-todas` revoca todas | idem |
 | T12 | sacar el id de `GITHUB_PERMITIDOS` mata la sesión existente en el siguiente pedido | idem |
 | T13 | `Set-Cookie`: `__Host-`, `HttpOnly`, `Secure`, `Path=/`, `SameSite=Lax`, sin `Domain`, `Max-Age` ≤ 34 560 000 (C6) | idem |
-| T14 | CSRF: `PUT /api/datos/x` con cookie y sin `x-r27`, o con `Origin` ajeno, o `Sec-Fetch-Site: cross-site` → `403 csrf`; con header «Clave» no se exige | idem |
+| T14 | CSRF: `PUT /api/datos/x` con cookie y sin `x-r27`, o con `Origin` ajeno, o `Sec-Fetch-Site: cross-site` → `403 csrf`; con header «Clave» **válido** no se exige (vale solo si el código es válido, no si el header solo existe) | idem |
 | T15 | rotación: tras 30 días el token viejo sigue 2 min y luego `401`; el nuevo sirve | idem |
 | T16 | sesión vencida (inactividad > 90 d o > 400 d absolutos) → `401`; el cron la borra | idem |
 | T17 | en D1 solo se guarda `SHA-256(token)` y `SHA-256(state)`, nunca el valor en claro | idem |
@@ -246,6 +249,12 @@ toca la red real ni un secreto real.
 | T21 | C5: ningún `GITHUB_CLIENT_SECRET`, id numérico real ni token en `index.html`, `worker.js`, `docs/` ni `tests/` (patrones, con control que lo detecta) | (guardia) |
 | T22 | cliente: con sesión por cookie y `localStorage` vacío, `fueraDeClaude()` NO queda en «sin clave» y `apiFetch` no manda `Authorization` vacío (cargar el script sin DOM como `esc-vistas.test.js`) | idem |
 | T23 | cliente: los textos de error pasan por `esc()` (extender `esc-vistas.test.js` con un `?login=<img onerror>`) | idem |
+| T25 | vínculo y sesión se actualizan de forma atómica; dos `vincular` concurrentes (mismo `gh` o mismo `u`) → solo uno gana. Usar `node:sqlite` real para T9, T15 y T25 (la `dbFalsa()` no prueba `PRIMARY KEY`/`UNIQUE`) | idem |
+| T26 | `vincular` rechazado: sin `x-r27`, con sesión completa, con pendiente vencida, con `u` en vez de código, con código válido de otro `gh` | idem |
+| T27 | reuso de token rotado fuera de gracia revoca todas las sesiones del `gh`; el tope de 10 sesiones borra la más vieja; la pendiente vence a 30 min y no cuenta | idem |
+| T28 | cookie malformada, duplicada o de más de 512 caracteres se ignora; header `Authorization` inválido con cookie válida cae a la cookie (no da 401) | idem |
+| T29 | `/auth/*` responde `405` a métodos no previstos (incluye GET en `salir`); `callback?error=…` borra el nonce; ids con ceros a la izquierda no coinciden | idem |
+| T30 | callback con `code` válido pero `state` de otro navegador no llama a GitHub (extiende T4); login desde host no canónico redirige; `Sec-Fetch-Site: cross-site` en login = rechazo; más de 500 estados vivos = `429` | idem |
 | T24 | e2e (Playwright + Worker de prueba con GitHub falso): C1 y C2 | idem |
 
 Invariantes que no se rompen en ninguna fase: `u` = hash del código (nunca cambia), `usuario()` sin cookie ni header = `null`,
@@ -344,8 +353,22 @@ chat ni en un archivo del repo: solo en Cloudflare (paso C).
 
 ## 15. Revisión de seguridad (agente `security-auditor`)
 
-Ver sección 16 (se completa tras la revisión).
+Revisó el agente integrado `security-auditor` (solo lectura, contrastado con `worker/worker.js`; no leyó `index.html`). Veredicto: **diseño base sólido, 0 hallazgos ALTA**. Ya estaban bien: `state` de un solo uso, nonce ligado al navegador, `redirect_uri` fijo, solo `id` numérico, hash del token en D1, cerrado por defecto.
 
 ## 16. Hallazgos de la revisión y cómo se resolvieron
 
-(pendiente: se completa abajo)
+| # | Gravedad | Hallazgo | Resolución en el spec |
+|---|---|---|---|
+| 1 | MEDIA | la sesión pendiente duraba 400 días | §7: pendiente = 30 min, sin rotar, no cuenta para el tope; al vincular se emite sesión nueva |
+| 2 | MEDIA | rotación sin detección de reuso | §7: token rotado fuera de gracia revoca todas las sesiones del `gh`; gracia solo mismo UA y /64; T27 |
+| 3 | MEDIA | `/auth/vincular` necesita dos credenciales y podía aceptar un `u` | §6: ruta especial sin `usuario()`, solo código en texto, `x-r27` + `same-origin` siempre, `DB.batch`; T25, T26 |
+| 4 | BAJA | CSRF permisivo (`none`, sin cabeceras) | §8: `same-origin` obligatorio en escrituras, `Origin: null` = 403; T14 corregido |
+| 5 | BAJA | `oauth_estados` crece con pedidos anónimos; login por `<img>` ajeno | §4.1: purga al insertar, tope global 500, `Sec-Fetch-Site` en el login; T30 |
+| 6 | BAJA | ids de la lista comparados como texto | §5: normalizar con `String(Number(x))`, sin ceros a la izquierda; T29 |
+| 7 | BAJA | cookies al login/salir; logout-CSRF | §4.2 y tabla de rutas: se ignora la cookie previa, GET en `salir` = 405; T28, T29 |
+| 8 | BAJA | el token de GitHub solo se descartaba | §4.2 paso 6: se revoca en GitHub (best-effort) |
+| 9 | BAJA | logs de Cloudflare con `code`/`state` | §8: verificar `observability` en `wrangler.toml` |
+| 10 | BAJA | `redirect_uri` fijo vs otro hostname | §4.1: redirigir al host canónico; T30 |
+
+Sin pendientes de seguridad abiertos en el spec. Lo que **sigue sin verificarse** (no es del auditor): PKCE en GitHub OAuth Apps,
+comportamiento de cookies en iPhone/PWA/APK y el REA (de memoria). Se prueban en las fases F2 y F4.
