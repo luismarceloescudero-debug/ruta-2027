@@ -405,3 +405,6 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 
 ## 27/11 (noche) — Spec de cuentas reales guardado
 - `docs/specs/cuentas-reales.md`: plan F0-F9 de Opus con los cambios del dueño (Instagram/Facebook: busqueda publica + «Abrir perfil» manual, la app nunca lee Meta por su cuenta; envio desde la app con `mailto:`/`wa.me` y un boton por mensaje; referencias de temporada alta siempre con valor, fecha y enlace a la publicacion). Los hallazgos de aritmetica NO estan verificados: la F0 los prueba. Sin codigo todavia; falta que el dueño cargue 10-15 viajes reales (set dorado).
+
+## 27/11 (noche) — Arreglo: `/auth/salir` ya no se lleva otras sesiones
+- Un test de CI (T11) fallo una vez: `salir` borraba la "cadena" por `gh` + `creada`, y dos sesiones creadas en el mismo milisegundo compartian `creada`, asi que cerrar una cerraba la otra. Reproducido con un test determinista (`T11 estable`) y arreglado: el sucesor se identifica por `emitida = rota` del token anterior. Cambia `worker/worker.js` (lo despliega la CI en el merge).
