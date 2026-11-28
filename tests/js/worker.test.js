@@ -158,17 +158,12 @@ test("/api/ia: tope diario por codigo y errores del modelo", async () => {
   } finally { globalThis.fetch = f; }
 });
 
-test("/api/ia: con imagenes usa Claude si hay clave; con DeepSeek solo avisa y no gasta el tope", async () => {
+test("/api/ia: con imagenes usa Claude si hay clave (Claude gana sobre DeepSeek)", async () => {
   const w = await cargarWorker(), u = await hashDe(CLAVE);
   const img = { type: "image/png", data: "AAAA" };
   const f = globalThis.fetch; const urls = [];
   globalThis.fetch = async (url) => { urls.push(String(url)); return new Response(JSON.stringify({ content: [{ type: "text", text: '{"ok":1}' }] })); };
   try {
-    const db = dbFalsa();
-    const solo = await pedir(w, { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, DB: db }, "/api/ia", { body: { prompt: "x", images: [img] } });
-    assert.equal(solo.status, 422); assert.equal((await solo.json()).code, "sin_imagenes");
-    assert.equal(db.uso.size, 0);
-    assert.equal(urls.length, 0);
     const ambos = await pedir(w, { DEEPSEEK_API_KEY: "k", ANTHROPIC_API_KEY: "a", IA_USUARIOS: u, DB: dbFalsa() }, "/api/ia", { body: { prompt: "x", images: [img] } });
     assert.equal(ambos.status, 200);
     assert.deepEqual(await ambos.json(), { result: { ok: 1 } });
@@ -455,5 +450,63 @@ test("/_publicar rechaza un index.html con <script src> externo", async () => {
       headers: { authorization: "Bearer " + jwt }, body: '<!DOCTYPE html><script src="https://evil/x.js"></script>' }), { SITIO: sitio });
     assert.equal(r.status, 400);
     assert.equal(sitio.m.has("index.html"), false);
+  } finally { globalThis.fetch = f; }
+});
+
+// ---- Lectura de imagenes con DeepSeek (modelo de vision: https://api-docs.deepseek.com/guides/vision) ----
+const IMG = { type: "image/jpeg", data: "QUJD" };
+async function conDeepSeek(respuesta, { env = {}, images = [IMG], prompt = "leé el ticket" } = {}) {
+  const w = await cargarWorker(), u = await hashDe(CLAVE), vistos = [], f = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { vistos.push({ url: String(url), init }); return typeof respuesta === "function" ? respuesta() : new Response(JSON.stringify(respuesta)); };
+  try {
+    const db = dbFalsa();
+    const r = await pedir(w, { DEEPSEEK_API_KEY: "sk-ds", IA_USUARIOS: u, DB: db, ...env }, "/api/ia", { body: { prompt, images } });
+    return { r, vistos, db };
+  } finally { globalThis.fetch = f; }
+}
+test("con imagenes y solo clave de DeepSeek: usa el modelo de vision con bloques image_url en base64", async () => {
+  const { r, vistos } = await conDeepSeek({ choices: [{ message: { content: '{"monto":52000}' } }] });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { result: { monto: 52000 } });
+  assert.equal(vistos.length, 1);
+  assert.equal(vistos[0].url, "https://api.deepseek.com/chat/completions");
+  assert.equal(vistos[0].init.headers.authorization, "Bearer sk-ds");
+  const c = JSON.parse(vistos[0].init.body);
+  assert.equal(c.model, "deepseek-flash", "el modelo de texto (deepseek-chat) no lee imagenes");
+  const bloques = c.messages[0].content;
+  assert.ok(Array.isArray(bloques));
+  assert.equal(bloques[0].type, "text"); assert.match(bloques[0].text, /leé el ticket/); assert.match(bloques[0].text, /JSON válido/);
+  assert.deepEqual(bloques[1], { type: "image_url", image_url: { url: "data:image/jpeg;base64,QUJD" } });
+});
+test("sin imagenes sigue usando el modelo de texto y un contenido de texto simple (nada cambia para el resto)", async () => {
+  const { vistos } = await conDeepSeek({ choices: [{ message: { content: "{}" } }] }, { images: [] });
+  const c = JSON.parse(vistos[0].init.body);
+  assert.equal(c.model, "deepseek-chat"); assert.equal(typeof c.messages[0].content, "string");
+});
+test("el modelo de vision se cambia con IA_MODELO_VISION sin tocar codigo, y IA_MODELO no lo pisa", async () => {
+  const { vistos } = await conDeepSeek({ choices: [{ message: { content: "{}" } }] }, { env: { IA_MODELO_VISION: "otro-vision", IA_MODELO: "texto-x" } });
+  assert.equal(JSON.parse(vistos[0].init.body).model, "otro-vision");
+});
+test("solo se mandan imagenes validas (tipo permitido, datos de texto) y como maximo 5", async () => {
+  const mal = [{ type: "application/pdf", data: "AAAA" }, { type: "image/png", data: 5 }, null, { type: "image/svg+xml", data: "AAAA" }];
+  const { vistos } = await conDeepSeek({ choices: [{ message: { content: "{}" } }] }, { images: [...mal, ...Array(7).fill(IMG)] });
+  const bloques = JSON.parse(vistos[0].init.body).messages[0].content;
+  assert.equal(bloques.filter((b) => b.type === "image_url").length, 5);
+});
+test("si DeepSeek rechaza el pedido con imagenes (400 u otro: el modelo no las lee) responde sin_imagenes, no un error generico", async () => {
+  for (const st of [400, 404, 422]) {
+    const { r } = await conDeepSeek(() => new Response("{}", { status: st }));
+    assert.equal(r.status, 422, "estado " + st); assert.equal((await r.json()).code, "sin_imagenes");
+  }
+  const { r } = await conDeepSeek(() => new Response("{}", { status: 500 }));
+  assert.equal((await r.json()).code, "ia_error", "un 500 sigue siendo un error del servicio");
+});
+test("la lectura de imagenes cuenta contra el tope diario y no se manda nada sin clave de ningun modelo", async () => {
+  const { db } = await conDeepSeek({ choices: [{ message: { content: "{}" } }] });
+  assert.ok(db.uso.size > 0, "gasta el tope diario como cualquier pedido de IA");
+  const w = await cargarWorker(), u = await hashDe(CLAVE), f = globalThis.fetch; let llamadas = 0;
+  globalThis.fetch = async () => { llamadas++; return new Response("{}"); };
+  try {
+    const r = await pedir(w, { IA_USUARIOS: u, DB: dbFalsa() }, "/api/ia", { body: { prompt: "x", images: [IMG] } });
+    assert.equal(r.status, 503); assert.equal(llamadas, 0);
   } finally { globalThis.fetch = f; }
 });
