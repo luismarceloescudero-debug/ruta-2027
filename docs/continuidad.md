@@ -449,3 +449,11 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Tests: los 7 de `cuentas-reales.test.js` ya no estan `todo`. Siete tests de `recomendar.test.js` asumian el costo sin traslado ni comida (ese era el error): se les cambio la expectativa a «costo = alojamiento + actividades + traslado + comida» y a un monto que alcance. Suite: 269 en verde, 1 `todo` (MAPE, sin viajes reales).
 - No tocado a proposito (F2/F4): el costo de recomendar sigue sin filas con origen y fecha; `USD 1,500` (coma de miles en dolares) no se lee bien; el peaje sigue plano.
 - Sigue F2 (`costoViaje` en centavos con filas).
+
+## 28/11 — Cuentas reales F2: una sola cuenta de costo (`costoViaje`)
+
+- `index.html`: `costoViaje(plan, dest, prm)` devuelve filas `{grupo, rubro, cant, unidad, precio, origen, fecha, centavos}`, el total en centavos enteros, el desglose por grupo y `sinTraslado`. La usan `evaluar` y `recomendar` (antes cada uno tenia su cuenta); `ajusteViaje` usa `COSTO_KM(r)`. La formula `consumo/100*nafta` quedo en un solo lugar (hay un test que lo exige). `trasladoARS`/`comidaARS` de F1 se reemplazaron por esto.
+- Reglas: sin precio de alojamiento no hay fila (nunca un 0 inventado); sin km no hay traslado (`null >= 0` es verdadero en JS: un test lo encontro y se corrigio); `origen` y `fecha` ya viajan en cada fila (hoy `supuesto`, `2026-11-12`; F4 los muestra).
+- Cambio de numeros: `recomendar` ahora tambien cobra el cruce de frontera cuando el destino esta en otro pais (antes no, `evaluar` si): una sola cuenta para los dos.
+- Tests: `tests/js/costoviaje.test.js` (fallaban antes del codigo): el auditor independiente coincide en **10.000 casos aleatorios con semilla** (tolerancia 1 ARS, `auditor.js` ahora tambien cubre actividades y la falta de precio/km), propiedades (mas noches no baja el total, mas personas no baja la comida, el orden de las filas no cambia el total), y `evaluar` y `recomendar` dan el mismo costo. `cargar()` de los tests ya no falla si una funcion se pide dos veces. Suite 275 en verde, 1 `todo` (MAPE).
+- Sigue F3 (referencias por cron en el Worker: BCRA, mindicador, IPC; `/api/ref`).
