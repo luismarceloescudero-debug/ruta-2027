@@ -2,7 +2,7 @@
   "base": "https://ruta-2027.mescudero.workers.dev",
   "chequeos": [
     {"nombre": "Pagina principal", "ruta": "/", "tipo_contiene": "text/html", "cuerpo_contiene": "Ruta 2027"},
-    {"nombre": "CSP completa con hash de scripts", "ruta": "/", "cabecera_contiene": {"content-security-policy": "script-src 'self' 'sha256-"}},
+    {"nombre": "CSP completa con hash de scripts", "ruta": "/", "cabecera_contiene": {"content-security-policy": "script-src 'self' 'wasm-unsafe-eval' 'sha256-"}},
     {"nombre": "Cabecera nosniff", "ruta": "/", "cabecera_contiene": {"x-content-type-options": "nosniff"}},
     {"nombre": "Service worker con su tipo", "ruta": "/sw.js", "tipo_contiene": "javascript"},
     {"nombre": "Manifest con su tipo", "ruta": "/manifest.webmanifest", "tipo_contiene": "manifest"},
