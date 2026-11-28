@@ -15,7 +15,9 @@ const RUNS = +process.env.FC_RUNS || 1500;
 
 // ---------- Generadores ----------
 const punto = fc.record({ lat: fc.double({ min: -54.8, max: -22, noNaN: true }), lng: fc.double({ min: -73.5, max: -53.7, noNaN: true }) });
-const nombre = fc.oneof(fc.constantFrom("Mendoza", "Neuquén", "Temuco, Chile", "Bariloche", "Villa Traful", ""), fc.string({ maxLength: 20 }));
+const nombre = fc.oneof(fc.constantFrom("Mendoza", "Neuquén", "Temuco, Chile", "Bariloche", "Villa Traful", ""), // Un lugar que se llama literalmente «NaN», «undefined» o «null» no es una fuga de la app (la app muestra el nombre que le dieron) pero el chequeo `sano`
+  // busca esas palabras en los textos para detectar numeros rotos: se excluyen de los NOMBRES generados. fast-check lo encontro tras ~90.000 casos (semilla 774188925).
+  fc.string({ maxLength: 20 }).filter((t) => !/undefined|NaN|\bnull\b/.test(t)));
 const parada = fc.record({ p: punto, lugar: nombre, km: fc.option(fc.integer({ min: 0, max: 2000 }), { nil: undefined }), horas: fc.option(fc.oneof(fc.constant(0), fc.double({ min: 0.1, max: 30, noNaN: true })), { nil: undefined }) });
 const monto = fc.oneof(fc.integer({ min: 0, max: 50_000_000 }), fc.double({ min: 0, max: 5_000_000, noNaN: true }));
 const lineaCosto = fc.record({
@@ -115,7 +117,7 @@ test("viajes al azar: el presupuesto siempre cuadra, sin excepciones y vuelve ex
     M.restaurarIA(o2);
     assert.deepStrictEqual(plano(o2), orig);
     return true;
-  }), { numRuns: RUNS });
+  }), { numRuns: RUNS, ...(process.env.FC_SEED ? { seed: +process.env.FC_SEED, path: process.env.FC_PATH, endOnFailure: true } : {}) }); // FC_SEED y FC_PATH reproducen un contraejemplo
   assert.ok(conCambio > RUNS / 4, "casos con ruta cambiada: " + conCambio);
   assert.ok(chile > RUNS / 20, "casos por Chile: " + chile);
 });
