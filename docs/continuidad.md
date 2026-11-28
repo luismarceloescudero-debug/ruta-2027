@@ -498,3 +498,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - **Cobertura del set dorado (>= 80 % dentro del rango): sigue sin medirse** porque el set dorado esta vacio. Los porcentajes de `INCERT` son estimaciones de partida (spec seccion 4), no medidas: ajustarlos cuando haya viajes reales.
 - Sigue G (gastos reales con fotos y tickets), despues F9, F7, F8.
 
+## 28/11 — Cuentas reales G hecha: gastos reales con lectura de tickets (rama `claude/cuentas-reales-g`)
+
+- `index.html`: en la hoja de cada viaje, «Gastos reales»: rubro, comercio, monto, moneda, fecha y litros (si es nafta), total gastado, **consumo real** (litros / km del odometro x 100, comparado con el perfil del auto) y «Copiar resumen para el set dorado» (solo numeros por rubro, nada de comercios). Los gastos viven en `trip.gastos` (tope 200) y `trip.kmReal`.
+- Lectura de tickets: «Leer un ticket» achica la imagen (`reducirImagen`, lado largo 1000 px), la manda por la IA que ya existe (`S.sample.json` con imagen) y **solo transcribe** (`ticketPrompt`). `ticketDeIA` valida: monto que no es numero se descarta; un precio por litro que no cierra con monto y litros se descarta y se marca «dudoso». Todo cae en **campos editables** y el dueño confirma con «Agregar gasto». **La foto no se guarda** (`gastoValidar` solo conserva sus campos).
+- **Hoy la lectura NO anda en produccion:** DeepSeek no lee imagenes y `/api/ia` responde 422 `sin_imagenes` hasta que el dueño cargue `ANTHROPIC_API_KEY` como secreto del Worker. Sin ella la app lo dice («La lectura de fotos todavia no esta activa: carga el gasto a mano») y el registro manual funciona igual. No probado con una foto real.
+- Revision visual: el campo «Monto» salia diminuto (grilla pensada para campo + boton); corregido con una grilla de 2 columnas.
+- Tests: `tests/js/gastos.test.js` (14, fallaban antes). Suite 342 en verde + 1 `todo`. No cambia `worker/worker.js`.
+- Sigue F9 (cotizaciones por consulta), despues F7 y F8.
+
