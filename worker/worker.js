@@ -666,7 +666,8 @@ export async function cspPara(html) {
   }
   return [
     "default-src 'self'",
-    ["script-src 'self'", ...new Set(hashes)].join(" "),
+    // 'wasm-unsafe-eval' solo permite compilar WebAssembly (el motor del OCR); el eval de JavaScript sigue prohibido.
+    ["script-src 'self' 'wasm-unsafe-eval'", ...new Set(hashes)].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
@@ -685,17 +686,21 @@ export async function cspPara(html) {
 // Solo estos nombres (y los iconos/fuentes dentro de sus carpetas), para no abrir el KV a claves arbitrarias.
 export function estaticoValido(ruta) {
   if (ruta === "sw.js" || ruta === "manifest.webmanifest") return true;
-  return /^icons\/[\w-]+\.png$/.test(ruta) || /^fonts\/[\w-]+\.woff2$/.test(ruta);
+  return /^icons\/[\w-]+\.png$/.test(ruta) || /^fonts\/[\w-]+\.woff2$/.test(ruta) || OCR_ARCHIVOS.has(ruta);
 }
+// OCR del celular (Tesseract, codigo abierto): lista cerrada de archivos que la CI sube desde tools/preparar_ocr.js (hay un test que las compara).
+const OCR_ARCHIVOS = new Set(["ocr/tesseract.min.js", "ocr/worker.min.js", "ocr/tesseract-core-lstm.wasm.js", "ocr/tesseract-core-simd-lstm.wasm.js",
+  "ocr/tesseract-core-relaxedsimd-lstm.wasm.js", "ocr/lang/spa.traineddata.gz", "ocr/LICENCIAS.txt"]);
 
 function estaticoCabeceras(ruta) {
   const tipo = ruta.endsWith(".js") ? "application/javascript; charset=utf-8"
     : ruta.endsWith(".webmanifest") ? "application/manifest+json"
     : ruta.endsWith(".png") ? "image/png"
     : ruta.endsWith(".woff2") ? "font/woff2"
-    : "application/octet-stream";
+    : ruta.endsWith(".txt") ? "text/plain; charset=utf-8"
+    : "application/octet-stream"; // el idioma .gz va SIN content-encoding: la libreria lo descomprime sola
   // Los iconos y fuentes son inmutables (nombre con hash/version); el SW y el manifest se revalidan siempre.
-  const cache = /\.(png|woff2)$/.test(ruta) ? "public, max-age=31536000, immutable" : "no-cache";
+  const cache = /\.(png|woff2)$/.test(ruta) ? "public, max-age=31536000, immutable" : ruta.startsWith("ocr/") ? "public, max-age=604800" : "no-cache";
   return { "content-type": tipo, "x-content-type-options": "nosniff", "cache-control": cache };
 }
 

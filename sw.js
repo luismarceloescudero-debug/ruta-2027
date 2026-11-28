@@ -1,6 +1,8 @@
 // Service worker de Ruta 2027: app shell offline.
 // El nombre del cache se deriva del hash del index.html servido: cuando cambia la app,
 // cambia el hash, se crea un cache nuevo y en "activate" se borran los anteriores.
+// Los archivos del OCR (varios MB) se guardan aparte, la primera vez que se usan, y sobreviven a los cambios de version de la app.
+const CACHE_OCR = "ruta-2027-ocr";
 const SHELL = ["/", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png",
   "/icons/icon-maskable-192.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png",
@@ -31,7 +33,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const nombre = (await nombreCache()) || "ruta-2027-offline";
     const claves = await caches.keys();
-    await Promise.all(claves.filter((k) => k !== nombre).map((k) => caches.delete(k)));
+    await Promise.all(claves.filter((k) => k !== nombre && k !== CACHE_OCR).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -48,6 +50,18 @@ self.addEventListener("fetch", (e) => {
       } catch { /* sin red */ }
       const c = await caches.match("/");
       return c || Response.error();
+    })());
+    return;
+  }
+  // OCR: cache propio, cache primero; lo que baja bien se guarda para la proxima (y para usarlo sin conexion).
+  if (u.pathname.startsWith("/ocr/")) {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE_OCR);
+      const guardado = await cache.match(e.request);
+      if (guardado) return guardado;
+      const r = await fetch(e.request);
+      if (r.ok) cache.put(e.request, r.clone()).catch(() => {});
+      return r;
     })());
     return;
   }

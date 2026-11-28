@@ -211,3 +211,15 @@ El dueño pidió **no esperar confirmaciones**: se hace un PR por fase (o uno po
 4. **F7** la app calcula todos los costos y la IA solo elige lugares (la más riesgosa: capturas antes y después).
 5. **F8** OpenRouteService como respaldo (opcional, necesita una clave del dueño).
 
+## 14. Lectura abierta de tickets: OCR en el celular, modelo abierto de respaldo (decisión del dueño, 28/11/2026)
+
+El dueño pidió una opción de código abierto para leer tickets y comprobantes, y eligió **A y B** en lugar de depender de una IA paga. Orden de lectura en «Leer un ticket»:
+
+1. **A. OCR en el celular (hecho).** Tesseract (`tesseract.js` 7.0.0, Apache-2.0, y `@tesseract.js-data/spa`, MIT) corre en el navegador y el texto se convierte en gasto con **reglas** (`ticketDeTexto`), sin IA. **La foto no sale del teléfono.** Los archivos (motor WebAssembly en 3 variantes, worker, idioma español «best») los arma `tools/preparar_ocr.js` desde `node_modules` (versiones exactas en `package.json`/`package-lock.json`, no se commitean) y la CI los sube a `/ocr/` del propio sitio; la política de seguridad suma solo `'wasm-unsafe-eval'` (compilar WebAssembly, sin eval de JavaScript). Se bajan **solo al tocar «Leer un ticket»** (~6 MB la primera vez) y el service worker los guarda aparte.
+2. **B. Modelo abierto en Cloudflare Workers AI (pendiente).** Respaldo para fotos que el OCR no logra leer (papel térmico, fotos torcidas): Llama 3.2 Vision con la cuenta de Cloudflare del dueño, gratis hasta 10.000 neurons por día. Requiere un binding `AI` en el Worker y no está verificado cómo lee números.
+3. **C. DeepSeek (existe, hoy sin saldo).** `deepseek-flash` por `/api/ia`; solo se usa si A no encuentra ningún importe.
+
+**Medido con 4 comprobantes reales de Mercado Pago (28/11):** 4 de 4 importes y 4 de 4 fechas, 0 llamadas a la IA, ~1 s cada uno. Son capturas digitales limpias: **no se midió con tickets de papel**, donde este tipo de OCR falla más. El texto que lee el OCR trae ruido (p. ej. «27/[noviembre/2026» o el ícono del comercio leído como «Cc»): las reglas lo toleran y hay tests con textos sintéticos que lo reproducen.
+
+**Decisión de inversión (dueño):** si más adelante conviene pagar, la prioridad es la infraestructura que ya se usa, Cloudflare (Workers Paid, más cuota de IA y almacenamiento) o GitHub, antes que una IA de terceros.
+

@@ -4,3 +4,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # El OCR del celular (tesseract.js) y los tests: una vez por semana, solo seguridad y parches; la CI decide si se puede mergear.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3

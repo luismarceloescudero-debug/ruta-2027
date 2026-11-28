@@ -117,6 +117,7 @@ test("conGasto agrega sin tocar el viaje original, tiene tope de 200 y sinGasto 
 test("leerTicket devuelve el ticket validado, o un mensaje claro si no hay vision o la lectura no sirve", async () => {
   const c = app(); const f = { type: "image/jpeg", size: 1000 };
   c.__f = f;
+  run(c, "ocrLeer=async()=>{throw new Error('sin_ocr')}"); // aca se prueba el camino de la IA: el OCR del celular no esta disponible
   run(c, `S.sample={json:async()=>({comercio:"YPF",monto:52000,moneda:"ARS",rubro:"nafta",litros:24.3,precioLitro:2140,fecha:"2027-01-03"})}`);
   const ok = await run(c, "leerTicket(__f)");
   assert.equal(ok.ticket.monto, 52000); assert.equal(ok.error, undefined);

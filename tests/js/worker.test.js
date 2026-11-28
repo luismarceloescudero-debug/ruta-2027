@@ -373,7 +373,9 @@ test("CSP completa: scripts solo por hash de los inline propios, sin unsafe-inli
   const dir = (n) => (csp.split(";").map((x) => x.trim()).find((x) => x.startsWith(n + " ")) || "");
   const sc = dir("script-src");
   assert.ok(sc.includes(hash(js1)) && sc.includes(hash(js2)), sc);
-  assert.ok(!/unsafe-inline|unsafe-eval|https:/.test(sc), "script-src sin comodines: " + sc);
+  // 'wasm-unsafe-eval' (solo compilar WebAssembly, para el OCR del celular) es lo unico permitido; el eval de JavaScript sigue prohibido.
+  assert.match(sc, /'wasm-unsafe-eval'/, "el OCR necesita compilar WebAssembly");
+  assert.ok(!/unsafe-inline|unsafe-eval|https:/.test(sc.replace("'wasm-unsafe-eval'", "")), "script-src sin comodines: " + sc);
   assert.match(sc, /'self'/);
   assert.match(dir("connect-src"), /'self'.*router\.project-osrm\.org.*nominatim\.openstreetmap\.org/);
   assert.doesNotMatch(dir("connect-src"), /\*/);
@@ -517,4 +519,32 @@ test("sin saldo en la cuenta del modelo (402): codigo propio ia_sin_saldo, para 
     assert.equal(r.status, 402, imagenes.length ? "con imagenes" : "con texto");
     assert.equal((await r.json()).code, "ia_sin_saldo");
   }
+});
+
+// ---- OCR del celular (A): archivos de Tesseract servidos desde el propio sitio ----
+const cargarModulo = () => import(pathToFileURL(path.join(__dirname, "..", "..", "worker", "worker.js")));
+const OCR_ARCHIVOS = ["ocr/tesseract.min.js", "ocr/worker.min.js", "ocr/tesseract-core-lstm.wasm.js", "ocr/tesseract-core-simd-lstm.wasm.js", "ocr/tesseract-core-relaxedsimd-lstm.wasm.js", "ocr/lang/spa.traineddata.gz", "ocr/LICENCIAS.txt"];
+test("estaticoValido acepta exactamente los archivos del OCR y nada parecido", async () => {
+  const { estaticoValido } = await cargarModulo();
+  for (const f of OCR_ARCHIVOS) assert.equal(estaticoValido(f), true, f);
+  for (const f of ["ocr/", "ocr/otro.js", "ocr/../index.html", "ocr/..%2findex.html", "ocr/lang/eng.traineddata.gz", "ocr/lang/../spa.traineddata.gz", "ocr/lang/spa.traineddata", "ocr//tesseract.min.js", "OCR/tesseract.min.js", "ocr/tesseract.min.js/x", "xocr/tesseract.min.js", "ocr/tesseract-core-evil.wasm.js", "ocr/lang/spa.traineddata.gz.js"]) assert.equal(estaticoValido(f), false, f);
+});
+test("los archivos del OCR se sirven con su tipo; el idioma NO lleva content-encoding (la libreria lo descomprime sola) y se cachea una semana", async () => {
+  const w = await cargarWorker(); const datos = new Uint8Array([31, 139, 8, 0, 1, 2, 3]);
+  const SITIO = { get: async (k, t) => (OCR_ARCHIVOS.includes(k) ? (t === "arrayBuffer" ? datos.buffer.slice(0) : "x") : null) };
+  const js = await w.fetch(new Request("https://x.test/ocr/tesseract.min.js"), { SITIO });
+  assert.equal(js.status, 200); assert.match(js.headers.get("content-type"), /javascript/); assert.equal(js.headers.get("x-content-type-options"), "nosniff");
+  assert.match(js.headers.get("cache-control"), /max-age=604800/); assert.doesNotMatch(js.headers.get("cache-control"), /immutable/);
+  const gz = await w.fetch(new Request("https://x.test/ocr/lang/spa.traineddata.gz"), { SITIO });
+  assert.equal(gz.status, 200); assert.equal(gz.headers.get("content-encoding"), null); assert.match(gz.headers.get("content-type"), /octet-stream/);
+  assert.equal((await gz.arrayBuffer()).byteLength, 7);
+  const lic = await w.fetch(new Request("https://x.test/ocr/LICENCIAS.txt"), { SITIO });
+  assert.match(lic.headers.get("content-type"), /text\/plain/);
+  const falta = await w.fetch(new Request("https://x.test/ocr/worker.min.js"), { SITIO: { get: async () => null } });
+  assert.equal(falta.status, 404);
+});
+test("un archivo del OCR no se publica sin el token de la CI ni por fuera de la lista", async () => {
+  const w = await cargarWorker();
+  const sin = await w.fetch(new Request("https://x.test/_publicar/ocr/tesseract.min.js", { method: "POST", body: "x" }), { SITIO: { put: async () => { throw new Error("no debia escribir"); } } });
+  assert.ok([400, 401, 403].includes(sin.status), "estado " + sin.status);
 });

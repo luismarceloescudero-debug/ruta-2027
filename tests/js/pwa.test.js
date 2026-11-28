@@ -44,3 +44,10 @@ test("sw.js cachea el app shell y controla el ciclo de vida", () => {
   assert.match(sw, /caches\.open\(/);
   assert.match(sw, /manifest\.webmanifest/);
 });
+
+test("sw.js guarda los archivos del OCR en un cache propio (cache primero) y no lo borra al activar", () => {
+  const sw = leer("sw.js");
+  assert.match(sw, /\/ocr\//, "trata las rutas /ocr/");
+  assert.match(sw, /ruta-2027-ocr/, "cache propio del OCR");
+  assert.match(sw, /k !== nombre && k !== (CACHE_OCR|"ruta-2027-ocr")/, "activate no borra el cache del OCR");
+});

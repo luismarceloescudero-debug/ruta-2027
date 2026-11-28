@@ -2691,30 +2691,107 @@ Reglas: el monto es el TOTAL (con punto de miles, ej. 52.000 es 52000); litros y
 function ticketDeIA(j,hoy){
   if(!j||typeof j!=="object")return null;
   const g=gastoValidar({rubro:j.rubro,comercio:j.comercio,monto:j.monto,moneda:j.moneda,fecha:j.fecha,litros:j.litros,precioLitro:j.precioLitro},hoy);
-  if(!g)return null;
+  return g?afinarTicket(g):null;
+}
+// Un precio por litro que no cierra con monto y litros (mas de 5 %) es una lectura dudosa: se descarta y se avisa.
+function afinarTicket(g){
   if(g.precioLitro&&g.litros&&Math.abs(g.monto-g.litros*g.precioLitro)/g.monto>0.05){delete g.precioLitro;g.dudoso=true;}
   return g;
 }
+/* ---- Lectura con OCR en el celular (A): el texto que devuelve el OCR se convierte en gasto con REGLAS, sin IA ---- */
+const MESES_ES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12};
+const mesDeNombre=n=>MESES_ES[String(n).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").slice(0,3)]||null;
+const sinTildes=t=>String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+// «10.660» → 10660, «6.800,00» → 6800, «1.234.567,89» → 1234567.89, «15000» → 15000
+function numAR(t){const m=/^(\d{1,3}(?:\.\d{3})+|\d{1,9})(?:,(\d{1,2}))?$/.exec(String(t).trim());return m?+(m[1].replace(/\./g,"")+(m[2]?"."+m[2]:"")):null;}
+const RE_MONTO=/(US\$|U\$S|USD|ARS|CLP|BRL|R\$|UYU|\$)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,9}(?:,\d{1,2})?)(?![\d.])/gi;
+const MONEDA_DE={"$":"ARS","ARS":"ARS","US$":"USD","U$S":"USD","USD":"USD","CLP":"CLP","BRL":"BRL","R$":"BRL","UYU":"UYU"};
+const MARCAS=[[/ypf/i,"YPF"],[/shell/i,"Shell"],[/axion/i,"Axion"],[/\bpuma\b/i,"Puma"],[/petrobras/i,"Petrobras"],[/carrefour/i,"Carrefour"],[/\bcoto\b/i,"Coto"],[/jumbo/i,"Jumbo"],[/mcdonald/i,"McDonald's"],[/burger king/i,"Burger King"],[/starbucks/i,"Starbucks"],[/havanna/i,"Havanna"],[/booking/i,"Booking"],[/airbnb/i,"Airbnb"]];
+const RUBROS_PALABRAS=[["peajes",/\b(peaje|autopista|corredores viales|telepase|telepeaje|vialidad)\b/],["nafta",/\b(ypf|shell|axion|puma|petrobras|gulf|nafta|gasoil|diesel|combustible|gnc|estacion de servicio|surtidor|litros?)\b/],
+  ["alojamiento",/\b(hotel|hosteria|cabanas?|hostel|alojamiento|hospedaje|posada|apart|booking|airbnb|estadia)\b/],["actividades",/\b(entrada|excursion|parque|museo|bodega|degustacion|cabalgata|rafting|trekking|ski|teleferico)\b/],
+  ["comida",/\b(restaurante|resto|parrilla|cafe|cafeteria|bar|pizzeria|heladeria|panaderia|supermercado|carrefour|coto|jumbo|kiosco|almacen|rotiseria|comida|mcdonald|burger|havanna|starbucks|propina|cubierto)\b/]];
+// Fechas de una linea: dd/mm/aaaa (con mes en numero o letras, tolerando el ruido del OCR), «4 de noviembre», «3 ene 2027» e ISO.
+function fechasDeLinea(l){
+  const o=[],mk=(d,m,y)=>{d=+d;if(!(m>=1&&m<=12)||!(d>=1&&d<=31))return;o.push({d,m,y:y==null?null:(y<100?2000+y:y)});};
+  let x;const A=/(\d{1,2})\s*[\/\-.]\s*[^\w\s]?\s*(\d{1,2}|[A-Za-zÁÉÍÓÚáéíóú]{3,10})\s*[\/\-.]\s*[^\w\s]?\s*(\d{4}|\d{2})\b/g;
+  while((x=A.exec(l)))mk(x[1],/^\d+$/.test(x[2])?+x[2]:mesDeNombre(x[2]),+x[3]);
+  const B=/(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚáéíóú]{3,10})(?:\s+de\s+(\d{4}))?/gi;while((x=B.exec(l)))mk(x[1],mesDeNombre(x[2]),x[3]?+x[3]:null);
+  const C=/(\d{1,2})\s+([A-Za-z]{3,4})\.?\s+(\d{4})/g;while((x=C.exec(l)))mk(x[1],mesDeNombre(x[2]),+x[3]);
+  const D=/\b(20\d\d)-(\d{2})-(\d{2})\b/g;while((x=D.exec(l)))mk(x[3],+x[2],+x[1]);
+  return o;
+}
+function isoValida(d,m,y){const t=Date.UTC(y,m-1,d),f=new Date(t);return f.getUTCFullYear()===y&&f.getUTCMonth()===m-1&&f.getUTCDate()===d?`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`:"";}
+function ticketDeTexto(texto,hoy){
+  if(typeof texto!=="string")return null;
+  const lineas=texto.slice(0,20000).split(/\r?\n/).map(l=>l.replace(/[\u0000-\u001f]/g," ").trim()).slice(0,400),bajo=sinTildes(texto.slice(0,20000));
+  // importe: manda el ultimo «TOTAL»/«IMPORTE» (no subtotal); sin etiqueta, el primero con simbolo; dos valores distintos sin etiqueta = dudoso
+  const cand=[];let idxMonto=-1;
+  lineas.forEach((l,i)=>{let x;RE_MONTO.lastIndex=0;while((x=RE_MONTO.exec(l))){const v=numAR(x[2]);if(v&&v>0)cand.push({v,moneda:MONEDA_DE[x[1].toUpperCase()]||"ARS",total:/\b(total|importe|monto a pagar|a pagar)\b/i.test(l)&&!/sub\s*total/i.test(l),i});}});
+  if(!cand.length)return null;
+  const tot=cand.filter(c=>c.total),m=tot.length?tot[tot.length-1]:cand[0];idxMonto=m.i;
+  const distintos=new Set(cand.map(c=>Math.round(c.v*100)));
+  let rubro=null;for(const [k,re] of RUBROS_PALABRAS)if(re.test(bajo)){rubro=k;break;}
+  // fecha: del pago, no un vencimiento; la que tiene hora gana; sin año se completa con el actual (o el anterior si quedaria en el futuro)
+  const t0=hoy,fechas=[];
+  lineas.forEach((l,i)=>{const ctx=sinTildes((lineas[i-1]||"")+" "+l);if(/venc|vence|hasta el|periodo/.test(ctx))return;const hora=/\d{1,2}:\d{2}|\ba las\b|\bhs\b/i.test(l);
+    fechasDeLinea(l).forEach(f=>{let y=f.y;if(y==null){y=new Date(t0).getFullYear();if(Date.UTC(y,f.m-1,f.d)>t0+45*DIA_MS)y--;}const iso=isoValida(f.d,f.m,y);const t=fechaMs(iso);if(iso&&t>=t0-800*DIA_MS&&t<=t0+400*DIA_MS)fechas.push({iso,hora});});});
+  const fecha=(fechas.find(f=>f.hora)||fechas[0]||{iso:""}).iso;
+  // comercio: marca conocida; la linea que sigue a «Comercio»; o la que sigue al importe suelto (nunca nombres de personas de una transferencia)
+  let comercio="";for(const [re,n] of MARCAS)if(re.test(texto)){comercio=n;break;}
+  const sig=i=>{for(let j=i+1;j<lineas.length&&j<i+3;j++)if(lineas[j])return lineas[j];return "";};
+  // El OCR lee el icono circular del avatar como 1 o 2 letras y deja un hueco de 2+ espacios: se descarta.
+  if(!comercio){const k=lineas.findIndex(l=>/comercio\s*$/i.test(l));if(k>=0){comercio=sig(k).replace(/^[A-Za-z]{1,2}\s{2,}(?=[A-Z0-9])/,"");}}
+  if(!comercio&&/transferencia/.test(bajo))comercio="Transferencia";
+  if(!comercio&&/^\W*(US\$|U\$S|USD|ARS|\$)\s*[\d.,]+\W*$/i.test(lineas[idxMonto]||"")){const n=sig(idxMonto);if(n&&!/^(motivo|vencimiento|n\.?\s?[°o]|c[oó]digo|origen)/i.test(n))comercio=n;}
+  if(/transferencia/.test(bajo))rubro=rubro&&rubro!=="comida"?rubro:"otros";
+  let litros,precioLitro;
+  if(rubro==="nafta"){const L=/(?:litros?|lts?|lt)\b\D{0,12}(\d{1,3}(?:[.,]\d{1,3})?)/i.exec(texto)||/(\d{1,3}[.,]\d{1,3})\s*(?:lts?|litros?)\b/i.exec(texto);if(L)litros=+L[1].replace(",",".");
+    const P=/(?:precio|p\.?\s?unit)\D{0,15}?\$?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?)/i.exec(texto);if(P){const pv=numAR(P[1]);if(pv)precioLitro=pv;}}
+  const g=gastoValidar({rubro,comercio,monto:m.v,moneda:m.moneda,fecha,litros,precioLitro},hoy);
+  if(!g)return null;
+  if(!tot.length&&distintos.size>1)g.dudoso=true;
+  return afinarTicket(g);
+}
 // La foto se achica antes de mandarla a leer (lado largo 1000 px) y despues se descarta: nunca se guarda.
-async function reducirImagen(f){
+async function reducirImagen(f,lado){
   try{
     if(typeof createImageBitmap!=="function"||typeof document==="undefined")return f;
-    const bm=await createImageBitmap(f),k=Math.min(1,1000/Math.max(bm.width,bm.height)),c=document.createElement("canvas");
+    const bm=await createImageBitmap(f),k=Math.min(1,(lado||1000)/Math.max(bm.width,bm.height)),c=document.createElement("canvas");
     c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext("2d").drawImage(bm,0,0,c.width,c.height);
     const b=await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.7));
     return b&&b.size<f.size?b:f;
   }catch{return f;}
 }
+// OCR (Tesseract, de codigo abierto) en el celular: los archivos viven en /ocr/ del propio sitio y se bajan SOLO al tocar «Leer un ticket» (unos 6 MB la primera vez).
+let OCR_ESPERA_MS=90000,ocrW=null;
+const conTope=(p,ms)=>Promise.race([p,new Promise((_,mal)=>setTimeout(()=>mal(new Error("tiempo")),ms))]);
+async function ocrCargarLib(){
+  if(typeof Tesseract!=="undefined")return;
+  await new Promise((ok,mal)=>{const s=document.createElement("script");s.src="/ocr/tesseract.min.js";s.onload=ok;s.onerror=()=>mal(new Error("sin_ocr"));document.head.appendChild(s);});
+}
+async function ocrLeer(f){
+  if(!/^https?:$/.test(location.protocol)||(window.claude&&window.claude.use))throw new Error("sin_ocr");
+  await ocrCargarLib();
+  const img=await reducirImagen(f,1600);
+  ocrW=await Tesseract.createWorker("spa",1,{workerPath:"/ocr/worker.min.js",corePath:"/ocr/",langPath:"/ocr/lang",workerBlobURL:false,gzip:true});
+  const w=ocrW;
+  // Una sola columna (modo 4) lee bien comprobantes y tickets; si no aparece ningun importe, segunda pasada en modo «texto disperso» (11), que rescata numeros grandes sueltos.
+  const pasada=async m=>{await w.setParameters({tessedit_pageseg_mode:m});const r=await w.recognize(img);return String(r&&r.data&&r.data.text||"");};
+  try{let t=await pasada("4");if(!ticketDeTexto(t,Date.now()))t+="\n"+await pasada("11");return t;}finally{try{await w.terminate();}catch{}ocrW=null;}
+}
+// Primero el OCR del celular (abierto, gratis, la foto no sale de ahi); la IA solo si el OCR no encuentra ningun importe.
 async function leerTicket(f){
   if(!f||!/^image\//.test(f.type||""))return {error:"Eso no es una imagen: sacale una foto al ticket o hacé una captura."};
   if(!(f.size<=15*1024*1024))return {error:"La imagen pesa demasiado (más de 15 MB). Probá con una captura."};
-  if(!S.sample)return {error:"La lectura de fotos todavía no está activa: cargá el gasto a mano."};
+  try{const t=ticketDeTexto(await conTope(ocrLeer(f),OCR_ESPERA_MS),Date.now());if(t)return {ticket:t,via:"ocr"};}
+  catch{try{if(ocrW)await ocrW.terminate();}catch{}ocrW=null;}
+  if(!S.sample)return {error:"No pude leer un importe en la imagen. Cargá el gasto a mano."};
   try{
     const j=await S.sample.json(ticketPrompt(),{images:[await reducirImagen(f)],reintentos:1}),t=ticketDeIA(j,Date.now());
-    return t?{ticket:t}:{error:"No pude leer un monto en esa imagen. Probá con otra foto o cargalo a mano."};
+    return t?{ticket:t,via:"ia"}:{error:"No pude leer un monto en esa imagen. Probá con otra foto o cargalo a mano."};
   }catch(e){
     const c=e&&e.code;
-    return {error:c==="sin_imagenes"||c==="not_granted"?"La lectura de fotos todavía no está activa: cargá el gasto a mano.":msgIA(c,"leer el ticket","No pude leer el ticket. Cargalo a mano.")};
+    return {error:c==="sin_imagenes"||c==="not_granted"?"La lectura con IA todavía no está activa: cargá el gasto a mano.":msgIA(c,"leer el ticket","No pude leer el ticket. Cargalo a mano.")};
   }
 }
 function gastosResumen(t){
@@ -2762,10 +2839,10 @@ function bindGastos(t){
     $("#gKm").onchange=async()=>{const km=num($("#gKm").value),nt={...cur()};if(km>0&&km<50000)nt.kmReal=km;else delete nt.kmReal;try{await guardar(nt);}catch{}};
     $("#gFoto").onchange=async()=>{
       const f=$("#gFoto").files&&$("#gFoto").files[0];if(!f)return;
-      $("#gSt").textContent="Leyendo el ticket…";const r=await leerTicket(f);$("#gFoto").value="";
+      $("#gSt").textContent="Leyendo el ticket… (la primera vez baja unos 6 MB)";const r=await leerTicket(f);$("#gFoto").value="";
       if(r.error){$("#gSt").textContent=r.error;return;}
       const k=r.ticket;$("#gRub").value=k.rubro;$("#gCom").value=k.comercio;$("#gMon").value=String(k.monto).replace(".",",");$("#gMda").value=k.moneda;$("#gFec").value=k.fecha;$("#gLit").value=k.litros?String(k.litros).replace(".",","):"";
-      $("#gSt").textContent=k.dudoso?"Leí el ticket pero hay datos dudosos: revisalos antes de agregar.":"Revisá los datos que leí y tocá «Agregar gasto». La foto no se guarda.";
+      $("#gSt").textContent=(r.via==="ocr"?"Leído en tu teléfono: la foto no salió de acá. ":"Leído con IA. ")+(k.dudoso?"Hay datos dudosos: revisalos antes de agregar.":!k.fecha?"No encontré la fecha: completala y tocá «Agregar gasto».":"Revisá los datos y tocá «Agregar gasto». La foto no se guarda.");
     };
     const cp=$("#gCopy");if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(gastosReal(cur()),null,1));$("#gSt").textContent="Copiado: pegalo en el set dorado (solo números).";}catch{$("#gSt").textContent="No pude copiar.";}};
   }
