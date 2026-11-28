@@ -56,3 +56,14 @@
   y recarga, sigue adentro sin formulario de código y `/api/datos` = 200 → **C2**: navegador nuevo, 2 toques y 0 veces el código →
   «Cerrar sesión» vuelve a modo local y vacío. Revisa también la cookie (`__Host-r27_s`, HttpOnly, Secure, Lax) y que el código no quede en `localStorage`.
 - Usa el Playwright de Node (el de Python no está instalado en todos los entornos). Sale con 1 si algo falla.
+
+---
+
+# OCR del celular de punta a punta (Playwright, Node)
+
+`node tests/e2e/ocr.mjs`
+
+- Arma los archivos del OCR con `tools/preparar_ocr.js`, levanta `login-servidor.mjs` (el `worker.js` real con su CSP real) sirviéndolos desde `/ocr/`, genera dos comprobantes **sintéticos** como imagen (un pago tipo Mercado Pago y un ticket de nafta) y los sube en «Leer un ticket».
+- Comprueba monto, fecha (la del pago, no el vencimiento), comercio, rubro y litros; que **`/api/ia` nunca se llame** (la foto no sale del navegador); que la foto no quede en el viaje guardado; y que no haya violaciones de la política de seguridad.
+- Si algo falla imprime los pedidos a `/ocr/`, la consola y el texto crudo que leyó el OCR.
+

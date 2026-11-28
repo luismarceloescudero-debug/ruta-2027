@@ -11,6 +11,11 @@
     {"nombre": "API estado", "ruta": "/api/estado", "cuerpo_contiene": "\"ia\""},
     {"nombre": "API datos exige clave", "ruta": "/api/datos", "estado": 401},
     {"nombre": "Salud del sitio", "ruta": "/api/salud", "cuerpo_contiene": "\"ok\""},
-    {"nombre": "Worker en vivo = codigo del repo", "ruta": "/version", "json_igual": {"sha": "@sha256:worker/worker.js"}}
+    {"nombre": "Worker en vivo = codigo del repo", "ruta": "/version", "json_igual": {"sha": "@sha256:worker/worker.js"}},
+    {"nombre": "OCR: libreria servida", "ruta": "/ocr/tesseract.min.js", "tipo_contiene": "javascript"},
+    {"nombre": "OCR: motor WebAssembly servido", "ruta": "/ocr/tesseract-core-relaxedsimd-lstm.wasm.js", "tipo_contiene": "javascript"},
+    {"nombre": "OCR: idioma español servido", "ruta": "/ocr/lang/spa.traineddata.gz", "tipo_contiene": "octet-stream"},
+    {"nombre": "OCR: licencias publicadas", "ruta": "/ocr/LICENCIAS.txt", "cuerpo_contiene": "Apache License"},
+    {"nombre": "CSP permite compilar WebAssembly (OCR) sin eval de JS", "ruta": "/", "cabecera_contiene": {"content-security-policy": "'wasm-unsafe-eval'"}}
   ]
 }

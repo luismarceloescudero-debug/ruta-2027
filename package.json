@@ -6,6 +6,8 @@
     "test": "node --test \"tests/js/*.test.js\""
   },
   "devDependencies": {
-    "fast-check": "^4.3.0"
+    "@tesseract.js-data/spa": "1.0.0",
+    "fast-check": "^4.3.0",
+    "tesseract.js": "7.0.0"
   }
 }

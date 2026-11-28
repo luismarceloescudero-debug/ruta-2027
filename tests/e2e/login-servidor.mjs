@@ -14,7 +14,15 @@ const CANON = "https://ruta-2027.mescudero.workers.dev"; // el Worker solo acept
 const GH_ID = 4242; // id de GitHub inventado
 
 const indice = fs.readFileSync(path.join(raiz, "index.html"), "utf8");
-const env = { DB: d1(), SITIO: { get: async (k) => (k === "index.html" ? indice : null), put: async () => {} },
+// KV de prueba: index.html, y si hay carpeta OCR_DIR (la que arma tools/preparar_ocr.js) los archivos del OCR y el service worker.
+const kv = async (k, t) => {
+  if (k === "index.html") return indice;
+  const f = k === "sw.js" || k === "manifest.webmanifest" ? path.join(raiz, k) : process.env.OCR_DIR && k.startsWith("ocr/") ? path.join(process.env.OCR_DIR, k.slice(4)) : null;
+  if (!f || !fs.existsSync(f)) return null;
+  const b = fs.readFileSync(f);
+  return t === "arrayBuffer" ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b.toString("utf8");
+};
+const env = { DB: d1(), SITIO: { get: kv, put: async () => {} },
   GITHUB_CLIENT_ID: "cid-de-prueba", GITHUB_CLIENT_SECRET: "secreto-de-prueba", GITHUB_PERMITIDOS: String(GH_ID) };
 
 // GitHub falso: intercambio de code, usuario y revocacion del token.
