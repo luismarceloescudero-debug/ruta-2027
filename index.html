@@ -474,7 +474,7 @@ const COLOR={alojamiento:"var(--alo)",gastronomia:"var(--gas)",naturaleza:"var(-
 const REGIONES=["Patagonia","Cuyo","Noroeste","Centro","Litoral","Costa Atlántica","Buenos Aires","Chile","Brasil","Otro país","A confirmar"];
 const ESTADOS={quiero:"Quiero ir",reservado:"Reservado",visitado:"Visitado"};
 
-const S={ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},col:null,sample:null,canImg:false,mode:"loading",loadTimer:null};
+const S={detAbr:{},ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},col:null,sample:null,canImg:false,mode:"loading",loadTimer:null};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -872,9 +872,16 @@ S.ask={q:"",respuesta:"",ids:[],loading:false,err:""};
 
 /* ---------- Evaluación de ofertas: costo puerta a puerta ---------- */
 S.geo={map:{},busy:false,msg:""};
-const PRM_DEF={nafta:2150,consumo:9,peaje:1500,frontera:90000,usd:1570,clp:1.65,brl:285,uyu:39,comAR:45000,comCL:60000,comOT:70000,aloj0:60000,aloj1:110000,aloj2:190000,micro:85,avionFijo:120000,avionKm:80};
-const PRM_TXT={nafta:"Nafta, ARS por litro",consumo:"Consumo, litros cada 100 km",peaje:"Peajes y extras, ARS cada 100 km",frontera:"Cruce a otro país, ARS por viaje (seguro y trámites)",usd:"Dólar, en ARS",clp:"Peso chileno, en ARS",brl:"Real, en ARS",uyu:"Peso uruguayo, en ARS",comAR:"Comidas y salidas en Argentina, ARS por persona y día",comCL:"Ídem en Chile",comOT:"Ídem en otros países",aloj0:"Noche sin precio en el reel, económico (ARS, hab. doble)",aloj1:"Ídem, equilibrado",aloj2:"Ídem, confort",micro:"Micro, ARS por km y persona",avionFijo:"Avión ida y vuelta, fijo por persona",avionKm:"Avión, ARS por km y persona"};
-const prm=()=>({...PRM_DEF,...(S.plan.prm||{})});
+const PRM_DEF={nafta:2150,consumoRuta:7,consumoCiudad:10,tanque:50,frontera:90000,usd:1570,clp:1.65,brl:285,uyu:39,comAR:45000,comCL:60000,comOT:70000,aloj0:60000,aloj1:110000,aloj2:190000,micro:85,avionFijo:120000,avionKm:80};
+const PRM_TXT={nafta:"Nafta, ARS por litro",consumoRuta:"Consumo de tu auto en ruta, litros cada 100 km",consumoCiudad:"Consumo de tu auto en ciudad, litros cada 100 km",tanque:"Tanque de tu auto, litros",frontera:"Cruce a otro país, ARS por viaje (seguro y trámites)",usd:"Dólar, en ARS",clp:"Peso chileno, en ARS",brl:"Real, en ARS",uyu:"Peso uruguayo, en ARS",comAR:"Comidas y salidas en Argentina, ARS por persona y día",comCL:"Ídem en Chile",comOT:"Ídem en otros países",aloj0:"Noche sin precio en el reel, económico (ARS, hab. doble)",aloj1:"Ídem, equilibrado",aloj2:"Ídem, confort",micro:"Micro, ARS por km y persona",avionFijo:"Avión ida y vuelta, fijo por persona",avionKm:"Avión, ARS por km y persona"};
+// Parametros de un plan. Un plan viejo con un solo `consumo` lo usa para ruta y ciudad hasta que se carguen los dos; un valor roto no pisa el de partida.
+function prmDe(plan){
+  const o={...PRM_DEF,...((plan&&plan.prm)||{})},c=plan&&plan.prm?+plan.prm.consumo:NaN;
+  if(isFinite(c)&&c>0){if(!(plan.prm.consumoRuta>0))o.consumoRuta=c;if(!(plan.prm.consumoCiudad>0))o.consumoCiudad=c;}
+  delete o.consumo;delete o.peaje;
+  return o;
+}
+const prm=()=>prmDe(S.plan);
 const geoK=(a,b,c)=>norm([a,b,c].join("|"));
 function geoGet(p){const m=S.geo.map;return m[geoK(p.localidad,p.provincia,p.region)]||null;}
 const oKey=()=>"o|"+norm(S.plan.salida);
@@ -918,7 +925,9 @@ function aMoneda(v,de,a,r){const ars=aARS(+v||0,de||a,r);return a==="USD"?ars/r.
 const VEL_AUTO=75;
 const PRM_FECHA="2026-11-12";
 // ARS por km de auto (nafta y peajes): ajusteViaje lo usa para el desvio de ruta
-const COSTO_KM=r=>r.consumo/100*r.nafta+r.peaje/100;
+const COSTO_KM=r=>r.consumoRuta/100*r.nafta;
+// Litros de nafta: ida y vuelta en ruta + 40 km por dia de destino en ciudad (el perfil del auto es editable).
+const litrosViaje=(km,n,r)=>(2*km*r.consumoRuta+40*Math.max(0,n-1)*r.consumoCiudad)/100;
 const cent=x=>Math.round(x*100);
 // ---- Trazabilidad (F4): cada numero dice de donde sale, de que fecha es y que tan firme es ----
 const DIA_MS=864e5;
@@ -930,7 +939,17 @@ function semaforo(origen,fecha,hoy,ajustado){
   if(origen==="oficial"||origen==="web")return dias<=1.5?"verde":dias<30?"amarillo":"rojo";
   if(origen==="guardado")return !t?"rojo":ajustado||dias<30?"amarillo":"rojo";
   if(origen==="ia")return t&&dias<30?"amarillo":"rojo";
+  if(origen==="manual")return !t?"rojo":dias<=90?"verde":dias<=365?"amarillo":"rojo"; // lo cargo el dueño: firme mientras sea reciente
   return "rojo";
+}
+// Peajes cargados por el dueño, por destino (clave = nombre normalizado). Solo propiedades propias y con valor positivo.
+const peajeDe=(plan,k)=>{const m=plan&&plan.peajes;return m&&typeof m==="object"&&Object.prototype.hasOwnProperty.call(m,k)&&+m[k].valor>0?m[k]:null;};
+function recPeaje(k,v){
+  k=String(k||"").slice(0,120);if(!k||["__proto__","constructor","prototype"].includes(k))return;
+  const P=S.plan,m={...(P.peajes&&typeof P.peajes==="object"?P.peajes:{})},t=String(v==null?"":v).trim();
+  if(t==="")delete m[k];
+  else{const n=parseFloat(t.replace(/\./g,"").replace(",","."));if(!isFinite(n)||n<=0)return;m[k]={valor:n,fecha:hoyISO()};}
+  P.peajes=m;S.detAbr={...(S.detAbr||{}),[k]:true};savePlan();render();
 }
 const peorSem=a=>a.includes("rojo")?"rojo":a.includes("amarillo")?"amarillo":a.length?"verde":"rojo";
 // Precio de hoy = precio de entonces x IPC(ultimo mes) / IPC(mes del precio). Sin indice de ese mes no se ajusta (null): nunca se inventa.
@@ -970,12 +989,15 @@ async function refCargar(){
 function costoViaje(plan,d,r){
   const pers=Math.max(1,+plan.pers||1),rooms=Math.max(1,Math.ceil(pers/2)),n=Math.max(0,+plan.noches||0),D=n+1,tr=plan.transporte;
   const f=[],fila=(grupo,rubro,cant,unidad,precio,origen,fecha)=>{if(cant>0&&precio>0)f.push({grupo,rubro,cant,unidad,precio,origen:origen||"supuesto",fecha:fecha===""?"":(fecha||PRM_FECHA),centavos:cent(cant*precio)});};
-  const sinTraslado=typeof d.km!=="number"||!(d.km>=0); // null >= 0 es verdadero en JS: sin km no hay traslado, no un viaje de 0 km
+  const sinTraslado=typeof d.km!=="number"||!(d.km>=0);let litros=0; // null >= 0 es verdadero en JS: sin km no hay traslado, no un viaje de 0 km
   if(!sinTraslado){
-    if(tr==="auto"){const kmT=2*d.km+40*Math.max(0,n-1);fila("traslado","nafta",kmT*r.consumo/100,"litro",r.nafta);fila("traslado","peajes",kmT/100,"100 km",r.peaje);}
+    if(tr==="auto"){litros=litrosViaje(d.km,n,r);fila("traslado","nafta",litros,"litro",r.nafta);}
     else if(tr==="micro")fila("traslado","micro",2*d.km*pers,"km y persona",r.micro);
     else fila("traslado","avion",pers,"persona",r.avionFijo+d.km*r.avionKm);
   }
+  // Peajes: solo el valor que cargo el dueño para este destino (ida y vuelta). Sin dato no hay fila: nunca un 0 inventado.
+  const pj=d.peajes&&+d.peajes.valor>0?d.peajes:null;
+  if(pj)fila("traslado","peajes",1,"ida y vuelta",+pj.valor,"manual",pj.fecha||"");
   if(d.cruza)fila("frontera","cruce de frontera",1,"viaje",r.frontera);
   fila("alojamiento","alojamiento",Math.max(0,+d.nochesDest||0),"noche (todo el grupo)",d.precioNoche,d.origenAloj,d.fechaAloj);
   fila("alojamiento","noches de paso",2*(+d.nochesPaso||0)*rooms,"noche (habitación)",r.aloj0);
@@ -984,7 +1006,8 @@ function costoViaje(plan,d,r){
   const por={};f.forEach(x=>{por[x.grupo]=(por[x.grupo]||0)+x.centavos;});
   Object.keys(por).forEach(k=>{por[k]/=100;});
   const centavos=f.reduce((a,x)=>a+x.centavos,0);
-  return {filas:f,centavos,total:centavos/100,por,sinTraslado};
+  const autonomiaKm=r.tanque>0&&r.consumoRuta>0?r.tanque/r.consumoRuta*100:0;
+  return {filas:f,centavos,total:centavos/100,por,sinTraslado,litros,tanques:r.tanque>0?litros/r.tanque:0,autonomiaKm,sinPeajes:!pj&&tr==="auto"};
 }
 function evaluar(){
   const P=S.plan,r=prm(),n=nights(P.desde,P.hasta);
@@ -1024,7 +1047,7 @@ function evaluar(){
     const precios=gs.map(x=>x.v);
     const def=[r.aloj0,r.aloj1,r.aloj2][P.nivel||0]*rooms;
     const pNoche=gs.length?gs[0].v:def;
-    const C=costoViaje({transporte:P.transporte==="auto"?"auto":P.transporte==="micro"?"micro":"avion",pers,noches:n},{km:rt.km,pais:G.pais,cruza,nochesDest:Math.max(0,nochesDest),nochesPaso,precioNoche:pNoche,origenAloj:gs.length?"guardado":"supuesto",fechaAloj:gs.length?(gs[0].ts?iso(new Date(gs[0].ts)):""):undefined},r);
+    const C=costoViaje({transporte:P.transporte==="auto"?"auto":P.transporte==="micro"?"micro":"avion",pers,noches:n},{km:rt.km,pais:G.pais,cruza,nochesDest:Math.max(0,nochesDest),nochesPaso,precioNoche:pNoche,peajes:peajeDe(P,norm(nombre)),origenAloj:gs.length?"guardado":"supuesto",fechaAloj:gs.length?(gs[0].ts?iso(new Date(gs[0].ts)):""):undefined},r);
     const hoyMs=Date.now(),filas=C.filas.map(f=>({...f,sem:semaforo(f.origen,f.fecha,hoyMs,f.rubro==="alojamiento"&&gs.length&&gs[0].aj)}));
     const trasl=C.por.traslado||0,front=C.por.frontera||0,alojT=C.por.alojamiento||0,com=C.por.comida||0,total=C.total;
     const cerca=list.filter(p=>{const g=geoGet(p);return g&&isFinite(g[0])&&hav([g[0],g[1]],G.c)<=60;}).length;
@@ -1063,6 +1086,7 @@ function rankHTML(){
     ${E.sinGeo?`<p class="hint">Faltan ubicar ${E.sinGeo} ${E.sinGeo===1?"lugar":"lugares"}. ${S.sample?`<button class="clearf" id="geoGo">Ubicarlos</button>`:""}</p>`:""}
     <details class="params"><summary>Cómo se calcula y qué valores usa</summary>
     <p class="hint">Kilómetros: distancia en línea recta por 1,25 (y por el paso fronterizo más corto si cruzás a Chile), a 75 km/h. Rinde mejor la base con menor costo por día en destino, con un plus por cada lugar guardado cerca. Los precios de alojamiento salen del reel cuando el reel dice cuánto cuesta la noche; si no, se usan los valores de abajo. Cambiá cualquier número y la comparación se rehace.</p>
+    <div class="pgrid"><div><label for="plVeh">Tu vehículo (nombre)</label><input class="field" id="plVeh" maxlength="60" value="${esc(P.vehiculo||"")}" placeholder="ej. Peugeot 207 Compact XS 1.4"></div></div>
     <div class="pgrid">${Object.keys(PRM_DEF).map(k=>`<div><label for="prm_${k}">${esc(PRM_TXT[k])}</label><input class="field" id="prm_${k}" data-prm="${k}" inputmode="decimal" value="${esc(String(p[k]).replace(".",","))}"></div>`).join("")}</div>
     <p class="hint">Valores de partida del 12/11/2026: nafta súper YPF en Mendoza cerca de ARS 2.125 a fines de septiembre y dólar oficial ARS 1.570. Revisalos antes de decidir.</p>
     <button class="btn ghost" id="prmReset">Volver a los valores de partida</button></details></section>`;
@@ -1100,6 +1124,7 @@ function bindWeb(){
 function bindEval(){
   const P=S.plan;
   document.querySelectorAll("#geoGo").forEach(b=>b.onclick=geoGo);
+  const vh=$("#plVeh");if(vh)vh.onchange=()=>{P.vehiculo=vh.value.trim().slice(0,60);savePlan();render();};
   document.querySelectorAll("[data-prm]").forEach(el=>el.onchange=()=>{const v=parseFloat(el.value.replace(/\./g,"").replace(",","."));P.prm={...(P.prm||{})};if(isFinite(v)&&v>=0)P.prm[el.dataset.prm]=v;else delete P.prm[el.dataset.prm];savePlan();render();});
   const pr=$("#prmReset");if(pr)pr.onclick=()=>{P.prm=null;savePlan();render();};
   document.querySelectorAll("[data-foco]").forEach(b=>b.onclick=()=>{P.foco=b.dataset.foco;savePlan();armar();});
@@ -1130,7 +1155,7 @@ function recomendar(places,plan,geo,hoy,vivos,ref){
   if(!d0||!h0)return vacio("sin_fechas");
   if(!(nights(d0,h0)>0))return vacio("fechas_invalidas");
   if(h0<iso(new Date(hoy)))return vacio("pasadas");
-  const n=nights(d0,h0),r={...PRM_DEF,...(plan.prm||{})},pers=Math.max(1,+plan.personas||1),rooms=Math.max(1,Math.ceil(pers/2));
+  const n=nights(d0,h0),r=prmDe(plan),pers=Math.max(1,+plan.personas||1),rooms=Math.max(1,Math.ceil(pers/2));
   const og=geo["o|"+norm(plan.salida)],ogOk=!!recTxt(plan.salida).trim()&&!!og&&og[0]!=null&&og[1]!=null&&isFinite(og[0])&&isFinite(og[1]);
   const paisO=ogOk?String(og[2]||"Argentina"):"Argentina",auto=!plan.transporte||plan.transporte==="auto",horas=+plan.horas||7,maxKm=horas*VEL_AUTO;
   const avisos=[];if(!ogOk)avisos.push("Sin punto de salida no puedo medir distancias: completá «Salen desde».");
@@ -1170,7 +1195,7 @@ function recomendar(places,plan,geo,hoy,vivos,ref){
       fechaActs=fechaActs===""||fp===""?"":(fechaActs===undefined||fp<fechaActs?fp:fechaActs);}});
     // Traslado, frontera y comida cuentan: un destino que "entra" solo sin la nafta y la comida no entra. Sin punto de salida no hay traslado: queda parcial.
     const cruza=(G.pais!==paisO)&&G.pais!=="A confirmar";
-    const C=costoViaje({transporte:auto?"auto":plan.transporte,pers,noches:n},{km,pais:G.pais,cruza,nochesDest:n,precioNoche:noche,acts:hayAct?acts:0,fechaActs,origenAloj:precio?(precio.tipo==="vivo"?"web":precio.tipo):undefined,fechaAloj:precio?(precio.ts?iso(new Date(precio.ts)):""):undefined},r);
+    const C=costoViaje({transporte:auto?"auto":plan.transporte,pers,noches:n},{km,pais:G.pais,cruza,nochesDest:n,precioNoche:noche,acts:hayAct?acts:0,fechaActs,peajes:peajeDe(plan,norm(G.nombre)),origenAloj:precio?(precio.tipo==="vivo"?"web":precio.tipo):undefined,fechaAloj:precio?(precio.ts?iso(new Date(precio.ts)):""):undefined},r);
     const trasl=C.por.traslado||0,com=C.por.comida||0;
     const filas=C.filas.map(f=>{const al=f.rubro==="alojamiento"&&precio;return {...f,sem:semaforo(f.origen,f.fecha,hoy,al&&precio.ajustado),...(al?{url:precio.url||"",dom:precio.dom||"",ajustado:!!precio.ajustado,original:precio.original,fechaOriginal:precio.fechaOriginal||""}:{})};});
     const parcial=noche==null,sinTrasl=km==null,costo=noche==null&&!hayAct?null:C.total;
@@ -1182,7 +1207,7 @@ function recomendar(places,plan,geo,hoy,vivos,ref){
     if(km!=null)motivos.unshift(`a ${Math.round(km)} km`);
     if(!G.coord)motivos.push("ubicación a confirmar");
     if(costo==null)motivos.push("sin precio cargado");else if(parcial)motivos.push("sin precio de alojamiento");else if(sinTrasl)motivos.push("sin traslado: falta tu salida");else if(entra===true)motivos.push("entra en tu presupuesto");
-    lista.push({clave:G.clave,nombre:G.nombre,loc:G.loc,prov:G.prov,pais:G.pais,km,coord:G.coord,nQuiero,costo,trasl,com,filas,confianza:peorSem(filas.map(f=>f.sem)),parcial,sinTrasl,pasa,entra,precio,motivos,chips,
+    lista.push({clave:G.clave,nombre:G.nombre,loc:G.loc,prov:G.prov,pais:G.pais,km,coord:G.coord,nQuiero,costo,trasl,com,filas,litros:C.litros,tanques:C.tanques,autonomiaKm:C.autonomiaKm,sinPeajes:C.sinPeajes,peajeKey:norm(G.nombre),confianza:peorSem(filas.map(f=>f.sem)),parcial,sinTrasl,pasa,entra,precio,motivos,chips,
       puntaje:nQuiero*10-(G.coord?0:15)-(entra===false?100:0),
       lugares:sh.map(p=>({id:recTxt(p.id),nombre:recTxt(p.nombre),tipo:recTxt(p.tipo),localidad:recTxt(p.localidad),precio:recTxt(p.precio)}))});
   });
@@ -1288,6 +1313,7 @@ function origenHTML(f,mm){
   if(f.origen==="web"){const u=safeUrl(f.url);return `precio publicado${f.dom?" en "+esc(f.dom):""}, visto ${dm?"el "+esc(dm):"sin fecha"}${u?` · <a class="rc-a" href="${esc(u)}" target="_blank" rel="noopener noreferrer">ver publicación</a>`:""}`;}
   if(f.origen==="ia")return `leído por IA${f.dom?" de "+esc(f.dom):""}, a confirmar · ${esc(dm||"sin fecha")}`;
   if(f.origen==="cotizacion")return `cotización recibida el ${esc(dm||"—")}`;
+  if(f.origen==="manual")return `cargado por vos${dm?" el "+esc(dm):", sin fecha"}`;
   return `origen sin confirmar`;
 }
 // Etiqueta corta de origen para una fila de la tabla de costos: semaforo + de donde sale y de que fecha.
@@ -1297,11 +1323,24 @@ function rubroOrigen(x,grupo){
   const t=f.origen==="supuesto"?`supuesto fijo del ${dm||"—"}`:f.origen==="guardado"?`guardado${dm?" el "+dm:", sin fecha"}`:f.origen==="web"?`precio publicado${dm?" el "+dm:""}`:f.origen==="ia"?"leído por IA, a confirmar":f.origen==="cotizacion"?`cotización del ${dm||"—"}`:"origen sin confirmar";
   return `<br><small class="rc-fo"><span class="sem sem-${CONF_TXT[c]?c:"rojo"}" role="img" aria-label="Confianza ${CONF_TXT[c]||"baja"}"></span>${esc(t)}</small>`;
 }
+const numL=x=>(+x||0).toLocaleString("es-AR",{maximumFractionDigits:1});
+// Tu auto: consumo, litros del viaje y tanques (el perfil es editable en «Cómo se calcula»).
+function vehiculoHTML(d){
+  if(!(d.litros>0))return "";
+  const r=prm(),v=String(S.plan.vehiculo||"").trim();
+  return `<p class="rc-veh"><small>${v?`<b>${esc(v)}</b> · `:""}${numL(r.consumoRuta)} L/100 km en ruta, ${numL(r.consumoCiudad)} en ciudad. Este viaje: ≈ ${numL(d.litros)} L, ${numL(d.tanques)} ${d.tanques>=1.95?"tanques":"tanque"} de ${numL(r.tanque)} L (autonomía ≈ ${Math.round(d.autonomiaKm)} km).</small></p>`;
+}
+// Peajes: se cargan a mano por destino (ida y vuelta) y la cuenta se rehace sola. Sin dato no se suma nada ni se inventa un 0.
+function peajeForm(d){
+  const k=d.peajeKey;if(!k)return "";
+  const f=(d.filas||[]).find(x=>x.rubro==="peajes");
+  return `${d.sinPeajes?`<p class="rc-sp"><small>Sin peajes conocidos en este tramo: no se suman. Si cruzás alguno, cargalo y se recalcula.</small></p>`:""}<div class="rc-pe"><label>Peajes ida y vuelta, ARS<input class="field" data-peaje="${esc(k)}" inputmode="decimal" value="${f?esc(String(Math.round(f.centavos/100))):""}" placeholder="ej. 6.500"></label><button type="button" class="btn" data-peaje-ok="${esc(k)}">Guardar peaje</button></div>`;
+}
 function filasHTML(d,mm){
   if(!Array.isArray(d.filas)||!d.filas.length)return "";
   const c=CONF_TXT[d.confianza]?d.confianza:"rojo";
-  return `<details class="rc-det"><summary><span class="sem sem-${c}" role="img" aria-label="Confianza ${CONF_TXT[c]}"></span>Confianza ${CONF_TXT[c]}: cómo se calculó</summary><ul class="rc-fl">${d.filas.map(f=>{const sc=CONF_TXT[f.sem]?f.sem:"rojo";
-    return `<li class="rc-f" data-rubro="${esc(f.rubro)}"><span class="sem sem-${sc}" role="img" aria-label="Confianza ${CONF_TXT[sc]}"></span><b>${esc(RUBRO_TXT[f.rubro]||f.rubro)}</b> ${mm(f.centavos/100)}<small>${origenHTML(f,mm)}</small></li>`;}).join("")}</ul></details>`;
+  return `<details class="rc-det" data-k="${esc(d.peajeKey||"")}"${S.detAbr&&S.detAbr[d.peajeKey]?" open":""}><summary><span class="sem sem-${c}" role="img" aria-label="Confianza ${CONF_TXT[c]}"></span>Confianza ${CONF_TXT[c]}: cómo se calculó</summary>${vehiculoHTML(d)}<ul class="rc-fl">${d.filas.map(f=>{const sc=CONF_TXT[f.sem]?f.sem:"rojo";
+    return `<li class="rc-f" data-rubro="${esc(f.rubro)}"><span class="sem sem-${sc}" role="img" aria-label="Confianza ${CONF_TXT[sc]}"></span><b>${esc(RUBRO_TXT[f.rubro]||f.rubro)}</b> ${mm(f.centavos/100)}<small>${f.unidad==="litro"?`≈ ${numL(f.cant)} L × ${mm(f.precio)} por litro · `:""}${origenHTML(f,mm)}</small></li>`;}).join("")}</ul>${peajeForm(d)}</details>`;
 }
 function recHTML(R){
   const P=S.plan,f=P.moneda==="USD"?prm().usd:1,mm=v=>money(v/f,P.moneda),ahora=Date.now();
@@ -1337,6 +1376,8 @@ function recVista(){
 }
 function recBind(){
   document.querySelectorAll("[data-rec-monto]").forEach(b=>b.onclick=()=>recAplicarMonto(+b.dataset.recMonto));
+  document.querySelectorAll("details.rc-det").forEach(el=>el.ontoggle=()=>{S.detAbr={...S.detAbr,[el.dataset.k]:el.open};});
+  document.querySelectorAll("[data-peaje-ok]").forEach(b=>b.onclick=()=>{const k=b.dataset.peajeOk,el=[...document.querySelectorAll("[data-peaje]")].find(x=>x.dataset.peaje===k);if(el)recPeaje(k,el.value);});
   const a=$("#recAct");if(a)a.onclick=()=>{if(S.rec.ult)recRefrescar(S.rec.ult.destinos,{forzar:true});};
   const u=S.rec.ult;
   if(!S.rec.autoHecho&&u&&u.destinos&&u.destinos.length&&recPuede()){S.rec.autoHecho=true;setTimeout(()=>recAuto(u.destinos),0);}
@@ -2080,7 +2121,7 @@ function ajusteViaje(o,vIda,vVuelta,P,r,real){
   const costos=(o.costos||[]).filter(c=>!esPaso(c)).map(c=>({concepto:c.concepto,monto:+c.monto||0}));
   [["ida",sI],["vuelta",sV]].forEach(([n,s])=>s.paradas.filter(p=>p.tipo==="paso").forEach(p=>costos.push({concepto:`Noche de paso (${n}) en ${p.lugar}`,monto:pPaso,ajuste:true})));
   const dKm=Math.round(sI.dKm+sV.dKm);
-  if(auto&&dKm)costos.push({concepto:`Combustible y peajes (${dKm>0?"+":"−"}${Math.abs(dKm)} km)`,monto:cv(dKm*COSTO_KM(r)),ajuste:true});
+  if(auto&&dKm)costos.push({concepto:`Combustible (${dKm>0?"+":"−"}${Math.abs(dKm)} km)`,monto:cv(dKm*COSTO_KM(r)),ajuste:true});
   if(!iaCh&&(sI.id==="chile"||sV.id==="chile"))costos.push({concepto:"Cruce de frontera (seguro y trámites)",monto:cv(r.frontera),ajuste:true});
   // Fechas fijas: cada noche de paso de más se resta a las de la base (y cada una de menos se suma)
   const al=o.alojamientos||[],ab=al[idxBase(al)],filasPaso=al.filter(esPasoAl),nIA=filasPaso.length?filasPaso.reduce((x,a)=>x+(+a.noches||0),0):ida.filter(p=>p.tipo==="paso").length+(vue.length>=2?vue:ida).filter(p=>p.tipo==="paso").length;

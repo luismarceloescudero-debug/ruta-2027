@@ -32,7 +32,7 @@ test("costoViaje devuelve filas con rubro, cant, unidad, precio, origen y fecha,
     assert.ok(Number.isInteger(f.centavos));
     assert.ok(["supuesto", "guardado", "web", "oficial", "cotizacion", "ia"].includes(f.origen), `${f.rubro}: origen ${f.origen}`);
   }
-  assert.deepEqual(c.filas.map((f) => f.rubro).sort(), ["actividades", "alojamiento", "comida", "nafta", "peajes"]);
+  assert.deepEqual(c.filas.map((f) => f.rubro).sort(), ["actividades", "alojamiento", "comida", "nafta"], "sin peaje cargado no hay fila de peajes");
 });
 
 test("el auditor independiente coincide en 10.000 casos aleatorios (tolerancia 1 ARS)", () => {
@@ -64,13 +64,15 @@ test("sin precio de alojamiento no hay fila de alojamiento (nunca un 0 inventado
   const sin = costo({ transporte: "auto", pers: 2, noches: 3 }, { km: 200, pais: "Argentina", nochesDest: 3, precioNoche: null });
   assert.ok(!sin.filas.some((f) => f.rubro === "alojamiento"));
   const sinKm = costo({ transporte: "auto", pers: 2, noches: 3 }, { km: null, pais: "Argentina", nochesDest: 3, precioNoche: 100000 });
-  assert.ok(!sinKm.filas.some((f) => ["nafta", "peajes", "micro", "avion"].includes(f.rubro)));
+  assert.ok(!sinKm.filas.some((f) => ["nafta", "micro", "avion"].includes(f.rubro)));
   assert.equal(sinKm.sinTraslado, true);
 });
 
 test("una sola cuenta: evaluar, recomendar y ajusteViaje usan costoViaje / COSTO_KM, sin repetir la formula de nafta", () => {
-  const formula = src.match(/consumo\/100\*(r\.)?nafta/g) || [];
-  assert.equal(formula.length, 1, `la formula consumo/100*nafta aparece ${formula.length} veces; tiene que estar solo en costoViaje`);
+  const formula = src.match(/consumoRuta\/100/g) || [];
+  assert.equal(formula.length, 1, `consumoRuta/100 aparece ${formula.length} veces; tiene que estar solo en COSTO_KM (los litros salen de litrosViaje)`);
+  assert.equal((src.match(/litrosViaje\(/g) || []).length, 1, "litrosViaje se usa una sola vez, dentro de costoViaje");
+  assert.match(src, /const litrosViaje=/, "y se define una sola vez");
   assert.match(src, /COSTO_KM\(r\)/, "ajusteViaje usa COSTO_KM");
   assert.ok((src.match(/costoViaje\(/g) || []).length >= 3, "evaluar y recomendar llaman a costoViaje");
 });

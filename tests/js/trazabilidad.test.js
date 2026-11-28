@@ -96,7 +96,7 @@ test("entre dos guardados manda el mas barato ya ajustado", () => {
 // ---------- cada numero con origen, fecha y semaforo ----------
 test("cada destino trae sus filas con origen, fecha y semaforo (ningun numero sin etiqueta)", () => {
   const d = rec(app([lugar()])).destinos[0];
-  assert.ok(d.filas.length >= 4);
+  assert.ok(d.filas.length >= 3, "nafta, alojamiento y comida: el peaje solo si lo cargaste");
   for (const f of d.filas) {
     assert.ok(f.origen && f.fecha, `${f.rubro}: falta origen o fecha`);
     assert.ok(["verde", "amarillo", "rojo"].includes(f.sem), `${f.rubro}: semaforo ${f.sem}`);
@@ -123,7 +123,7 @@ test("las actividades llevan la fecha de SUS lugares (la mas vieja), no la de lo
 });
 test("evaluar tambien trae filas con origen, fecha y semaforo", () => {
   const v = J(app([lugar()]), "evaluar().viables[0]");
-  assert.ok(v.filas.length >= 4);
+  assert.ok(v.filas.length >= 3);
   for (const f of v.filas) assert.ok(f.origen && f.fecha && f.sem, `${f.rubro} sin etiqueta`);
 });
 test("la tarjeta muestra «ajustado por inflacion» con el original y la fecha, y un semaforo por fila", () => {
@@ -135,7 +135,8 @@ test("la tarjeta muestra «ajustado por inflacion» con el original y la fecha, 
   assert.match(h, /80\.000/, "precio original a la vista");
   assert.match(h, /class="sem sem-rojo"/);
   assert.match(h, /class="sem sem-amarillo"/);
-  for (const r of ["nafta", "peajes", "comida", "alojamiento"]) assert.match(h, new RegExp(`data-rubro="${r}"`), `falta la fila ${r}`);
+  for (const r of ["nafta", "comida", "alojamiento"]) assert.match(h, new RegExp(`data-rubro="${r}"`), `falta la fila ${r}`);
+  assert.doesNotMatch(h, /data-rubro="peajes"/, "sin peaje cargado no hay fila de peajes");
   assert.match(h, /supuesto/i);
   assert.match(h, /12\/11/, "fecha de los supuestos fijos");
 });
