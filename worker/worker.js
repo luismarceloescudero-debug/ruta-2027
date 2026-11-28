@@ -484,6 +484,8 @@ async function api(req, env, url, ctx) {
       return resp({ code: "ia_error" }, 502);
     }
     if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
+    // 402 = la cuenta del modelo no tiene saldo: no es un error pasajero (reintentar no sirve) y el dueño tiene que cargar credito.
+    if (r.status === 402) return resp({ code: "ia_sin_saldo" }, 402);
     // Si el modelo de vision no esta disponible para esta cuenta, la app lo dice claro en vez de un error generico.
     if (!r.ok && visionDS && [400, 404, 422].includes(r.status)) return resp({ code: "sin_imagenes" }, 422);
     if (!r.ok) return resp({ code: "ia_error" }, 502);

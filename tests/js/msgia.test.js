@@ -11,7 +11,7 @@ test("msgIA: códigos del Worker tienen mensaje propio", () => {
   assert.match(msgIA("not_granted", "armar presupuestos"), /armar presupuestos/);
 });
 test("msgIA: nunca manda a abrir Claude por un error del Worker", () => {
-  for (const c of ["tope_diario", "ia_no_autorizada", "sin_imagenes", "ia_error", "invalid_json", "network"])
+  for (const c of ["tope_diario", "ia_no_autorizada", "sin_imagenes", "ia_sin_saldo", "ia_error", "invalid_json", "network"])
     assert.doesNotMatch(msgIA(c, "armar presupuestos"), /desde Claude|usar Claude/);
 });
 test("msgIA: código desconocido devuelve el texto por defecto", () => {
@@ -20,4 +20,9 @@ test("msgIA: código desconocido devuelve el texto por defecto", () => {
 
 test("msgIA: la IA que tarda demasiado tiene mensaje propio", () => {
   for (const c of ["ia_timeout", "timeout"]) assert.match(msgIA(c, "x"), /tard/i, c);
+});
+test("msgIA: sin saldo explica que hay que cargar credito y no sugiere reintentar", () => {
+  const m = msgIA("ia_sin_saldo", "armar presupuestos");
+  assert.match(m, /saldo|crédito|credito/i); assert.match(m, /DeepSeek/);
+  assert.doesNotMatch(m, /probá de nuevo|volvé a probar/i);
 });
