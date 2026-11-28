@@ -8,7 +8,7 @@ const { montar, run, norm, geoK } = require("./appmontada.js");
 const { totalARS } = require("./auditor.js");
 
 const pend = (fase) => (process.env.CUENTAS_ESTRICTO ? {} : { todo: "pendiente " + fase });
-const F1 = pend("F1");
+const F1 = {}; // F1 arreglo estos 7: ya no estan pendientes (`pend("F2")` para lo que quede).
 
 const GEO = {
   [geoK("San Rafael", "Mendoza", "Cuyo")]: [-34.6177, -68.3301, "Argentina", "loc"],

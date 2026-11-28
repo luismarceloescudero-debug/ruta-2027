@@ -5,7 +5,7 @@ const { cargar } = require("./cargar.js");
 // evaluar() usa S (estado global) y estas dependencias de primer nivel.
 // Con places vacio el flujo solo llega al chequeo de geo, sin pisar baseList/hav/ruta.
 const S = { plan: {}, places: [], geo: { map: {} } };
-const F = cargar(["evaluar", "prm", "PRM_DEF", "nights", "parse", "oKey", "norm", "baseList"], { S });
+const F = cargar(["aARS", "leerMonto", "PRECIO_PERSONA", "VEL_AUTO", "trasladoARS", "comidaARS", "precioNoche", "ruta", "hav", "PASOS", "geoGet", "geoK", "paisDe", "evaluar", "prm", "PRM_DEF", "nights", "parse", "oKey", "norm", "baseList"], { S });
 
 const desde = "2027-03-24", hasta = "2027-03-28", salida = "Merlo, San Luis";
 function reiniciar(geoOrigen) {
