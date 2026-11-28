@@ -7,7 +7,7 @@
   },
   "devDependencies": {
     "@tesseract.js-data/spa": "1.0.0",
-    "fast-check": "^4.3.0",
+    "fast-check": "^4.11.0",
     "tesseract.js": "7.0.0"
   }
 }
