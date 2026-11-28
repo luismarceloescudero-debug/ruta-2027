@@ -465,3 +465,10 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - **Deploy:** el job `worker` de `publicar.yml` despliega al mergear; `/version` debe coincidir. **Hasta la primera corrida del cron (08:17 UTC) `/api/ref` devuelve nulls**: el cliente (F4) tiene que caer en los valores fijos si no hay dato.
 - Decision del dueño pendiente: que dolar usar en los precios (el mayorista de hoy, 1.605, ya difiere del 1.570 fijo de la app; el spec recomendaba oficial + recargo configurable con fecha).
 - Sigue F4 (origen, fecha, enlace y semaforo en cada numero; ajuste por IPC; `precioFecha`).
+
+## 28/11 — F6 ampliada (spec): vehículo, litros y peajes
+
+- Decision del dueño: ver el combustible en litros, consumo editable segun el vehiculo (Peugeot 207 Compact XS 1.4 nafta 2010: 7 L/100 ruta, 10 ciudad, tanque 50 L) y peajes por tramo. Detalle y fuentes en `docs/specs/cuentas-reales.md` seccion 11. Solo documentacion: no hay codigo.
+- Investigacion: el Anexo I de la Res. DNV 248/2026 no es accesible desde la pagina del Boletin y la prensa se contradice (La Paz $1.500 vs $3.000), por eso la tabla de peajes arranca SIN montos: entra cada estacion cuando el dueño pase valor y fecha. No inventar.
+- Orden: F4 (espera visto bueno visual) → F6 ampliada → F5 → F9.
+
