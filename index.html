@@ -279,6 +279,10 @@ details.params summary{cursor:pointer;font-weight:700;min-height:44px;display:fl
 .result h2{font-size:1.375rem}
 .badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:0.8125rem;font-weight:700}
 .badge.ok{background:var(--lake);color:var(--on-lake)}.badge.no{background:var(--roca);color:var(--on-lake)}
+.sem{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;margin-right:.35rem;vertical-align:-1px;border:2px solid var(--ink)}
+.sem-verde{background:var(--green)}.sem-amarillo{background:var(--ruta)}.sem-rojo{background:var(--roca)}
+.rc-det{margin:.5rem 0;font-size:.875rem}.rc-det summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.rc-fl{list-style:none;margin:.25rem 0 0;padding:0}.rc-f{padding:.35rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.rc-f small{display:block;opacity:.85}
 .costs{width:100%;border-collapse:collapse;margin:10px 0;font-size:0.9375rem}
 .costs td{padding:6px 0;border-bottom:1px solid var(--line)}.costs td:last-child{text-align:right;white-space:nowrap}
 .costs tr.tot td{font-weight:800;border-bottom:0}
@@ -470,7 +474,7 @@ const COLOR={alojamiento:"var(--alo)",gastronomia:"var(--gas)",naturaleza:"var(-
 const REGIONES=["Patagonia","Cuyo","Noroeste","Centro","Litoral","Costa Atlántica","Buenos Aires","Chile","Brasil","Otro país","A confirmar"];
 const ESTADOS={quiero:"Quiero ir",reservado:"Reservado",visitado:"Visitado"};
 
-const S={places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},col:null,sample:null,canImg:false,mode:"loading",loadTimer:null};
+const S={ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},col:null,sample:null,canImg:false,mode:"loading",loadTimer:null};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -609,6 +613,7 @@ async function init(){
     try{const lim=await sample.limits();S.canImg=!!lim.images;}catch{}
   }
   render();
+  refCargar().then(()=>{if(S.ref&&S.tab==="planear")render();});
 }
 
 /* ---------- Vistas ---------- */
@@ -915,10 +920,56 @@ const PRM_FECHA="2026-11-12";
 // ARS por km de auto (nafta y peajes): ajusteViaje lo usa para el desvio de ruta
 const COSTO_KM=r=>r.consumo/100*r.nafta+r.peaje/100;
 const cent=x=>Math.round(x*100);
+// ---- Trazabilidad (F4): cada numero dice de donde sale, de que fecha es y que tan firme es ----
+const DIA_MS=864e5;
+const fechaMs=f=>typeof f==="number"?f:/^\d{4}-\d{2}-\d{2}/.test(String(f||""))?Date.parse(String(f).slice(0,10)+"T12:00:00"):0;
+// verde = cotizacion recibida u oficial/web de hoy; amarillo = menos de 30 dias, ajustado por IPC o leido por IA; rojo = supuesto fijo, viejo o sin fecha
+function semaforo(origen,fecha,hoy,ajustado){
+  const t=fechaMs(fecha),dias=t?(hoy-t)/DIA_MS:Infinity;
+  if(origen==="cotizacion")return "verde";
+  if(origen==="oficial"||origen==="web")return dias<=1.5?"verde":dias<30?"amarillo":"rojo";
+  if(origen==="guardado")return !t?"rojo":ajustado||dias<30?"amarillo":"rojo";
+  if(origen==="ia")return t&&dias<30?"amarillo":"rojo";
+  return "rojo";
+}
+const peorSem=a=>a.includes("rojo")?"rojo":a.includes("amarillo")?"amarillo":a.length?"verde":"rojo";
+// Precio de hoy = precio de entonces x IPC(ultimo mes) / IPC(mes del precio). Sin indice de ese mes no se ajusta (null): nunca se inventa.
+function ipcFactor(ref,mes){
+  if(!ref||!Array.isArray(ref.ipc)||!ref.ipc.length||!/^\d{4}-\d{2}$/.test(mes||""))return null;
+  const ult=ref.ipc[ref.ipc.length-1];
+  if(mes>=ult.mes)return 1;
+  const x=ref.ipc.find(m=>m.mes===mes);
+  return x&&x.indice>0&&ult.indice>0?ult.indice/x.indice:null;
+}
+// La fecha del precio es la de cuando se cargo o edito el PRECIO (no la de crear el lugar). Un precio viejo sin fecha sigue sin fecha.
+function conPrecioFecha(prev,precio,hoy){
+  prev=prev||{};const p=String(precio||"").trim(),o={...prev,precio:p};
+  if(!p||String(prev.precio||"").trim()!==p)o.precioFecha=p?hoy:undefined;
+  if(o.precioFecha===undefined)delete o.precioFecha;
+  return o;
+}
+// Un alojamiento guardado: su precio por noche (todo el grupo), ajustado por inflacion si la referencia tiene el indice de ese mes.
+function precioGuardado(p,r,pers,ref){
+  const v0=precioNoche(p,r,pers);if(!v0)return null;
+  const fp=/^\d{4}-\d{2}-\d{2}$/.test(String(p.precioFecha||""))?p.precioFecha:"";
+  const fac=fp?ipcFactor(ref,fp.slice(0,7)):null,aj=fac!=null&&fac!==1;
+  return {p,v:aj?v0*fac:v0,orig:v0,aj,fp,ts:fp?fechaMs(fp):(+p.createdAt||0)};
+}
+// Referencia (dolar, monedas, IPC) que sirve el Worker en /api/ref; una sola vez por sesion y solo si es valida.
+function refValidar(j){
+  if(!j||typeof j!=="object"||!Array.isArray(j.ipc))return null;
+  return {usd:+j.usd>0?+j.usd:null,fecha:typeof j.fecha==="string"?j.fecha:null,ipcHasta:typeof j.ipcHasta==="string"?j.ipcHasta:null,
+    ipc:j.ipc.filter(m=>m&&/^\d{4}-\d{2}$/.test(m.mes)&&typeof m.indice==="number"&&m.indice>0).map(m=>({mes:m.mes,indice:m.indice}))};
+}
+async function refCargar(){
+  if(S.refPedida||!/^https?:$/.test(location.protocol)||(window.claude&&window.claude.use))return;
+  S.refPedida=true;
+  try{S.ref=refValidar(await apiFetch("GET","/api/ref"));}catch{S.ref=null;}
+}
 // plan = {transporte, pers, noches}; dest = {km|null, pais, cruza, nochesDest, nochesPaso, precioNoche|null (ARS por noche, todo el grupo), acts (ARS), origenAloj, fechaAloj}
 function costoViaje(plan,d,r){
   const pers=Math.max(1,+plan.pers||1),rooms=Math.max(1,Math.ceil(pers/2)),n=Math.max(0,+plan.noches||0),D=n+1,tr=plan.transporte;
-  const f=[],fila=(grupo,rubro,cant,unidad,precio,origen,fecha)=>{if(cant>0&&precio>0)f.push({grupo,rubro,cant,unidad,precio,origen:origen||"supuesto",fecha:fecha||PRM_FECHA,centavos:cent(cant*precio)});};
+  const f=[],fila=(grupo,rubro,cant,unidad,precio,origen,fecha)=>{if(cant>0&&precio>0)f.push({grupo,rubro,cant,unidad,precio,origen:origen||"supuesto",fecha:fecha===""?"":(fecha||PRM_FECHA),centavos:cent(cant*precio)});};
   const sinTraslado=typeof d.km!=="number"||!(d.km>=0); // null >= 0 es verdadero en JS: sin km no hay traslado, no un viaje de 0 km
   if(!sinTraslado){
     if(tr==="auto"){const kmT=2*d.km+40*Math.max(0,n-1);fila("traslado","nafta",kmT*r.consumo/100,"litro",r.nafta);fila("traslado","peajes",kmT/100,"100 km",r.peaje);}
@@ -969,17 +1020,19 @@ function evaluar(){
     const legDias=horas<=3?0.25:horas<=hmax?0.5:Math.ceil(horas/hmax);
     const nochesPaso=horas>hmax?Math.ceil(horas/hmax)-1:0;
     const diasDest=D-2*legDias,nochesDest=n-2*nochesPaso;
-    const precios=aloj.map(p=>precioNoche(p,r,pers)).filter(x=>x);
+    const gs=aloj.map(p=>precioGuardado(p,r,pers,S.ref)).filter(x=>x).sort((a,b)=>a.v-b.v);
+    const precios=gs.map(x=>x.v);
     const def=[r.aloj0,r.aloj1,r.aloj2][P.nivel||0]*rooms;
-    const pNoche=precios.length?Math.min(...precios):def;
-    const C=costoViaje({transporte:P.transporte==="auto"?"auto":P.transporte==="micro"?"micro":"avion",pers,noches:n},{km:rt.km,pais:G.pais,cruza,nochesDest:Math.max(0,nochesDest),nochesPaso,precioNoche:pNoche,origenAloj:precios.length?"guardado":"supuesto"},r);
+    const pNoche=gs.length?gs[0].v:def;
+    const C=costoViaje({transporte:P.transporte==="auto"?"auto":P.transporte==="micro"?"micro":"avion",pers,noches:n},{km:rt.km,pais:G.pais,cruza,nochesDest:Math.max(0,nochesDest),nochesPaso,precioNoche:pNoche,origenAloj:gs.length?"guardado":"supuesto",fechaAloj:gs.length?(gs[0].ts?iso(new Date(gs[0].ts)):""):undefined},r);
+    const hoyMs=Date.now(),filas=C.filas.map(f=>({...f,sem:semaforo(f.origen,f.fecha,hoyMs,f.rubro==="alojamiento"&&gs.length&&gs[0].aj)}));
     const trasl=C.por.traslado||0,front=C.por.frontera||0,alojT=C.por.alojamiento||0,com=C.por.comida||0,total=C.total;
     const cerca=list.filter(p=>{const g=geoGet(p);return g&&isFinite(g[0])&&hav([g[0],g[1]],G.c)<=60;}).length;
     const ok=diasDest>=Math.max(1,D*0.4)&&nochesDest>=1;
     const monto=(+P.monto||0)*(P.moneda==="USD"?r.usd:1),entra=monto?(P.modo==="max"?total<=monto:total<=monto*1.15):true;
     const porDia=ok?total/diasDest:Infinity,valor=porDia/(1+0.08*Math.min(cerca,6));
     const mes=P.desde?+P.desde.slice(5,7):0,inv=cl&&rt.inv&&mes>=6&&mes<=9;
-    out.push({c:G.c,nombre,pais:G.pais,km:rt.km,horas,paso:rt.paso,inv,diasDest,nochesDest,nochesPaso,trasl,front,alojT,pNoche,fuente:precios.length?"reel":"defecto",com,total,cerca,ok,entra,porDia,valor,D});
+    out.push({c:G.c,nombre,pais:G.pais,km:rt.km,horas,paso:rt.paso,inv,diasDest,nochesDest,nochesPaso,trasl,front,alojT,pNoche,fuente:precios.length?"reel":"defecto",com,total,filas,confianza:peorSem(filas.map(f=>f.sem)),cerca,ok,entra,porDia,valor,D});
   });
   const viables=out.filter(x=>x.ok).sort((a,b)=>(b.entra-a.entra)||(a.valor-b.valor));
   return {estado:"ok",viables,descartados:out.filter(x=>!x.ok).length,sinGeo,total:out.length};
@@ -997,10 +1050,10 @@ function rankHTML(){
   const cards=top.map((x,i)=>`<div class="rk${x.entra?"":" no"}"><div class="rk-h"><h3>${i+1}. ${esc(x.nombre)}</h3><span class="badge ${x.entra?"ok":"no"}">${x.entra?"Entra":"Se pasa"}</span></div>
     <div class="meta">${esc(x.pais)}, ${Math.round(x.km)} km${P.transporte==="auto"?`, ${x.horas.toLocaleString("es-AR",{maximumFractionDigits:1})} h de manejo`:""}${x.paso?`, por el paso ${esc(x.paso)}`:""}. ${x.diasDest.toLocaleString("es-AR")} de ${x.D} días allá${x.nochesPaso?`, con ${x.nochesPaso*2} noches de paso`:""}.</div>
     ${alertasHTML(alertas({lat:x.c[0],lng:x.c[1],pais:x.pais,nombre:x.nombre.split(",")[0],desde:P.desde,hasta:P.hasta,pasos:x.paso?[x.paso]:[],horasIda:P.transporte==="auto"?x.horas:0}),2)}
-    <table class="costs"><tr><td>Traslado${P.transporte==="auto"?" (nafta y peajes)":""}</td><td>${cv(x.trasl)}</td></tr>
-    ${x.front?`<tr><td>Cruce de frontera</td><td>${cv(x.front)}</td></tr>`:""}
-    <tr><td>Alojamiento, ${x.nochesDest} ${x.nochesDest===1?"noche":"noches"} (${x.fuente==="reel"?"precio del reel":"valor por defecto"})</td><td>${cv(x.alojT)}</td></tr>
-    <tr><td>Comidas y salidas</td><td>${cv(x.com)}</td></tr>
+    <table class="costs"><tr><td>Traslado${P.transporte==="auto"?" (nafta y peajes)":""}${rubroOrigen(x,"traslado")}</td><td>${cv(x.trasl)}</td></tr>
+    ${x.front?`<tr><td>Cruce de frontera${rubroOrigen(x,"frontera")}</td><td>${cv(x.front)}</td></tr>`:""}
+    <tr><td>Alojamiento, ${x.nochesDest} ${x.nochesDest===1?"noche":"noches"} (${x.fuente==="reel"?"precio del reel":"valor por defecto"})${rubroOrigen(x,"alojamiento")}</td><td>${cv(x.alojT)}</td></tr>
+    <tr><td>Comidas y salidas${rubroOrigen(x,"comida")}</td><td>${cv(x.com)}</td></tr>
     <tr class="tot"><td>Total${P.monto?`, ${Math.round(x.total/(P.moneda==="USD"?prm().usd:1)/P.monto*100)}% del presupuesto`:""}</td><td>${cv(x.total)}</td></tr></table>
     <div class="why"><span><b>${cv(x.porDia)}</b> por día allá</span><span><b>${x.cerca}</b> ${x.cerca===1?"lugar guardado":"lugares guardados"} a menos de 1 h</span></div>
     <button class="btn" data-foco="${esc(x.nombre)}">Armar las 3 opciones con esta base</button></div>`).join("");
@@ -1070,7 +1123,7 @@ function recPrecioLugar(p,r,pers){ // precio de una actividad para todo el grupo
   v=aARS(v,cur,r);if(!/total|grupo/i.test(s))v*=pers;
   return v>0&&v<=3000000?v:null;
 }
-function recomendar(places,plan,geo,hoy,vivos){
+function recomendar(places,plan,geo,hoy,vivos,ref){
   plan=plan||{};geo=geo||{};vivos=vivos||{};
   const vacio=e=>({estado:e,destinos:[],reservados:[],avisos:[],sinOrigen:false});
   const d0=recTxt(plan.desde),h0=recTxt(plan.hasta);
@@ -1109,13 +1162,17 @@ function recomendar(places,plan,geo,hoy,vivos){
     // precio del alojamiento por noche: manda el de la web (con fecha); si no hay, el mas barato de los guardados
     let precio=null,noche=null;const vv=vivos[G.clave];
     if(vv&&+vv.ars>0){noche=vv.ars*(vv.persona?pers:rooms);precio={ars:+vv.ars,persona:!!vv.persona,noche,ts:+vv.ts||0,tipo:vv.ia?"ia":"vivo",dom:recTxt(vv.dom),url:safeUrl(vv.url)};}
-    else{const gs=G.ps.filter(p=>p.tipo==="alojamiento").map(p=>({p,v:precioNoche(p,r,pers)})).filter(x=>x.v).sort((a,b)=>a.v-b.v||recCmp(recTxt(a.p.id),recTxt(b.p.id)));
-      if(gs.length){noche=gs[0].v;precio={ars:noche/rooms,noche,ts:+gs[0].p.createdAt||0,tipo:"guardado",dom:"",url:""};}}
-    let acts=0,hayAct=false;sh.filter(p=>p.tipo!=="alojamiento").forEach(p=>{const v=recPrecioLugar(p,r,pers);if(v){acts+=v;hayAct=true;}});
+    else{const gs=G.ps.filter(p=>p.tipo==="alojamiento").map(p=>precioGuardado(p,r,pers,ref)).filter(x=>x).sort((a,b)=>a.v-b.v||recCmp(recTxt(a.p.id),recTxt(b.p.id)));
+      if(gs.length){const g=gs[0];noche=g.v;precio={ars:noche/rooms,noche,ts:g.ts,tipo:"guardado",dom:"",url:"",ajustado:g.aj,original:g.orig,fechaOriginal:g.aj?g.fp:""};}}
+    // Las actividades llevan la fecha de sus lugares (la mas vieja); si alguna no tiene fecha, queda sin fecha ("" = rojo). Nunca la fecha de los supuestos.
+    let acts=0,hayAct=false,fechaActs;sh.filter(p=>p.tipo!=="alojamiento").forEach(p=>{const v=recPrecioLugar(p,r,pers);if(v){acts+=v;hayAct=true;
+      const fp=/^\d{4}-\d{2}-\d{2}$/.test(String(p.precioFecha||""))?p.precioFecha:(+p.createdAt?iso(new Date(+p.createdAt)):"");
+      fechaActs=fechaActs===""||fp===""?"":(fechaActs===undefined||fp<fechaActs?fp:fechaActs);}});
     // Traslado, frontera y comida cuentan: un destino que "entra" solo sin la nafta y la comida no entra. Sin punto de salida no hay traslado: queda parcial.
     const cruza=(G.pais!==paisO)&&G.pais!=="A confirmar";
-    const C=costoViaje({transporte:auto?"auto":plan.transporte,pers,noches:n},{km,pais:G.pais,cruza,nochesDest:n,precioNoche:noche,acts:hayAct?acts:0},r);
+    const C=costoViaje({transporte:auto?"auto":plan.transporte,pers,noches:n},{km,pais:G.pais,cruza,nochesDest:n,precioNoche:noche,acts:hayAct?acts:0,fechaActs,origenAloj:precio?(precio.tipo==="vivo"?"web":precio.tipo):undefined,fechaAloj:precio?(precio.ts?iso(new Date(precio.ts)):""):undefined},r);
     const trasl=C.por.traslado||0,com=C.por.comida||0;
+    const filas=C.filas.map(f=>{const al=f.rubro==="alojamiento"&&precio;return {...f,sem:semaforo(f.origen,f.fecha,hoy,al&&precio.ajustado),...(al?{url:precio.url||"",dom:precio.dom||"",ajustado:!!precio.ajustado,original:precio.original,fechaOriginal:precio.fechaOriginal||""}:{})};});
     const parcial=noche==null,sinTrasl=km==null,costo=noche==null&&!hayAct?null:C.total;
     let entra=null,pasa=0;
     if(costo!=null&&monto){const tope=plan.modo==="aprox"?montoARS*1.15:montoARS;
@@ -1125,7 +1182,7 @@ function recomendar(places,plan,geo,hoy,vivos){
     if(km!=null)motivos.unshift(`a ${Math.round(km)} km`);
     if(!G.coord)motivos.push("ubicación a confirmar");
     if(costo==null)motivos.push("sin precio cargado");else if(parcial)motivos.push("sin precio de alojamiento");else if(sinTrasl)motivos.push("sin traslado: falta tu salida");else if(entra===true)motivos.push("entra en tu presupuesto");
-    lista.push({clave:G.clave,nombre:G.nombre,loc:G.loc,prov:G.prov,pais:G.pais,km,coord:G.coord,nQuiero,costo,trasl,com,parcial,sinTrasl,pasa,entra,precio,motivos,chips,
+    lista.push({clave:G.clave,nombre:G.nombre,loc:G.loc,prov:G.prov,pais:G.pais,km,coord:G.coord,nQuiero,costo,trasl,com,filas,confianza:peorSem(filas.map(f=>f.sem)),parcial,sinTrasl,pasa,entra,precio,motivos,chips,
       puntaje:nQuiero*10-(G.coord?0:15)-(entra===false?100:0),
       lugares:sh.map(p=>({id:recTxt(p.id),nombre:recTxt(p.nombre),tipo:recTxt(p.tipo),localidad:recTxt(p.localidad),precio:recTxt(p.precio)}))});
   });
@@ -1220,6 +1277,32 @@ function recAplicarMonto(ars){
   if(!confirm(`¿Cambiar tu presupuesto a ${P.moneda==="USD"?"USD":"$"} ${v.toLocaleString("es-AR")}?`))return false;
   setPlan("monto",String(v),true);return true;
 }
+const CONF_TXT={verde:"alta",amarillo:"media",rojo:"baja"};
+const RUBRO_TXT={nafta:"Nafta",peajes:"Peajes","cruce de frontera":"Cruce de frontera",micro:"Micro",avion:"Avión",alojamiento:"Alojamiento","noches de paso":"Noches de paso",comida:"Comidas y salidas",actividades:"Actividades"};
+const diaMes=f=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(f||""));return m?`${+m[3]}/${+m[2]}`:"";};
+// De donde sale un numero: origen + fecha (+ enlace si hay una publicacion). Todo texto por esc(), todo enlace por safeUrl().
+function origenHTML(f,mm){
+  const dm=diaMes(f.fecha);
+  if(f.origen==="supuesto")return `supuesto fijo del ${esc(dm||"—")}, revisalo`;
+  if(f.origen==="guardado")return f.ajustado?`guardado: ${esc(mm(f.original))} del ${esc(diaMes(f.fechaOriginal))} → ahora (ajustado por inflación)`:`guardado${dm?" el "+esc(dm):", sin fecha"}`;
+  if(f.origen==="web"){const u=safeUrl(f.url);return `precio publicado${f.dom?" en "+esc(f.dom):""}, visto ${dm?"el "+esc(dm):"sin fecha"}${u?` · <a class="rc-a" href="${esc(u)}" target="_blank" rel="noopener noreferrer">ver publicación</a>`:""}`;}
+  if(f.origen==="ia")return `leído por IA${f.dom?" de "+esc(f.dom):""}, a confirmar · ${esc(dm||"sin fecha")}`;
+  if(f.origen==="cotizacion")return `cotización recibida el ${esc(dm||"—")}`;
+  return `origen sin confirmar`;
+}
+// Etiqueta corta de origen para una fila de la tabla de costos: semaforo + de donde sale y de que fecha.
+function rubroOrigen(x,grupo){
+  const fs=(x.filas||[]).filter(f=>f.grupo===grupo);if(!fs.length)return "";
+  const c=peorSem(fs.map(f=>f.sem)),f=fs[0],dm=diaMes(f.fecha);
+  const t=f.origen==="supuesto"?`supuesto fijo del ${dm||"—"}`:f.origen==="guardado"?`guardado${dm?" el "+dm:", sin fecha"}`:f.origen==="web"?`precio publicado${dm?" el "+dm:""}`:f.origen==="ia"?"leído por IA, a confirmar":f.origen==="cotizacion"?`cotización del ${dm||"—"}`:"origen sin confirmar";
+  return `<br><small class="rc-fo"><span class="sem sem-${CONF_TXT[c]?c:"rojo"}" role="img" aria-label="Confianza ${CONF_TXT[c]||"baja"}"></span>${esc(t)}</small>`;
+}
+function filasHTML(d,mm){
+  if(!Array.isArray(d.filas)||!d.filas.length)return "";
+  const c=CONF_TXT[d.confianza]?d.confianza:"rojo";
+  return `<details class="rc-det"><summary><span class="sem sem-${c}" role="img" aria-label="Confianza ${CONF_TXT[c]}"></span>Confianza ${CONF_TXT[c]}: cómo se calculó</summary><ul class="rc-fl">${d.filas.map(f=>{const sc=CONF_TXT[f.sem]?f.sem:"rojo";
+    return `<li class="rc-f" data-rubro="${esc(f.rubro)}"><span class="sem sem-${sc}" role="img" aria-label="Confianza ${CONF_TXT[sc]}"></span><b>${esc(RUBRO_TXT[f.rubro]||f.rubro)}</b> ${mm(f.centavos/100)}<small>${origenHTML(f,mm)}</small></li>`;}).join("")}</ul></details>`;
+}
 function recHTML(R){
   const P=S.plan,f=P.moneda==="USD"?prm().usd:1,mm=v=>money(v/f,P.moneda),ahora=Date.now();
   if(!R||R.estado==="sin_fechas")return "";
@@ -1234,7 +1317,7 @@ function recHTML(R){
     return `<div class="rc"><div class="rk-h"><h3>${esc(d.nombre)}</h3>${badge}</div>
       <p class="rc-m">${esc(d.motivos.join(" · "))}</p>
       ${d.chips.length?`<div class="rc-chips">${d.chips.map(c=>`<span class="pill">${esc(c)}</span>`).join("")}</div>`:""}
-      ${d.costo!=null?`<p class="rc-p"><b>${mm(d.costo)}</b> estimado${d.parcial?" (sin alojamiento)":""}${pr?`<br><small>Alojamiento ≈ ${mm(pr.noche)} la noche, ${esc(recEtiqueta(pr,ahora))}</small>`:""}${fuente}</p>`:`<p class="rc-p"><small>Sin precio cargado para comparar.</small></p>`}
+      ${d.costo!=null?`<p class="rc-p"><b>${mm(d.costo)}</b> estimado${d.parcial?" (sin alojamiento)":""}${pr?`<br><small>Alojamiento ≈ ${mm(pr.noche)} la noche, ${pr.ajustado?`${mm(pr.original)} del ${esc(diaMes(pr.fechaOriginal))} → ${mm(pr.noche)} hoy (ajustado por inflación)`:esc(recEtiqueta(pr,ahora))}</small>`:""}${fuente}</p>${filasHTML(d,mm)}`:`<p class="rc-p"><small>Sin precio cargado para comparar.</small></p>`}
       <div class="rc-l">${d.lugares.map(l=>{const p=S.places.find(x=>x&&x.id===l.id);return p?rowHTML(p):"";}).join("")}</div>
       <p class="rc-lk">${bk}</p>
       <button class="btn" data-foco="${esc(d.loc||d.nombre)}">Armar presupuestos con este destino</button></div>`;};
@@ -1249,7 +1332,7 @@ function recHTML(R){
 }
 function recVista(){
   const P=S.plan;if(S.mode==="loading"||!P.desde||!P.hasta)return "";
-  try{const R=recomendar(S.places,P,S.geo.map,Date.now(),S.rec.vivos);S.rec.ult=R;return recHTML(R);}
+  try{const R=recomendar(S.places,P,S.geo.map,Date.now(),S.rec.vivos,S.ref);S.rec.ult=R;return recHTML(R);}
   catch{return `<section class="card c-rec" id="rec"><h2>Para tus fechas</h2><p class="hint">No pude armar las recomendaciones con tus datos.</p></section>`;}
 }
 function recBind(){
@@ -2342,9 +2425,13 @@ function placeFields(p){
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pConf"${p.confirmar?" checked":""}> Ubicación a confirmar</label>`;
 }
 function readPlace(base){
-  return {...base,kind:"place",nombre:$("#pNombre").value.trim(),localidad:$("#pLoc").value.trim(),provincia:$("#pProv").value.trim(),
+  const o={...base,kind:"place",nombre:$("#pNombre").value.trim(),localidad:$("#pLoc").value.trim(),provincia:$("#pProv").value.trim(),
     region:$("#pReg").value,tipo:$("#pTipo").value,estado:$("#pEst").value,precio:$("#pPrecio").value.trim(),
     link:safeUrl($("#pLink").value),nota:$("#pNota").value.trim(),confirmar:$("#pConf").checked};
+  // Fecha del precio: la de cuando se cargo o edito el precio (un valor undefined no se guarda: el almacenamiento de Claude lo rechaza)
+  const c=conPrecioFecha(base,o.precio,hoyISO());
+  if(c.precioFecha)o.precioFecha=c.precioFecha;else delete o.precioFecha;
+  return o;
 }
 
 function openPlace(p){
