@@ -529,6 +529,16 @@ async function removeItem(item){
 /* ---------- Fuera de Claude: datos por código de sincronización e IA vía el Worker ---------- */
 const CLAVE_K="ruta2027_clave";
 const claveGuardada=()=>{try{return localStorage.getItem(CLAVE_K)||"";}catch{return "";}};
+// Sesion por cookie (login con GitHub). `ok` = hay cookie valida; `vinc` = ya esta unida a un codigo de datos. La cookie es HttpOnly: aca solo se sabe lo que dice /auth/sesion.
+const SES={ok:false,vinc:false};
+const haySesion=()=>!!claveGuardada()||(SES.ok&&SES.vinc);
+async function sesionCargar(){
+  if(claveGuardada()||!/^https?:$/.test(location.protocol))return;
+  try{const j=await apiFetch("GET","/auth/sesion");SES.ok=j.sesion===true;SES.vinc=j.sesion===true&&j.vinculada===true;}catch{SES.ok=false;SES.vinc=false;}
+}
+const LOGIN_MSG={github_caido:"GitHub no contestó. Probá de nuevo en un rato o entrá con tu código.",estado_invalido:"El ingreso con GitHub no se pudo completar. Probá de nuevo.",no_permitido:"Esa cuenta de GitHub no tiene permiso para esta app.",login_no_configurado:"El ingreso con GitHub todavía no está activado.",vincular:"Entraste con GitHub. Falta un paso: pegá tu código una sola vez para unir esta cuenta con tus datos."};
+const loginMsg=c=>Object.prototype.hasOwnProperty.call(LOGIN_MSG,c)?LOGIN_MSG[c]:"No se pudo completar el ingreso. Probá de nuevo.";
+const ERR_SES={codigo_invalido:"Ese código no es válido: son 26 letras y números.",codigo_ya_vinculado:"Ese código ya está unido a otra cuenta de GitHub.",ya_vinculado:"Tu cuenta de GitHub ya está unida a un código. Cerrá sesión y entrá de nuevo.",tope_diario:"Hiciste muchos intentos hoy. Probá mañana.",sin_sesion:"La sesión venció. Entrá con GitHub de nuevo.",csrf:"No pude confirmar que el pedido sale de esta página. Recargá y probá de nuevo.",timeout:"Tardó demasiado. Probá de nuevo.",error:"No salió. Probá de nuevo."};
 const nuevaClave=()=>{const A="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";return [...crypto.getRandomValues(new Uint8Array(26))].map(x=>A[x&31]).join("");};
 function msgIA(c,que,por){
   if(c==="rate_limited")return "La IA está ocupada. Esperá un minuto y probá de nuevo.";
@@ -540,14 +550,15 @@ function msgIA(c,que,por){
   return por||"No salió. Probá de nuevo.";
 }
 const conReintento=async(fn,espera=1500,max=2)=>{for(let i=0;;i++){try{return await fn();}catch(e){if(i>=max||!["ia_error","invalid_json","network","rate_limited"].includes(e&&e.code))throw e;await new Promise(r=>setTimeout(r,espera*(i+1)));}}};
-async function apiFetch(m,ruta,body){
-  const r=await fetch(ruta,{method:m,signal:AbortSignal.timeout?AbortSignal.timeout(ruta==="/api/ia"?170000:30000):undefined,headers:{authorization:"Clave "+claveGuardada(),...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"network"};});
+async function apiFetch(m,ruta,body,clave){
+  const k=clave||claveGuardada();
+  const r=await fetch(ruta,{method:m,credentials:"same-origin",signal:AbortSignal.timeout?AbortSignal.timeout(ruta==="/api/ia"?170000:30000):undefined,headers:{...(k?{authorization:"Clave "+k}:{}),"x-r27":"1",...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"network"};});
   let j=null;try{j=await r.json();}catch{}
   if(!r.ok||j===null)throw {code:(j&&j.code)||"network"};
   return j;
 }
 function fueraDeClaude(){
-  if(!claveGuardada()||!/^https?:$/.test(location.protocol))return async()=>null;
+  if(!haySesion()||!/^https?:$/.test(location.protocol))return async()=>null;
   const subs=[];let timer=null;
   const tirar=async()=>{try{const j=await apiFetch("GET","/api/datos");const snap={metadata:{fromCache:false},docs:j.docs.map(d=>({data:()=>d}))};subs.forEach(x=>x.cb(snap));}catch(e){subs.forEach(x=>x.err&&x.err(e));}};
   const tras=async p=>{await p;tirar();};
@@ -567,7 +578,9 @@ function fueraDeClaude(){
 }
 
 async function init(){
+  try{const p=new URLSearchParams(location.search).get("login");if(p){S.loginMsg=loginMsg(p);S.tab="cuentas";history.replaceState(null,"",location.pathname);}}catch{}
   render();
+  if(!(window.claude&&window.claude.use))await sesionCargar();
   const use=window.claude&&window.claude.use?n=>window.claude.use(n):fueraDeClaude();
   const [db,user,sample,mcp,perm,assets]=await Promise.all([use("db"),use("user"),use("sample"),use("mcp"),use("permissions"),use("assets")]);
   S.mcp=mcp||null;S.assets=assets||null;
@@ -696,7 +709,7 @@ function auditoriaMd(j,salud){
   return L.join("\n");
 }
 function auditoriaHTML(){
-  if(!/^https?:$/.test(location.protocol)||!claveGuardada())return "";
+  if(!/^https?:$/.test(location.protocol)||!haySesion())return "";
   const A=S.aud||{};
   if(!A.j&&!A.loading&&!A.err)return `<section class="card"><h2>Auditoría de búsquedas</h2><p class="sub">Cada búsqueda en vivo queda registrada: qué se pidió, qué devolvió y cuánto tardó. Todos los días el servidor además revisa por su cuenta que los mapas, la búsqueda, los enlaces y tus datos funcionen.</p><div class="actions"><button class="btn" id="audVer">Ver auditoría</button></div></section>`;
   if(A.loading)return `<section class="card"><h2>Auditoría de búsquedas</h2><p class="hint"><span class="spin" aria-hidden="true"></span> Cargando…</p></section>`;
@@ -724,13 +737,23 @@ function respaldoHTML(){
 function syncHTML(){
   if(window.claude&&window.claude.use)return "";
   const c=claveGuardada();
-  return `<h2 style="margin-top:18px">Tus dispositivos</h2>`+(c?`<p class="sub">Sincronizado con el código <b>${esc(c.replace(/(.{4})/g,"$1 ").trim())}</b>. Usalo en otro celular o compu para ver lo mismo. Guardalo como una contraseña: es la única llave de tus datos.</p>
+  const msg=S.loginMsg?`<p class="hint" role="status">${esc(S.loginMsg)}</p>`:"";
+  const tit=`<h2 style="margin-top:18px">Tus dispositivos</h2>`+msg;
+  if(c)return tit+`<p class="sub">Sincronizado con el código <b>${esc(c.replace(/(.{4})/g,"$1 ").trim())}</b>. Usalo en otro celular o compu para ver lo mismo. Guardalo como una contraseña: es la única llave de tus datos.</p>
   <p class="sub" id="syIa" aria-live="polite"></p>
-  <div class="actions"><button class="btn" id="syOff">Dejar de sincronizar acá</button></div>`
-  :`<p class="sub">Creá un código para tener tus lugares en el celular y en la compu. Quien tenga el código ve tus datos: guardalo como una contraseña.</p>
+  <div class="actions"><button class="btn" id="syOff">Dejar de sincronizar acá</button></div>`;
+  if(SES.ok&&SES.vinc)return tit+`<p class="sub">Sesión iniciada en este dispositivo. Tus lugares y viajes se sincronizan sin pedir el código.</p>
+  <p class="sub">Guardá tu código en un gestor de contraseñas: es tu rescate si GitHub falla. Lo ves en el dispositivo donde lo creaste.</p>
+  <p class="sub" id="syIa" aria-live="polite"></p>
+  <div class="actions"><button class="btn" id="syOut">Cerrar sesión</button><button class="btn" id="syOutAll">Cerrar sesión en todos</button></div>`;
+  if(SES.ok)return tit+`<p class="sub">Entraste con GitHub. Falta un paso, una sola vez: pegá tu código para unir esta cuenta con tus datos. Lo ves en Cuentas, «Tus dispositivos», del dispositivo donde ya funciona.</p>
+  <label for="syVinIn">Tu código</label><input class="field" id="syVinIn" autocomplete="off" autocapitalize="characters" placeholder="ABCD EFGH IJKL …">
+  <div class="actions"><button class="btn primary" id="syVin">Unir con mi código</button><button class="btn" id="syOut">Salir</button></div>`;
+  return tit+`<p class="sub">Entrá con GitHub para tener tus lugares en el celular y en la compu sin copiar códigos. O creá un código: quien lo tenga ve tus datos, guardalo como una contraseña.</p>
+  <div class="actions"><a class="btn primary" href="/auth/github/login">Entrar con GitHub</a></div>
   <div class="actions"><button class="btn" id="syNew">Crear código</button></div>
   <label for="syIn">¿Ya tenés uno?</label><input class="field" id="syIn" autocomplete="off" autocapitalize="characters" placeholder="ABCD EFGH IJKL …">
-  <div class="actions"><button class="btn" id="syUse">Usar código</button></div>`);
+  <div class="actions"><button class="btn" id="syUse">Usar código</button></div>`;
 }
 async function activarClave(c){
   const st=$("#bkSt");c=String(c||"").toUpperCase().replace(/[^A-Z2-7]/g,"");
@@ -757,6 +780,25 @@ function bindRespaldo(){
   if(sn)sn.onclick=()=>activarClave(nuevaClave());
   if(su)su.onclick=()=>activarClave($("#syIn").value);
   if(so)so.onclick=()=>{try{localStorage.removeItem(CLAVE_K);}catch{}location.reload();};
+  const sv=$("#syVin"),sx=$("#syOut"),sa=$("#syOutAll");
+  const errSes=e=>ERR_SES[e&&e.code]||ERR_SES.error;
+  if(sv)sv.onclick=async()=>{
+    const c=String($("#syVinIn").value||"").toUpperCase().replace(/[^A-Z2-7]/g,"");
+    if(!/^[A-Z2-7]{26}$/.test(c)){st.textContent=ERR_SES.codigo_invalido;return;}
+    st.textContent="Uniendo…";
+    try{await apiFetch("POST","/auth/vincular",undefined,c);}catch(e){st.textContent=errSes(e);return;}
+    SES.vinc=true;
+    try{for(const d of [...S.places,...S.trips])await apiFetch("PUT","/api/datos/"+encodeURIComponent(d.id),d);}
+    catch(e){st.textContent="Se unió la cuenta, pero no pude subir los datos de este dispositivo. Exportalos desde Copia de seguridad antes de recargar.";return;}
+    location.reload();
+  };
+  const salir=ruta=>async()=>{
+    st.textContent="Saliendo…";
+    try{await apiFetch("POST",ruta);}catch(e){if(!(e&&e.code==="sin_sesion")){st.textContent=errSes(e);return;}}
+    location.reload();
+  };
+  if(sx)sx.onclick=salir("/auth/salir");
+  if(sa)sa.onclick=salir("/auth/salir-todas");
   inp.onchange=async()=>{
     const f=inp.files&&inp.files[0];if(!f)return;
     let docs;try{docs=respaldoValidar(JSON.parse(await f.text()));}catch{st.textContent="Ese archivo no es una copia de Ruta 2027.";return;}
@@ -905,7 +947,7 @@ function rankHTML(){
   const head=`<section class="card"><h2>¿Qué rinde más con tu plata?</h2><p class="sub">La app suma lo que cuesta cada base de punta a punta y la divide por los días que realmente disfrutás allá.</p>`;
   if(E.estado==="faltan")return head+`<p class="hint">Completá desde dónde salen y las fechas para comparar destinos.</p></section>`;
   if(E.estado==="geo")return head+`<p>Para medir kilómetros necesito ubicar tus lugares y tu punto de salida en el mapa (una sola vez; después se guarda).</p>
-    ${S.sample?`<button class="btn primary" id="geoGo"${S.geo.busy?" disabled":""} style="width:100%">${S.geo.busy?"Ubicando lugares…":"Ubicar mis lugares"}</button>`:`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas (copiá tu ID y cargalo en el Worker).":"Creá tu código en Cuentas para ubicarlos."}</p>`}
+    ${S.sample?`<button class="btn primary" id="geoGo"${S.geo.busy?" disabled":""} style="width:100%">${S.geo.busy?"Ubicando lugares…":"Ubicar mis lugares"}</button>`:`<p class="hint">${haySesion()?"Activá la IA para tu código en Cuentas (copiá tu ID y cargalo en el Worker).":"Creá tu código en Cuentas para ubicarlos."}</p>`}
     <div class="status" aria-live="polite">${esc(S.geo.msg)}</div></section>`;
   const cur=P.moneda==="USD"?"USD":"ARS",cv=v=>cur==="USD"?money(v/prm().usd,"USD"):ars(v);
   const top=E.viables.slice(0,5);
@@ -976,7 +1018,7 @@ try{const g=JSON.parse(localStorage.getItem("ruta2027_rec")||"null");if(g&&typeo
 function recGuardar(){try{localStorage.setItem("ruta2027_rec",JSON.stringify({vivos:S.rec.vivos,uso:S.rec.uso,intentos:S.rec.intentos}));}catch{}}
 const recTxt=v=>v==null||typeof v==="object"?"":String(v);
 const recCmp=(a,b)=>a<b?-1:a>b?1:0;
-const recPuede=()=>!!claveGuardada()&&/^https?:$/.test(location.protocol);
+const recPuede=()=>haySesion()&&/^https?:$/.test(location.protocol);
 function recUso(){return S.rec.uso&&S.rec.uso.d===hoyISO()?+S.rec.uso.n||0:0;}
 function recGastar(){S.rec.uso={d:hoyISO(),n:recUso()+1};recGuardar();}
 function recPrecioLugar(p,r,pers){ // precio de una actividad para todo el grupo (misma lectura de monto y moneda que precioNoche)
@@ -1249,7 +1291,7 @@ function bindPrecio(t){
 
 /* ---------- Búsqueda web con el conector Firecrawl ---------- */
 const FC="Firecrawl";
-const puedeWeb=()=>!!S.mcp||(!!claveGuardada()&&/^https?:$/.test(location.protocol));
+const puedeWeb=()=>!!S.mcp||(haySesion()&&/^https?:$/.test(location.protocol));
 S.web={};
 function mcpErrTxt(e,srv,accion){
   const c=e&&e.code;
@@ -1553,7 +1595,7 @@ function viewPlanear(){
   ${recVista()}
   ${P.foco?`<div class="focus"><span class="meta">Base fijada para las 3 opciones:</span><button class="xchip" id="focoX" aria-label="Quitar base fijada ${esc(P.foco)}">${esc(P.foco)} ✕</button></div>`:""}
   <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(P.ops?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
-  ${!S.sample?`<p class="hint">${claveGuardada()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos creá tu código en Cuentas y activá la IA para ese código."}</p>`:""}
+  ${!S.sample?`<p class="hint">${haySesion()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos creá tu código en Cuentas y activá la IA para ese código."}</p>`:""}
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
   <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
 }
