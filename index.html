@@ -551,7 +551,7 @@ function msgIA(c,que,por){
   if(c==="tope_diario")return "Llegaste al tope de consultas de hoy. Probá mañana.";
   if(c==="ia_timeout"||c==="timeout")return "La IA tardó demasiado en contestar. Probá de nuevo en un rato.";
   if(c==="ia_no_autorizada")return "La IA no está activa para tu código. Mirá Cuentas.";
-  if(c==="sin_imagenes")return "La IA no pudo leer imágenes con la cuenta actual (el modelo de visión no está disponible). Escribí el texto o cargá los datos a mano.";
+  if(c==="sin_imagenes")return "La IA no pudo leer capturas ni fotos con la cuenta actual (el modelo de visión no está disponible). Escribí el texto o cargá los datos a mano.";
   if(c==="not_granted")return "Para "+que+" tenés que permitir que la app use Claude.";
   return por||"No salió. Probá de nuevo.";
 }
