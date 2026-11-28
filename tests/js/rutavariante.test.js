@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
-const M = cargar(["ajusteViaje", "hTramo", "kmCreible", "puntoEnFrac", "nochesEnRuta", "kmTramo", "variantesRuta", "viaChile", "hav", "PASOS", "okPt", "PRM_DEF", "nochesLinea", "esPasoAl", "idxBase"], {});
+const M = cargar(["COSTO_KM", "ajusteViaje", "hTramo", "kmCreible", "puntoEnFrac", "nochesEnRuta", "kmTramo", "variantesRuta", "viaChile", "hav", "PASOS", "okPt", "PRM_DEF", "nochesLinea", "esPasoAl", "idxBase"], {});
 const r = M.PRM_DEF;
 const P = { transporte: "auto", horas: 7, personas: 2 };
 // El caso del dueño: Mendoza, noche en Neuquén, base Villa Traful (11,6 h a la ida).

@@ -24,6 +24,7 @@ function declaracion(nombre) {
 }
 
 function cargar(nombres, globales = {}) {
+  nombres = [...new Set(nombres)]; // una funcion pedida dos veces (listas que se componen) se declara una sola vez
   const ctx = vm.createContext({ URL, ...globales });
   const codigo = nombres.map(declaracion).join("\n") +
     `\n;({${nombres.map((n) => `${n}:typeof ${n}!=="undefined"?${n}:undefined`).join(",")}})`;
