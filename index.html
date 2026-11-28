@@ -2743,7 +2743,7 @@ function gastosHTML(t){
     <div class="askrow"><input class="field" id="gFec" type="date" aria-label="Fecha"><input class="field" id="gLit" inputmode="decimal" placeholder="Litros (nafta)" aria-label="Litros"></div>
     <div class="actions"><button type="button" class="btn primary" id="gAdd">Agregar gasto</button><label class="btn" for="gFoto">Leer un ticket</label><input type="file" id="gFoto" accept="image/*" hidden></div>
     <div class="status" id="gSt" aria-live="polite"></div></div>
-    <label for="gKm" class="hint">Km recorridos en total (odómetro): con eso se calcula tu consumo real</label>
+    <label for="gKm" class="hint">Km recorridos en total (odómetro): con eso se calcula cuánto gasta tu auto</label>
     <div class="askrow"><input class="field" id="gKm" inputmode="decimal" placeholder="ej. 700" value="${+t.kmReal>0?esc(String(t.kmReal).replace(".",",")):""}" aria-label="Kilómetros recorridos"></div>
     ${l.length?`<button type="button" class="btn ghost" id="gCopy">Copiar resumen para el set dorado</button>`:""}</div>`;
 }
