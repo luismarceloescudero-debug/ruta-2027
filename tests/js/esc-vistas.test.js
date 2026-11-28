@@ -171,3 +171,33 @@ test("la moneda que devuelve la IA tampoco deja pasar HTML (money() la escapa)",
     assert.doesNotMatch(String(run(ctx, c)), PELIGRO, `${c} dejo pasar la moneda sin escapar`);
   }
 });
+
+// ---- F3 del login (T23 y estados de «Tus dispositivos») ----
+const MSG_LOGIN = ["github_caido", "estado_invalido", "no_permitido", "login_no_configurado", "vincular"];
+
+test("T23: ?login=<img onerror> no llega al HTML; un codigo desconocido da el mensaje generico", () => {
+  const ctx = montar();
+  assert.equal(run(ctx, "typeof loginMsg"), "function", "falta loginMsg()");
+  const m = String(run(ctx, `loginMsg(${JSON.stringify(VENENO)})`));
+  assert.doesNotMatch(m, /[<>]/);
+  assert.ok(m.length > 10);
+  for (const c of MSG_LOGIN) assert.ok(String(run(ctx, `loginMsg(${JSON.stringify(c)})`)).length > 10, c);
+  run(ctx, `S.loginMsg=loginMsg(${JSON.stringify(VENENO)})`);
+  assert.doesNotMatch(String(run(ctx, "viewCuentas()")), PELIGRO);
+});
+
+test("«Tus dispositivos»: un estado por situacion y todos pasan por esc()", () => {
+  const ctx = montar();
+  const sync = (js) => String(run(ctx, `${js};syncHTML()`));
+  const nada = sync("SES.ok=false;SES.vinc=false");
+  assert.match(nada, /href="\/auth\/github\/login"/, "boton Entrar con GitHub (un enlace, navega la ventana)");
+  assert.match(nada, /id="syNew"/, "el codigo sigue andando");
+  const pend = sync("SES.ok=true;SES.vinc=false");
+  assert.match(pend, /id="syVin"/, "vinculacion guiada");
+  assert.doesNotMatch(pend, /id="syNew"/);
+  const ok = sync("SES.ok=true;SES.vinc=true");
+  assert.match(ok, /Sesión iniciada/);
+  assert.match(ok, /id="syOut"/);
+  assert.match(ok, /id="syOutAll"/);
+  assert.match(ok, /gestor de contraseñas/, "recomienda guardar el codigo de rescate");
+});
