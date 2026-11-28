@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { cargar } = require("./cargar.js");
 
-const BASE = ["parse", "nights", "mesesDe", "hav", "aARS", "norm", "PASOS", "ruta", "precioNoche", "PRM_DEF", "FINDES"];
+const BASE = ["leerMonto", "PRECIO_PERSONA", "aMoneda", "VEL_AUTO", "trasladoARS", "comidaARS", "parse", "nights", "mesesDe", "hav", "aARS", "norm", "PASOS", "ruta", "precioNoche", "PRM_DEF", "FINDES"];
 const R = { ...cargar(["PRM_DEF"]).PRM_DEF };
 
 test("ruta: sin cruce usa linea recta x1,25; con Chile elige el paso mas corto", () => {

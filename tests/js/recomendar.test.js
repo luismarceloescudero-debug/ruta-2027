@@ -76,6 +76,9 @@ const GEO = {
 const PLAN = () => ({ salida: "Mendoza, Mendoza", desde: "2027-03-24", hasta: "2027-03-28", monto: "800000", moneda: "ARS", modo: "max",
   personas: 2, transporte: "auto", horas: 7, nivel: 1, paises: ["Argentina"], zonas: [], excl: [] });
 const HOY = new Date(2026, 10, 27, 14, 5).getTime();
+// Desde F1 (cuentas reales) el costo de un destino suma traslado y comida: «base» es lo de antes (alojamiento + actividades).
+const base = (d) => d.costo - d.trasl - d.com;
+const miles = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 let n = 0;
 const L = (o) => ({ kind: "place", id: "p" + ++n, nombre: "Lugar " + n, localidad: "Luján de Cuyo", provincia: "Mendoza", region: "Cuyo", tipo: "experiencia", estado: "quiero", ...o });
 const ALOJ = (precio, o = {}) => L({ tipo: "alojamiento", nombre: "Cabaña " + n, precio, ...o });
@@ -161,11 +164,11 @@ test("6. presupuesto: se pasa => marcado con 'pasa'; sin precio nunca se descart
   const caro = ALOJ("$500.000 la noche", { localidad: "Uspallata", nombre: "Caro" });
   const barato = ALOJ("$100.000 la noche", { localidad: "Tupungato", nombre: "Barato" });
   const sinPrecio = L({ localidad: "Las Heras", nombre: "SinPrecio" });
-  const { r } = rec([caro, barato, sinPrecio]);
+  const { r } = rec([caro, barato, sinPrecio], { ...PLAN(), monto: "1500000" }); // con traslado y comida, 800.000 ya no alcanza ni para el barato
   const d = (t) => r.destinos.find((x) => x.nombre.includes(t));
-  assert.equal(d("Uspallata").costo, 2000000);
+  assert.equal(Math.round(base(d("Uspallata"))), 2000000);
   assert.equal(d("Uspallata").entra, false);
-  assert.equal(Math.round(d("Uspallata").pasa), 1200000);
+  assert.equal(Math.round(d("Uspallata").pasa), Math.round(d("Uspallata").costo - 1500000));
   assert.equal(d("Tupungato").entra, true);
   assert.equal(d("Las Heras").costo, null);
   assert.equal(d("Las Heras").entra, null);
@@ -175,7 +178,7 @@ test("15g. los que se pasan del monto van al final con 'se pasa por $X'", () => 
   const caro = ALOJ("$500.000 la noche", { localidad: "Uspallata", nombre: "Caro", estado: "quiero" });
   const c2 = L({ localidad: "Uspallata", nombre: "mas1" }), c3 = L({ localidad: "Uspallata", nombre: "mas2" });
   const barato = ALOJ("$100.000 la noche", { localidad: "Tupungato", nombre: "Barato" });
-  const { r, ctx } = rec([caro, c2, c3, barato]);
+  const { r, ctx } = rec([caro, c2, c3, barato], { ...PLAN(), monto: "1500000" });
   assert.match(r.destinos[0].nombre, /Tupungato/);
   assert.match(r.destinos[r.destinos.length - 1].nombre, /Uspallata/);
   ctx.__r = r;
@@ -186,12 +189,14 @@ test("7. precio en USD se convierte con aARS (misma logica que precioNoche)", ()
   const act = L({ localidad: "Luján de Cuyo", precio: "USD 10 por persona" });
   const { r } = rec([aloj, act]);
   // 100 USD x 1570 x 4 noches + 10 USD x 1570 x 2 personas
-  assert.equal(Math.round(r.destinos[0].costo), 100 * 1570 * 4 + 10 * 1570 * 2);
+  assert.equal(Math.round(base(r.destinos[0])), 100 * 1570 * 4 + 10 * 1570 * 2);
 });
 test("monto en USD se compara en pesos con el mismo tipo de cambio", () => {
   const aloj = ALOJ("$100.000 la noche");
-  const { r } = rec([aloj], { ...PLAN(), moneda: "USD", monto: "300" }); // 300 USD = 471.000 ARS; el costo es 400.000
-  assert.equal(r.destinos[0].entra, true);
+  const C = rec([aloj], { ...PLAN(), monto: "99999999" }).r.destinos[0].costo; // costo en pesos, con traslado y comida
+  const holgado = Math.ceil((C * 1.1) / 1570), justo = Math.floor((C * 0.9) / 1570); // mismo tipo de cambio (1.570) en los dos sentidos
+  assert.equal(rec([aloj], { ...PLAN(), moneda: "USD", monto: String(holgado) }).r.destinos[0].entra, true);
+  assert.equal(rec([aloj], { ...PLAN(), moneda: "USD", monto: String(justo) }).r.destinos[0].entra, false);
 });
 
 // ---------------------------------------------------------------- 8: temporada y alertas
@@ -319,7 +324,7 @@ test("15b. precio en vivo reemplaza al guardado, queda con fecha y dice 'de hoy'
   const r = recargar(ctx);
   assert.equal(r.destinos[0].precio.tipo, "vivo");
   assert.equal(r.destinos[0].precio.ars, 95000);
-  assert.equal(r.destinos[0].costo, 95000 * 4);
+  assert.equal(Math.round(base(r.destinos[0])), 95000 * 4);
   ctx.__r = r;
   const h = String(run(ctx, "recHTML(__r)"));
   assert.match(h, /de hoy/i);
@@ -350,28 +355,32 @@ test("15e. ningun destino entra: 'No hay propuestas para $X', minimo y boton; el
   const caro2 = ALOJ("$300.000 la noche", { localidad: "Tupungato" });
   const { ctx, r } = rec([caro, caro2]);
   assert.equal(r.nada, true);
-  assert.equal(r.minimo.ars, 1200000);
+  const minimo = Math.round(r.minimo.ars);
+  assert.equal(minimo, Math.round(Math.min(...r.destinos.map((d) => d.costo))), "el minimo es el destino mas barato, con traslado y comida");
+  assert.ok(minimo > 1200000, "y es mas que el alojamiento solo");
   ctx.__r = r;
   const h = String(run(ctx, "recHTML(__r)"));
   assert.match(h, /No hay propuestas para/);
-  assert.match(h, /1\.200\.000/);
+  assert.ok(h.includes(miles(minimo)), "muestra el minimo real");
   assert.match(h, /Probar con/);
   ctx.confirm = () => false;
-  run(ctx, "recAplicarMonto(1200000)");
+  run(ctx, `recAplicarMonto(${minimo})`);
   assert.equal(run(ctx, "S.plan.monto"), "800000", "sin confirmar no cambia");
   ctx.confirm = () => true;
-  run(ctx, "recAplicarMonto(1200000)");
-  assert.equal(run(ctx, "S.plan.monto"), "1200000");
+  run(ctx, `recAplicarMonto(${minimo})`);
+  assert.equal(run(ctx, "S.plan.monto"), String(minimo));
 });
 test("15f. sin monto cargado: propone el minimo 'sugerido'; confirmar lo guarda, ignorar no cambia nada", () => {
   const { ctx, r } = rec([ALOJ("$100.000 la noche", { localidad: "Tupungato" }), ALOJ("$150.000 la noche", { localidad: "Uspallata" })], { ...PLAN(), monto: "" });
-  assert.equal(r.sugerido.ars, 400000);
+  const sug = Math.round(r.sugerido.ars);
+  assert.equal(sug, Math.round(Math.min(...r.destinos.map((d) => d.costo))), "lo sugerido es el destino mas barato, con traslado y comida");
+  assert.ok(sug > 400000);
   ctx.__r = r;
   assert.match(String(run(ctx, "recHTML(__r)")), /sugerido/i);
   assert.equal(run(ctx, "S.plan.monto"), "");
   ctx.confirm = () => true;
-  run(ctx, "recAplicarMonto(400000)");
-  assert.equal(run(ctx, "S.plan.monto"), "400000");
+  run(ctx, `recAplicarMonto(${sug})`);
+  assert.equal(run(ctx, "S.plan.monto"), String(sug));
 });
 const IA_TEXTO = { url: "https://hotelx.com.ar/tarifas", titulo: "Hotel X", resumen: "Habitación doble 82.500 pesos la noche, desayuno incluido." };
 const redIA = (iaRespuesta) => (u) => (u.endsWith("/api/web") ? resp({ resultados: [IA_TEXTO] }) : typeof iaRespuesta === "function" ? iaRespuesta() : resp({ result: iaRespuesta }));

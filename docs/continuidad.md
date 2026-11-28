@@ -441,3 +441,11 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - `tests/js/appmontada.js`: helper que carga la app completa sin DOM (lo usan estos tests).
 - Set dorado: `tests/fixtures/dorado.json` esta VACIO a proposito (los viajes reales los carga el dueño; un caso inventado falsea la metrica). Formato en `docs/specs/dorado-formato.md`. `tests/js/dorado.test.js` valida el formato, prueba la cuenta del MAPE con un caso sintetico marcado como tal, y el test del MAPE queda `todo` hasta que haya casos. **MAPE de linea base: no medible todavia.**
 - Sigue F1 (arreglar la aritmetica, sacar los `todo`).
+
+## 28/11 — Cuentas reales F1: aritmetica arreglada (los 7 de F0 en verde)
+
+- `index.html`: `leerMonto()` (manda el monto con marca de moneda: «2 noches a $90.000» da 90.000, «abre 9 a 18, $15.000» da 15.000), `precioNoche` (ya no confunde «fin de semana» con tarifa semanal; «para 4» es el precio de la unidad, no la mitad; «por persona» solo con esa frase), `aMoneda()`, `trasladoARS()`/`comidaARS()` compartidos por `evaluar` y `recomendar`, `VEL_AUTO = 75` en las dos tarjetas (antes 70 y 75), `evaluar` compara el monto en USD en pesos, `entraOp()` y `aplicarRuta` pasan el total de la IA a la moneda del plan antes de compararlo con el tope, y `recomendar` suma traslado y comida (sin punto de salida queda `sinTrasl` y nunca dice «entra»). Los precios en vivo guardan `persona` y se cuentan por persona.
+- **Cambio visible de numeros** (es el arreglo): una cabaña de $150.000 la noche, 4 noches, 2 personas, Mendoza → San Rafael: antes decia $600.000 y «entra» con tope $800.000; ahora $1.178.223 (traslado $128.223 + comida $450.000) y «se pasa por $378.223».
+- Tests: los 7 de `cuentas-reales.test.js` ya no estan `todo`. Siete tests de `recomendar.test.js` asumian el costo sin traslado ni comida (ese era el error): se les cambio la expectativa a «costo = alojamiento + actividades + traslado + comida» y a un monto que alcance. Suite: 269 en verde, 1 `todo` (MAPE, sin viajes reales).
+- No tocado a proposito (F2/F4): el costo de recomendar sigue sin filas con origen y fecha; `USD 1,500` (coma de miles en dolares) no se lee bien; el peaje sigue plano.
+- Sigue F2 (`costoViaje` en centavos con filas).
