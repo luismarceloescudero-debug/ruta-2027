@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "nota": "Set dorado: viajes REALES cargados a mano por el dueño con lo que pagó. Sin viajes reales el MAPE no se mide (el test queda como pendiente). No inventar casos: un caso inventado falsea la métrica. Ver docs/specs/cuentas-reales.md sección 5 y el formato en docs/specs/dorado-formato.md.",
+  "viajes": []
+}
