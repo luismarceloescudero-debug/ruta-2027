@@ -532,3 +532,5 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Errores propios del camino: instale a mano `tesseract.js-core` 6.1.2 y `tesseract.js` 7 espera el 7.0.0 (trae la variante `relaxedsimd`); Tesseract.js por defecto segmenta en modo automatico y se «comia» el importe grande (modo 4 lo arregla); reformateé `verificar.json` entero por error y lo restauré.
 - Sigue: B (Workers AI), F8 (esperando `ORS_API_KEY`), F9. El dueño todavia tiene que cargar credito en DeepSeek solo si quiere la IA como tercer respaldo.
 
+
+- 28/11/2026 — Arreglo: el chequeo "CSP completa con hash de scripts" de `verificar.json` esperaba `script-src 'self' 'sha256-`; desde el OCR la CSP lleva `'wasm-unsafe-eval'` en medio. Actualizado; `verificar_vivo.py` 16/16 en vivo. Pendiente: B (Workers AI), F8 (falta `ORS_API_KEY`), F9, F7.
