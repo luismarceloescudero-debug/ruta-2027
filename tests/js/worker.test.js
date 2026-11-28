@@ -441,6 +441,45 @@ test("/api/web: si el cache KV falla, igual devuelve los resultados (no 502)", a
   } finally { globalThis.fetch = f; }
 });
 
+test("/api/ruta (F8): sin sesion 401; sin clave ORS 503; con clave devuelve forma OSRM y usa el cache", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const f = globalThis.fetch; let llamadas = 0, visto = null;
+  globalThis.fetch = async (url, o) => { llamadas++; visto = { url: String(url), o }; return new Response(JSON.stringify({ features: [{ properties: { summary: { distance: 12345, duration: 600 }, segments: [{ distance: 12345, duration: 600 }] }, geometry: { coordinates: [[-68.8, -32.9], [-68.7, -32.8]] } }] })); };
+  try {
+    const kv = new Map();
+    const env = { ORS_API_KEY: "kORS", IA_USUARIOS: u, DB: dbFalsa(), SITIO: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, v); } } };
+    const coords = [[-32.9, -68.8], [-32.8, -68.7]];
+    assert.equal((await w.fetch(new Request("https://x.test/api/ruta", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ coords }) }), env)).status, 401);
+    const sinKey = await pedir(w, { ...env, ORS_API_KEY: "" }, "/api/ruta", { body: { coords } });
+    assert.equal(sinKey.status, 503);
+    const r = await pedir(w, env, "/api/ruta", { body: { coords } });
+    assert.equal(r.status, 200);
+    const j = await r.json(), t = j.routes[0];
+    assert.equal(t.distance, 12345); assert.equal(t.duration, 600);
+    assert.equal(t.legs.length, 1); assert.equal(t.legs[0].distance, 12345);
+    assert.deepEqual(t.geometry.coordinates[0], [-68.8, -32.9]);
+    assert.match(visto.url, /api\.heigit\.org\/openrouteservice\/v2\/directions\/driving-car\/geojson/);
+    assert.equal(visto.o.headers.authorization || visto.o.headers.Authorization, "kORS");
+    assert.deepEqual(JSON.parse(visto.o.body).coordinates[0], [-68.8, -32.9]);
+    await pedir(w, env, "/api/ruta", { body: { coords } });
+    assert.equal(llamadas, 1, "la segunda va al cache");
+  } finally { globalThis.fetch = f; }
+});
+
+test("/api/ruta (F8): valida coordenadas y cantidad de puntos; ORS caido da 502", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const f = globalThis.fetch; let llamadas = 0;
+  globalThis.fetch = async () => { llamadas++; return new Response("{}", { status: 500 }); };
+  try {
+    const env = { ORS_API_KEY: "k", IA_USUARIOS: u, DB: dbFalsa(), SITIO: { get: async () => null, put: async () => {} } };
+    for (const coords of [[[0, 0]], "x", [[91, 0], [0, 0]], [[0, 181], [0, 0]], [["a", 1], [2, 3]], Array(12).fill([1, 1])]) {
+      assert.equal((await pedir(w, env, "/api/ruta", { body: { coords } })).status, 400, JSON.stringify(coords).slice(0, 40));
+    }
+    assert.equal(llamadas, 0);
+    assert.equal((await pedir(w, env, "/api/ruta", { body: { coords: [[-32.9, -68.8], [-32.8, -68.7]] } })).status, 502);
+  } finally { globalThis.fetch = f; }
+});
+
 test("/_publicar rechaza un index.html con <script src> externo", async () => {
   const w = await cargarWorker();
   const { jwt, jwks } = await firmar(BUENO);
