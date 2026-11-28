@@ -40,3 +40,19 @@
 - Graba un recorrido animado de la app (compu 1440x900 y celular 390x844, claro y oscuro) con Playwright y lo convierte
   a MP4 (h264) con el ffmpeg del sistema. Reusa el seed y los mocks de `recorrido.py`; no toca `index.html` ni la red real.
 - Salida: `evidencia/tour-compu.mp4` y `evidencia/tour-celular.mp4` (fuera de git, por `evidencia/`).
+
+---
+
+# Login con GitHub, C1 y C2 (T24, Playwright, Node)
+
+`node tests/e2e/login.mjs`
+
+- Levanta `tests/e2e/login-servidor.mjs`: el `worker/worker.js` REAL con D1 en SQLite real (`tests/js/d1sqlite.js`, el `schema.sql`
+  del repo) y un GitHub falso (`fetch` global del Worker + la ruta `/__github/authorize`, que vuelve al callback con el mismo `state`).
+  Nunca sale a internet: el navegador corta cualquier pedido a `github.com` y lo anota como falla.
+- Sirve `index.html` con la CSP real del Worker, así que el cliente se prueba con los hashes de sus scripts. El navegador
+  está en `127.0.0.1` y el Worker solo acepta su host canónico: el servidor de prueba le presenta el host canónico y reescribe `Origin`.
+- Pasos: siembra 2 lugares con el código → «Entrar con GitHub» → une la cuenta con el código (una sola vez) → **C1**: `localStorage.clear()`
+  y recarga, sigue adentro sin formulario de código y `/api/datos` = 200 → **C2**: navegador nuevo, 2 toques y 0 veces el código →
+  «Cerrar sesión» vuelve a modo local y vacío. Revisa también la cookie (`__Host-r27_s`, HttpOnly, Secure, Lax) y que el código no quede en `localStorage`.
+- Usa el Playwright de Node (el de Python no está instalado en todos los entornos). Sale con 1 si algo falla.

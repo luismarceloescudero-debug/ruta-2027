@@ -425,3 +425,10 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Se descartó a propósito la pista `ruta2027_sesion=1` del spec §10: tras el callback no existe todavía, así que no evitaba nada; `/auth/sesion` se pide siempre (1 pedido barato, solo sin código).
 - Con código guardado no se ofrece «Entrar con GitHub» (ese dispositivo ya anda). No hay e2e T24 todavía (necesita Worker de prueba con GitHub falso).
 - Falta: visto bueno de las capturas → PR, CI, merge, `verificar_vivo.py`; T24; F4 (prueba real del dueño: Chrome, iPhone, PWA, APK).
+
+## 28/11 — F3 publicada y T24 hecha (login con GitHub)
+
+- **F3 mergeada** (PR 56, rebase 766e504). Tests y Publicar en verde en `main`; `verificar_vivo.py` 11/11; el sitio en vivo ya sirve el cliente nuevo. El Worker no cambió.
+- **T24 (este PR):** `tests/e2e/login.mjs` + `login-servidor.mjs` (ver `tests/e2e/README.md`). C1 y C2 pasan en un navegador real contra el `worker.js` real con su CSP real: 15 chequeos en verde, 0 errores de página. Un tropiezo útil: Playwright no interceptó la redirección a GitHub y el navegador llegó una vez a `github.com` con un `client_id` de prueba inventado (sin secretos); por eso el GitHub falso vive ahora en el servidor de prueba y el navegador corta cualquier salida a GitHub.
+- No cambia `index.html` ni `worker/worker.js`: solo tests y docs.
+- **Sigue:** F4 (prueba real del dueño, §14.E del spec: Chrome, iPhone/Safari, PWA instalada, APK, 1 día de uso) y F5 (chequeo `login` en `/api/salud`, tabla de evidencia; redeploy del Worker). F5 no tiene sentido antes de que F4 confirme que el login real funciona.
