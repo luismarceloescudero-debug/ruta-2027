@@ -551,6 +551,7 @@ function msgIA(c,que,por){
   if(c==="tope_diario")return "Llegaste al tope de consultas de hoy. Probá mañana.";
   if(c==="ia_timeout"||c==="timeout")return "La IA tardó demasiado en contestar. Probá de nuevo en un rato.";
   if(c==="ia_no_autorizada")return "La IA no está activa para tu código. Mirá Cuentas.";
+  if(c==="ia_sin_saldo")return "La IA no tiene saldo: la cuenta de DeepSeek necesita crédito. Cuando se cargue, vuelve a andar sola.";
   if(c==="sin_imagenes")return "La IA no pudo leer capturas ni fotos con la cuenta actual (el modelo de visión no está disponible). Escribí el texto o cargá los datos a mano.";
   if(c==="not_granted")return "Para "+que+" tenés que permitir que la app use Claude.";
   return por||"No salió. Probá de nuevo.";
@@ -1288,7 +1289,7 @@ async function recRefrescar(destinos,o){
     S.rec.intentos[d.clave]=Date.now();
     const x=await recBuscarUno(d);
     if(x.tope){fallo="Llegaste al tope de consultas de hoy: quedan los precios guardados.";break;}
-    if(x.err){fallo=x.err==="tope_diario"?"Se acabaron las búsquedas de hoy: quedan los precios guardados.":"No pude actualizar los precios ahora: quedan los guardados.";if(x.err==="tope_diario"||x.err==="ia_no_autorizada"||x.err==="sin_buscador")break;continue;}
+    if(x.err){fallo=x.err==="tope_diario"?"Se acabaron las búsquedas de hoy: quedan los precios guardados.":"No pude actualizar los precios ahora: quedan los guardados.";if(x.err==="tope_diario"||x.err==="ia_no_autorizada"||x.err==="ia_sin_saldo"||x.err==="sin_buscador")break;continue;}
     if(x.hit){S.rec.vivos[d.clave]={ars:x.hit.ars,persona:!!x.hit.persona,ts:Date.now(),dom:x.hit.dom,url:x.hit.url,ia:!!x.hit.ia};}
     else if(!fallo)fallo="No encontré precios publicados de alguno: quedan los guardados.";
     recGuardar();recPintar();
@@ -2582,7 +2583,7 @@ async function extract(){
   }catch(e){
     go.disabled=false;
     const c=e&&e.code;
-    st.textContent=(c==="not_granted"||c==="rate_limited"||c==="tope_diario"||c==="ia_no_autorizada"||c==="sin_imagenes")?msgIA(c,"leer capturas")
+    st.textContent=(c==="not_granted"||c==="rate_limited"||c==="tope_diario"||c==="ia_no_autorizada"||c==="ia_sin_saldo"||c==="sin_imagenes")?msgIA(c,"leer capturas")
       :c==="image_rejected"?"Alguna imagen no se pudo leer. Probá con capturas PNG o JPG."
       :"No se pudo leer. Probá de nuevo o cargalo a mano.";
   }

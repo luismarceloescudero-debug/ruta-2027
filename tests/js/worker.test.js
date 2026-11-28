@@ -510,3 +510,11 @@ test("la lectura de imagenes cuenta contra el tope diario y no se manda nada sin
     assert.equal(r.status, 503); assert.equal(llamadas, 0);
   } finally { globalThis.fetch = f; }
 });
+
+test("sin saldo en la cuenta del modelo (402): codigo propio ia_sin_saldo, para texto y para imagenes, y sin reintento ciego", async () => {
+  for (const imagenes of [[], [IMG]]) {
+    const { r } = await conDeepSeek(() => new Response(JSON.stringify({ error: { message: "Insufficient Balance" } }), { status: 402 }), { images: imagenes });
+    assert.equal(r.status, 402, imagenes.length ? "con imagenes" : "con texto");
+    assert.equal((await r.json()).code, "ia_sin_saldo");
+  }
+});
