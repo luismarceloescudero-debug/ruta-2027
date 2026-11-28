@@ -154,3 +154,34 @@ Viaje de referencia: **1 al 15 de enero de 2027, 2 personas, en auto, saliendo d
 
 - Login con GitHub + cookie: spec en `docs/specs/login-github-cookie.md` (otra tarea, otra rama).
 - Esta serie arranca cuando el dueño dé el orden. Hasta entonces: nada de código.
+
+## 11. F6 ampliada: vehículo, litros y peajes (decisión del dueño, 28/11/2026)
+
+El dueño pidió que el combustible se vea en **litros**, que el **consumo sea editable según el vehículo** y que los **peajes** reflejen que en Argentina son pocos.
+
+**Perfil del vehículo** (editable; el de partida es el del dueño):
+
+| Campo | Valor de partida | De dónde sale |
+|---|---|---|
+| Vehículo | Peugeot 207 Compact XS 1.4 nafta, 5 puertas, 2010 | dueño |
+| Consumo en ruta | 7 L/100 km | dueño (aproximado) |
+| Consumo en ciudad | 10 L/100 km | dueño (aproximado) |
+| Tanque | 50 L | Autocosmos Argentina, ficha del 207 Compact 1.4 (**confirmar en el manual del auto**) |
+| Combustible | nafta | dueño (súper: **confirmar**) |
+
+Referencias del modelo, solo para contrastar (cifras de homologación, siempre optimistas; no se usan para calcular): km77, 207 5p 1.4i 75 CV: 8,6 urbano / 4,9 extraurbano; km77, 207 XS 1.4 16v 88 CV: 6,4 mixto; Autocosmos, una versión Compact sin identificar: 9,7 ciudad / 6,0 ruta. Los 7 y 10 del dueño quedan por encima del catálogo, lo esperable en un auto de 15 años. **No hay una medición confiable que distinga el 1.4 del 1.6 16v.**
+
+**Cuenta.** `PRM_DEF.consumo` (un solo número) se reemplaza por `consumoRuta` y `consumoCiudad`, más `tanque`. Litros = 2 × km × consumoRuta / 100 + 40 km × (noches − 1) × consumoCiudad / 100 (el recorrido de ida y vuelta va en ruta y los 40 km diarios del destino en ciudad, como hoy). La fila de nafta pasa a mostrar **litros** (`cant`) y el precio por litro; se informa la autonomía (tanque / consumoRuta × 100, unos 700 km con los valores de partida) y cuántas cargas hacen falta. Migración: un plan con `prm.consumo` guardado usa ese valor para ruta y ciudad hasta que el dueño cargue los dos.
+
+**Peajes.** Se elimina el supuesto plano de $1.500 cada 100 km (sobrestima donde casi no hay peajes). Entra una tabla `PEAJES` de estaciones `{nombre, ruta, lat, lng, cat1, fuente, fecha, estado}` con `estado` ∈ `oficial | prensa | a confirmar`. Una estación cuenta si queda a 15 km o menos del recorrido y se cobra ida y vuelta. Si ninguna estación del recorrido está en la tabla, la fila dice «sin peajes conocidos en este tramo» y **no suma ni inventa un 0**. Nunca se carga un monto sin fuente y fecha.
+
+**Lo verificado el 28/11 (y lo que no).**
+- Resolución DNV 248/2026 (Boletín Oficial, 24/02/2026): aprueba los cuadros de los Corredores Viales Nacionales Tramos I a X en el Anexo I `IF-2026-18452702-APN-DNV#MEC`. **La página del Boletín no trae el anexo, así que no hay tabla oficial por estación.** Rige desde que se da a conocer a los usuarios.
+- La prensa coincide en $1.500 para la categoría 1 en esos corredores desde el 26/02/2026, pero C5N también publica $650 y $750 para la misma categoría: sin el anexo no se puede dirimir.
+- La Paz (Ruta 7, Mendoza): hay fuentes con $1.500 y con $3.000. Las ofertas de la concesión de la Ruta 7 (entre $3.000 y $3.740) son propuestas, no tarifas vigentes. La Ruta 153 tiene un peaje físico provincial. Los peajes de Ruta 40 (Acceso Sur) y Ruta 143 (San Rafael) están anunciados, no en funcionamiento.
+- **Conclusión: la tabla arranca sin montos y cada estación entra cuando el dueño pase el valor visto o el anexo oficial.**
+
+**Tests que deben fallar antes del código:** litros = fórmula con ruta y ciudad; el perfil editable cambia el total; autonomía y cargas; el plan viejo con `prm.consumo` sigue andando; un recorrido sin estaciones conocidas no suma peaje y lo dice; una estación cercana suma ida y vuelta, una lejana no; ningún valor sin fuente y fecha; el auditor independiente coincide; todo texto del perfil pasa por `esc()`.
+
+**Pendiente del dueño:** confirmar el tanque (50 L) y el tipo de nafta; pasar los peajes que vaya a cruzar con valor y fecha (o el Anexo I, descargable desde la edición web del Boletín); la fuente del precio de nafta por provincia (dataset de Energía, URL por confirmar).
+
