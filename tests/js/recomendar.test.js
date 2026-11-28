@@ -194,7 +194,8 @@ test("7. precio en USD se convierte con aARS (misma logica que precioNoche)", ()
 test("monto en USD se compara en pesos con el mismo tipo de cambio", () => {
   const aloj = ALOJ("$100.000 la noche");
   const C = rec([aloj], { ...PLAN(), monto: "99999999" }).r.destinos[0].costo; // costo en pesos, con traslado y comida
-  const holgado = Math.ceil((C * 1.1) / 1570), justo = Math.floor((C * 0.9) / 1570); // mismo tipo de cambio (1.570) en los dos sentidos
+  const Cmax = rec([aloj], { ...PLAN(), monto: "99999999" }).r.destinos[0].rango.max; // desde F5 «entra» pide que entre el maximo
+  const holgado = Math.ceil((Cmax * 1.1) / 1570), justo = Math.floor((C * 0.9) / 1570); // mismo tipo de cambio (1.570) en los dos sentidos
   assert.equal(rec([aloj], { ...PLAN(), moneda: "USD", monto: String(holgado) }).r.destinos[0].entra, true);
   assert.equal(rec([aloj], { ...PLAN(), moneda: "USD", monto: String(justo) }).r.destinos[0].entra, false);
 });

@@ -489,3 +489,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Tabla de estaciones de peaje con coordenadas: **diferida** (sin datos oficiales; ver spec seccion 11). Precio de nafta por provincia: pendiente.
 - **Siguen, en este orden (spec seccion 13):** F5 rangos → G gastos con fotos y tickets (necesita `ANTHROPIC_API_KEY` para leer imagenes; sin ella solo manual) → F9 cotizaciones → F7 la app calcula todo → F8 opcional.
 
+## 28/11 — Cuentas reales F5 hecha: rangos y veredicto conservador (rama `claude/cuentas-reales-f5`)
+
+- `index.html`: cada fila de costo tiene `min` y `max` segun el rubro y de donde sale el dato (`INCERT`: web de hoy ±15 %, guardado viejo ±40 %, supuesto fijo de comida ±25 %, peaje cargado a mano ±10 %, cotizacion ±5 %…); `rangoDeFilas` suma los extremos (la cuenta mas conservadora). `veredictoDe(rango, tope)`: **«entra» solo si entra el maximo**, «tal vez» si entra el probable, «se pasa» si ni el probable. `evaluar` y `recomendar` usan el mismo veredicto y el mismo tope (`topeDe`).
+- Hallazgo: `evaluar` y `recomendar` interpretaban distinto un plan sin `modo` (uno tope exacto, el otro +15 %). Ahora un solo `topeDe`.
+- Pantalla: insignia ambar «Tal vez», linea «entre $X y $Y» bajo el estimado y una frase con la regla. Tests viejos que asumian «entra» si cabia el probable ahora piden holgura sobre el maximo (`cuentas-reales.test.js`, `recomendar.test.js`).
+- Tests: `tests/js/rangos.test.js` (11, fallaban antes). Suite 328 en verde + 1 `todo`. No cambia `worker/worker.js`.
+- **Cobertura del set dorado (>= 80 % dentro del rango): sigue sin medirse** porque el set dorado esta vacio. Los porcentajes de `INCERT` son estimaciones de partida (spec seccion 4), no medidas: ajustarlos cuando haya viajes reales.
+- Sigue G (gastos reales con fotos y tickets), despues F9, F7, F8.
+

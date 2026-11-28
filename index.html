@@ -279,6 +279,7 @@ details.params summary{cursor:pointer;font-weight:700;min-height:44px;display:fl
 .result h2{font-size:1.375rem}
 .badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:0.8125rem;font-weight:700}
 .badge.ok{background:var(--lake);color:var(--on-lake)}.badge.no{background:var(--roca);color:var(--on-lake)}
+.badge.tal{background:var(--ruta);color:#26323A}
 .sem{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;margin-right:.35rem;vertical-align:-1px;border:2px solid var(--ink)}
 .sem-verde{background:var(--green)}.sem-amarillo{background:var(--ruta)}.sem-rojo{background:var(--roca)}
 .rc-det{margin:.5rem 0;font-size:.875rem}.rc-det summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
@@ -951,6 +952,15 @@ function recPeaje(k,v){
   else{const n=parseFloat(t.replace(/\./g,"").replace(",","."));if(!isFinite(n)||n<=0)return;m[k]={valor:n,fecha:hoyISO()};}
   P.peajes=m;S.detAbr={...(S.detAbr||{}),[k]:true};savePlan();render();
 }
+// ---- Rangos (F5): cada fila tiene una incertidumbre segun que rubro es y de donde sale el dato ----
+const INCERT={nafta:{supuesto:.2,oficial:.05,web:.1},peajes:{manual:.1},"cruce de frontera":{supuesto:.2},micro:{supuesto:.25},avion:{supuesto:.35},
+  alojamiento:{cotizacion:.05,web:.15,guardado:.25,ia:.25,supuesto:.4},"noches de paso":{supuesto:.4},comida:{supuesto:.25},actividades:{guardado:.2,web:.15,supuesto:.3}};
+function incertFila(f){let p=(INCERT[f.rubro]||{})[f.origen];if(p==null)p=.3;if(f.origen==="guardado"&&f.sem==="rojo")p=Math.max(p,.4);return p;}
+// Pone minimo y maximo (en pesos) a cada fila y devuelve el rango del total (suma de los extremos: la cuenta mas conservadora).
+function rangoDeFilas(filas){let mn=0,pr=0,mx=0;for(const f of filas){const v=f.centavos/100,p=incertFila(f);f.min=v*(1-p);f.max=v*(1+p);mn+=f.min;pr+=v;mx+=f.max;}return {min:mn,prob:pr,max:mx};}
+// Conservador: «entra» solo si entra el MAXIMO; «tal vez» si entra el probable; «se pasa» si ni el probable entra.
+function veredictoDe(r,tope){if(!r||tope==null||!isFinite(tope))return null;return r.max<=tope?"entra":r.prob<=tope?"tal_vez":"se_pasa";}
+const topeDe=(plan,montoARS)=>plan.modo==="aprox"?montoARS*1.15:montoARS;
 const peorSem=a=>a.includes("rojo")?"rojo":a.includes("amarillo")?"amarillo":a.length?"verde":"rojo";
 // Precio de hoy = precio de entonces x IPC(ultimo mes) / IPC(mes del precio). Sin indice de ese mes no se ajusta (null): nunca se inventa.
 function ipcFactor(ref,mes){
@@ -1052,12 +1062,13 @@ function evaluar(){
     const trasl=C.por.traslado||0,front=C.por.frontera||0,alojT=C.por.alojamiento||0,com=C.por.comida||0,total=C.total;
     const cerca=list.filter(p=>{const g=geoGet(p);return g&&isFinite(g[0])&&hav([g[0],g[1]],G.c)<=60;}).length;
     const ok=diasDest>=Math.max(1,D*0.4)&&nochesDest>=1;
-    const monto=(+P.monto||0)*(P.moneda==="USD"?r.usd:1),entra=monto?(P.modo==="max"?total<=monto:total<=monto*1.15):true;
+    const rg=rangoDeFilas(filas),monto=(+P.monto||0)*(P.moneda==="USD"?r.usd:1),veredicto=monto?veredictoDe(rg,topeDe(P,monto)):null,entra=monto?veredicto==="entra":true;
     const porDia=ok?total/diasDest:Infinity,valor=porDia/(1+0.08*Math.min(cerca,6));
     const mes=P.desde?+P.desde.slice(5,7):0,inv=cl&&rt.inv&&mes>=6&&mes<=9;
-    out.push({c:G.c,nombre,pais:G.pais,km:rt.km,horas,paso:rt.paso,inv,diasDest,nochesDest,nochesPaso,trasl,front,alojT,pNoche,fuente:precios.length?"reel":"defecto",com,total,filas,confianza:peorSem(filas.map(f=>f.sem)),cerca,ok,entra,porDia,valor,D});
+    out.push({c:G.c,nombre,pais:G.pais,km:rt.km,horas,paso:rt.paso,inv,diasDest,nochesDest,nochesPaso,trasl,front,alojT,pNoche,fuente:precios.length?"reel":"defecto",com,total,filas,rango:rg,veredicto,confianza:peorSem(filas.map(f=>f.sem)),cerca,ok,entra,porDia,valor,D});
   });
-  const viables=out.filter(x=>x.ok).sort((a,b)=>(b.entra-a.entra)||(a.valor-b.valor));
+  const ordV=x=>x.veredicto==="tal_vez"?1:x.entra?2:0;
+  const viables=out.filter(x=>x.ok).sort((a,b)=>(ordV(b)-ordV(a))||(a.valor-b.valor));
   return {estado:"ok",viables,descartados:out.filter(x=>!x.ok).length,sinGeo,total:out.length};
 }
 const ars=v=>money(v,"ARS");
@@ -1070,7 +1081,7 @@ function rankHTML(){
     <div class="status" aria-live="polite">${esc(S.geo.msg)}</div></section>`;
   const cur=P.moneda==="USD"?"USD":"ARS",cv=v=>cur==="USD"?money(v/prm().usd,"USD"):ars(v);
   const top=E.viables.slice(0,5);
-  const cards=top.map((x,i)=>`<div class="rk${x.entra?"":" no"}"><div class="rk-h"><h3>${i+1}. ${esc(x.nombre)}</h3><span class="badge ${x.entra?"ok":"no"}">${x.entra?"Entra":"Se pasa"}</span></div>
+  const cards=top.map((x,i)=>`<div class="rk${x.entra||x.veredicto==="tal_vez"?"":" no"}"><div class="rk-h"><h3>${i+1}. ${esc(x.nombre)}</h3><span class="badge ${x.veredicto==="tal_vez"?"tal":x.entra?"ok":"no"}">${x.veredicto==="tal_vez"?"Tal vez":x.entra?"Entra":"Se pasa"}</span></div>
     <div class="meta">${esc(x.pais)}, ${Math.round(x.km)} km${P.transporte==="auto"?`, ${x.horas.toLocaleString("es-AR",{maximumFractionDigits:1})} h de manejo`:""}${x.paso?`, por el paso ${esc(x.paso)}`:""}. ${x.diasDest.toLocaleString("es-AR")} de ${x.D} días allá${x.nochesPaso?`, con ${x.nochesPaso*2} noches de paso`:""}.</div>
     ${alertasHTML(alertas({lat:x.c[0],lng:x.c[1],pais:x.pais,nombre:x.nombre.split(",")[0],desde:P.desde,hasta:P.hasta,pasos:x.paso?[x.paso]:[],horasIda:P.transporte==="auto"?x.horas:0}),2)}
     <table class="costs"><tr><td>Traslado${P.transporte==="auto"?" (nafta y peajes)":""}${rubroOrigen(x,"traslado")}</td><td>${cv(x.trasl)}</td></tr>
@@ -1199,15 +1210,16 @@ function recomendar(places,plan,geo,hoy,vivos,ref){
     const trasl=C.por.traslado||0,com=C.por.comida||0;
     const filas=C.filas.map(f=>{const al=f.rubro==="alojamiento"&&precio;return {...f,sem:semaforo(f.origen,f.fecha,hoy,al&&precio.ajustado),...(al?{url:precio.url||"",dom:precio.dom||"",ajustado:!!precio.ajustado,original:precio.original,fechaOriginal:precio.fechaOriginal||""}:{})};});
     const parcial=noche==null,sinTrasl=km==null,costo=noche==null&&!hayAct?null:C.total;
-    let entra=null,pasa=0;
-    if(costo!=null&&monto){const tope=plan.modo==="aprox"?montoARS*1.15:montoARS;
-      if(costo>tope){entra=false;pasa=costo-montoARS;}else if(!parcial&&!sinTrasl)entra=true;}
+    const rg=rangoDeFilas(filas);
+    let entra=null,pasa=0,veredicto=null;
+    if(costo!=null&&monto){const v=veredictoDe(rg,topeDe(plan,montoARS));
+      if(v==="se_pasa"){entra=false;pasa=costo-montoARS;veredicto=v;}else if(!parcial&&!sinTrasl){veredicto=v;entra=v==="entra"?true:null;}}
     const nQuiero=G.ps.length,chips=al.filter(a=>a[0]!=="info").slice(0,3).map(a=>a[1]);
     const motivos=[`${nQuiero} ${nQuiero===1?"lugar guardado":"lugares guardados"}`];
     if(km!=null)motivos.unshift(`a ${Math.round(km)} km`);
     if(!G.coord)motivos.push("ubicación a confirmar");
-    if(costo==null)motivos.push("sin precio cargado");else if(parcial)motivos.push("sin precio de alojamiento");else if(sinTrasl)motivos.push("sin traslado: falta tu salida");else if(entra===true)motivos.push("entra en tu presupuesto");
-    lista.push({clave:G.clave,nombre:G.nombre,loc:G.loc,prov:G.prov,pais:G.pais,km,coord:G.coord,nQuiero,costo,trasl,com,filas,litros:C.litros,tanques:C.tanques,autonomiaKm:C.autonomiaKm,sinPeajes:C.sinPeajes,peajeKey:norm(G.nombre),confianza:peorSem(filas.map(f=>f.sem)),parcial,sinTrasl,pasa,entra,precio,motivos,chips,
+    if(costo==null)motivos.push("sin precio cargado");else if(parcial)motivos.push("sin precio de alojamiento");else if(sinTrasl)motivos.push("sin traslado: falta tu salida");else if(entra===true)motivos.push("entra en tu presupuesto");else if(veredicto==="tal_vez")motivos.push("tal vez entre en tu presupuesto");
+    lista.push({clave:G.clave,nombre:G.nombre,loc:G.loc,prov:G.prov,pais:G.pais,km,coord:G.coord,nQuiero,costo,rango:costo==null?null:rg,veredicto,trasl,com,filas,litros:C.litros,tanques:C.tanques,autonomiaKm:C.autonomiaKm,sinPeajes:C.sinPeajes,peajeKey:norm(G.nombre),confianza:peorSem(filas.map(f=>f.sem)),parcial,sinTrasl,pasa,entra,precio,motivos,chips,
       puntaje:nQuiero*10-(G.coord?0:15)-(entra===false?100:0),
       lugares:sh.map(p=>({id:recTxt(p.id),nombre:recTxt(p.nombre),tipo:recTxt(p.tipo),localidad:recTxt(p.localidad),precio:recTxt(p.precio)}))});
   });
@@ -1349,14 +1361,14 @@ function recHTML(R){
   if(R.estado==="fechas_invalidas")return cab+`<p class="hint">Las fechas no cierran: la vuelta tiene que ser después de la ida.</p></section>`;
   if(R.estado==="pasadas")return cab+`<p class="hint">Esas fechas ya pasaron. Elegí fechas que vengan para ver propuestas.</p></section>`;
   const dest=d=>{
-    const pr=d.precio,badge=d.entra===true?`<span class="badge ok">Entra</span>`:d.entra===false?`<span class="badge no">Se pasa por ${mm(d.pasa)}</span>`:d.costo==null?`<span class="pill">Sin precio</span>`:d.parcial?`<span class="pill">Falta alojamiento</span>`:"";
+    const pr=d.precio,badge=d.entra===true?`<span class="badge ok">Entra</span>`:d.veredicto==="tal_vez"?`<span class="badge tal">Tal vez</span>`:d.entra===false?`<span class="badge no">Se pasa por ${mm(d.pasa)}</span>`:d.costo==null?`<span class="pill">Sin precio</span>`:d.parcial?`<span class="pill">Falta alojamiento</span>`:"";
     let bk="";try{const b=busquedaAloj({loc:d.nombre,ci:P.desde,co:P.hasta,pers:P.personas,nivel:P.nivel||0,ll:d.coord,precio:0,moneda:"ARS"});
       bk=`<a class="rc-a" href="${esc(irLink(b.booking))}" target="_blank" rel="noopener noreferrer">Ver en Booking con tus fechas</a> <a class="rc-a" href="${esc(irLink(b.airbnb))}" target="_blank" rel="noopener noreferrer">Ver en Airbnb</a>`;}catch{}
     const fuente=pr&&pr.url?`<br><a class="rc-a" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Ver fuente</a>`:"";
     return `<div class="rc"><div class="rk-h"><h3>${esc(d.nombre)}</h3>${badge}</div>
       <p class="rc-m">${esc(d.motivos.join(" · "))}</p>
       ${d.chips.length?`<div class="rc-chips">${d.chips.map(c=>`<span class="pill">${esc(c)}</span>`).join("")}</div>`:""}
-      ${d.costo!=null?`<p class="rc-p"><b>${mm(d.costo)}</b> estimado${d.parcial?" (sin alojamiento)":""}${pr?`<br><small>Alojamiento ≈ ${mm(pr.noche)} la noche, ${pr.ajustado?`${mm(pr.original)} del ${esc(diaMes(pr.fechaOriginal))} → ${mm(pr.noche)} hoy (ajustado por inflación)`:esc(recEtiqueta(pr,ahora))}</small>`:""}${fuente}</p>${filasHTML(d,mm)}`:`<p class="rc-p"><small>Sin precio cargado para comparar.</small></p>`}
+      ${d.costo!=null?`<p class="rc-p"><b>${mm(d.costo)}</b> estimado${d.parcial?" (sin alojamiento)":""}${d.rango?`<br><small>entre ${mm(d.rango.min)} y ${mm(d.rango.max)}</small>`:""}${pr?`<br><small>Alojamiento ≈ ${mm(pr.noche)} la noche, ${pr.ajustado?`${mm(pr.original)} del ${esc(diaMes(pr.fechaOriginal))} → ${mm(pr.noche)} hoy (ajustado por inflación)`:esc(recEtiqueta(pr,ahora))}</small>`:""}${fuente}</p>${filasHTML(d,mm)}`:`<p class="rc-p"><small>Sin precio cargado para comparar.</small></p>`}
       <div class="rc-l">${d.lugares.map(l=>{const p=S.places.find(x=>x&&x.id===l.id);return p?rowHTML(p):"";}).join("")}</div>
       <p class="rc-lk">${bk}</p>
       <button class="btn" data-foco="${esc(d.loc||d.nombre)}">Armar presupuestos con este destino</button></div>`;};
@@ -1367,7 +1379,7 @@ function recHTML(R){
   cuerpo+=R.destinos.length?`<div class="rc-grid">${R.destinos.map(dest).join("")}</div>`:`<p class="hint">${esc(R.porQue||"Por ahora no hay propuestas.")}</p>`;
   if(R.reservados.length)cuerpo+=`<div class="rc-res"><b>Ya reservado en estas fechas</b>${R.reservados.map(x=>`<button class="rc-r" data-place="${esc(x.id)}">${esc(x.nombre)}${x.localidad?` <small>${esc(x.localidad)}</small>`:""}</button>`).join("")}</div>`;
   const acc=R.destinos.length?(recPuede()?`<div class="rc-act"><button class="btn ghost" id="recAct"${S.rec.cargando?" disabled":""}>${S.rec.cargando?"Actualizando precios…":"Actualizar precios"}</button><span class="hint" aria-live="polite">${esc(S.rec.msg||"")}</span></div>`:`<p class="hint">Para ver precios publicados recientes creá tu código en Cuentas; mientras tanto se usan los que guardaste.</p>`):"";
-  return cab+`<p class="sub">Lo que ya guardaste y entra en tus fechas y tu plata.</p>${nota}${cuerpo}${acc}<p class="hint">Son precios publicados que vimos: orientativos, no una cotización. El precio exacto lo ves en el link con tus fechas.</p></section>`;
+  return cab+`<p class="sub">Lo que ya guardaste y entra en tus fechas y tu plata.</p>${nota}${cuerpo}${acc}<p class="hint">Son precios publicados que vimos: orientativos, no una cotización. El precio exacto lo ves en el link con tus fechas. Entra solo si entra el máximo del rango; tal vez, si entra lo más probable pero no el máximo.</p></section>`;
 }
 function recVista(){
   const P=S.plan;if(S.mode==="loading"||!P.desde||!P.hasta)return "";

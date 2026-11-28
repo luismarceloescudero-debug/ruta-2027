@@ -32,7 +32,7 @@ test("1. evaluar: un plan en USD con monto holgado en pesos dice «entra» (hoy 
   const base = json(app([lugar()], plan()), "evaluar()").viables[0];
   assert.ok(base && base.total > 100000, "el escenario tiene que calcular un total en ARS");
   const usd = (json(app([lugar()], plan()), "prm().usd"));
-  const montoUSD = Math.ceil((base.total * 1.2) / usd); // 20 % mas que el total, en dolares
+  const montoUSD = Math.ceil((base.rango.max * 1.1) / usd); // 10 % mas que el MAXIMO del rango, en dolares (desde F5 «entra» pide que entre el maximo)
   const v = json(app([lugar()], plan({ monto: String(montoUSD), moneda: "USD" })), "evaluar()").viables[0];
   assert.equal(v.entra, true, `${montoUSD} USD alcanzan para ${Math.round(base.total)} ARS`);
 });
