@@ -494,6 +494,45 @@ test("/_publicar rechaza un index.html con <script src> externo", async () => {
   } finally { globalThis.fetch = f; }
 });
 
+// ---- B: modelo abierto en Cloudflare Workers AI (binding AI) ----
+const conAI = async (aiRun, { env = {}, body } = {}) => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE), vistos = [];
+  const e = { IA_USUARIOS: u, DB: dbFalsa(), AI: { run: async (modelo, args) => { vistos.push({ modelo, args }); return aiRun(modelo, args); } }, ...env };
+  const r = await pedir(w, e, "/api/ia", { body: body || { prompt: "leé", images: [{ type: "image/png", data: "AAAA" }] } });
+  return { r, vistos };
+};
+test("B: con imagenes y sin claves de pago usa Workers AI (Mistral Small 3.1) con image_url en base64", async () => {
+  const { r, vistos } = await conAI(() => ({ choices: [{ message: { content: '{"total":10660}' } }] }));
+  assert.equal(r.status, 200); assert.deepEqual((await r.json()).result, { total: 10660 });
+  assert.equal(vistos[0].modelo, "@cf/mistralai/mistral-small-3.1-24b-instruct");
+  const c = vistos[0].args.messages[0].content;
+  assert.equal(c[1].type, "image_url"); assert.equal(c[1].image_url.url, "data:image/png;base64,AAAA");
+});
+test("B: el modelo se cambia con IA_MODELO_AI; si Workers AI falla da ia_error; si se agota el cupo, rate_limited", async () => {
+  const a = await conAI(() => ({ response: "{}" }), { env: { IA_MODELO_AI: "@cf/otro/modelo" } });
+  assert.equal(a.vistos[0].modelo, "@cf/otro/modelo"); assert.equal(a.r.status, 200);
+  const b = await conAI(() => { throw new Error("boom"); });
+  assert.equal(b.r.status, 502); assert.equal((await b.r.json()).code, "ia_error");
+  const c = await conAI(() => { throw new Error("you have used up your daily free allocation of 10,000 neurons"); });
+  assert.equal(c.r.status, 429); assert.equal((await c.r.json()).code, "rate_limited");
+});
+test("B: Workers AI es la IA de imagenes antes que DeepSeek; Claude, si hay clave, va primero", async () => {
+  const f = globalThis.fetch; let pegoA = "";
+  globalThis.fetch = async (u) => { pegoA = String(u); return new Response(JSON.stringify({ content: [{ type: "text", text: "{}" }] })); };
+  try {
+    const x = await conAI(() => ({ choices: [{ message: { content: "{}" } }] }), { env: { DEEPSEEK_API_KEY: "d" } });
+    assert.equal(x.vistos.length, 1); assert.equal(pegoA, "");
+    const y = await conAI(() => ({ choices: [] }), { env: { ANTHROPIC_API_KEY: "c" } });
+    assert.equal(y.vistos.length, 0); assert.match(pegoA, /anthropic/);
+  } finally { globalThis.fetch = f; }
+});
+test("B: sin imagenes y solo Workers AI tambien responde (texto); sin ninguna IA sigue siendo sin_ia", async () => {
+  const x = await conAI(() => ({ response: '{"ok":1}' }), { body: { prompt: "hola" } });
+  assert.equal(x.r.status, 200); assert.equal(typeof x.vistos[0].args.messages[0].content, "string");
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  assert.equal((await pedir(w, { IA_USUARIOS: u, DB: dbFalsa() }, "/api/ia", { body: { prompt: "x" } })).status, 503);
+});
+
 // ---- Lectura de imagenes con DeepSeek (modelo de vision: https://api-docs.deepseek.com/guides/vision) ----
 const IMG = { type: "image/jpeg", data: "QUJD" };
 async function conDeepSeek(respuesta, { env = {}, images = [IMG], prompt = "leé el ticket" } = {}) {

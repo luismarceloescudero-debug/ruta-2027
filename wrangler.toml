@@ -11,5 +11,9 @@ database_id = "28925909-5237-4537-8466-83b0fe1d123b"
 binding = "SITIO"
 id = "95107b67c3d549a1a9c86fa16b0f1695"
 
+# Workers AI: modelo abierto para leer tickets cuando el OCR del celular no alcanza (plan gratis: 10.000 neuronas por dia).
+[ai]
+binding = "AI"
+
 [triggers]
 crons = ["17 8 * * *"]

@@ -153,7 +153,9 @@ const csrfOk = (req, url) => {
 };
 // IA_USUARIOS: lista de ids (hash de cada codigo, los muestra /api/estado) separados por coma. Sin lista, nadie usa la IA.
 export const permitidos = (env) => new Set(String(env.IA_USUARIOS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
-const hayIA = (env) => !!(env.DEEPSEEK_API_KEY || env.ANTHROPIC_API_KEY);
+const hayIA = (env) => !!(env.DEEPSEEK_API_KEY || env.ANTHROPIC_API_KEY || env.AI);
+// Modelo abierto (Apache 2.0) de Cloudflare Workers AI: lee imagenes y no pide aceptar licencias. Se cambia con IA_MODELO_AI.
+const MODELO_AI = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 // Cuenta el pedido de hoy y devuelve cuantos van (el contador es atomico en D1).
 async function usoHoy(env, u) {
   const dia = new Date().toISOString().slice(0, 10);
@@ -484,8 +486,10 @@ async function api(req, env, url, ctx) {
     const imgs = (Array.isArray(b.images) ? b.images : []).slice(0, 50).filter((x) => x && /^image\/(png|jpeg|webp|gif)$/.test(x.type) && typeof x.data === "string").slice(0, 5);
     const texto = String(b.prompt || "").slice(0, 60000) + "\n\nRespondé solo con JSON válido, sin texto antes ni después.";
     const usaClaude = !!env.ANTHROPIC_API_KEY && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
-    const visionDS = imgs.length > 0 && !usaClaude && !!env.DEEPSEEK_API_KEY;
-    if (imgs.length && !usaClaude && !visionDS) return resp({ code: "sin_imagenes" }, 422);
+    // Orden: Claude (si hay clave) > modelo abierto en Workers AI > DeepSeek.
+    const usaAI = !!env.AI && !usaClaude && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
+    const visionDS = imgs.length > 0 && !usaClaude && !usaAI && !!env.DEEPSEEK_API_KEY;
+    if (imgs.length && !usaClaude && !usaAI && !visionDS) return resp({ code: "sin_imagenes" }, 422);
     if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return resp({ code: "tope_diario" }, 429);
     let r, leer;
     const signal = AbortSignal.timeout(ESPERA_IA);
@@ -496,6 +500,11 @@ async function api(req, env, url, ctx) {
         headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({ model: MODELO, max_tokens: 8000, messages: [{ role: "user", content }] }) });
       leer = (j) => (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
+    } else if (usaAI) {
+      const content = imgs.length ? [{ type: "text", text: texto }, ...imgs.map((x) => ({ type: "image_url", image_url: { url: `data:${x.type};base64,${x.data}` } }))] : texto;
+      const out = await env.AI.run(env.IA_MODELO_AI || MODELO_AI, { messages: [{ role: "user", content }], max_tokens: Math.min(Number(env.IA_MAX_TOKENS) || 4000, 8000) });
+      r = { ok: true, status: 200, json: async () => out };
+      leer = (j) => (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || (typeof j.response === "string" ? j.response : "");
     } else {
       r = await fetch("https://api.deepseek.com/chat/completions", { method: "POST", signal,
         headers: { authorization: "Bearer " + env.DEEPSEEK_API_KEY, "content-type": "application/json" },
@@ -505,6 +514,8 @@ async function api(req, env, url, ctx) {
     }
     } catch (e) {
       if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return resp({ code: "ia_timeout" }, 504);
+      // Workers AI avisa asi cuando se agota el cupo gratis del dia (10.000 neuronas).
+      if (usaAI && /allocation|neurons|quota|rate/i.test(String(e && e.message))) return resp({ code: "rate_limited" }, 429);
       return resp({ code: "ia_error" }, 502);
     }
     if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
