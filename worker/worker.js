@@ -30,6 +30,8 @@ export async function verificar(jwt, jwks, ahora = Date.now() / 1000) {
 
 const MODELO = "claude-sonnet-5-5";
 const MODELO_DEEPSEEK = "deepseek-chat"; // se cambia sin tocar codigo con el secreto/variable IA_MODELO
+// Con imagenes DeepSeek usa su modelo de vision (https://api-docs.deepseek.com/guides/vision): deepseek-chat no las lee. Se cambia con IA_MODELO_VISION.
+const MODELO_DEEPSEEK_VISION = "deepseek-flash";
 const TOPE_DIA = 30; // pedidos de IA por codigo y por dia (se cambia con IA_TOPE_DIA)
 const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
 const TOPE_ESCRITURAS = 1000; // guardados por IP y por dia, sume los codigos que sume (ESCRITURAS_TOPE_DIA)
@@ -454,10 +456,12 @@ async function api(req, env, url, ctx) {
     if (!hayIA(env)) return resp({ code: "sin_ia" }, 503);
     if (!permitidos(env).has(u)) return resp({ code: "ia_no_autorizada" }, 403);
     let b; try { b = await req.json(); } catch { return resp({ code: "invalido" }, 400); }
-    const imgs = (Array.isArray(b.images) ? b.images : []).slice(0, 5).filter((x) => x && /^image\/(png|jpeg|webp|gif)$/.test(x.type) && typeof x.data === "string");
+    // Primero se descartan las invalidas y despues se recorta a 5 (una entrada rota al principio no se come un lugar); se miran como mucho 50.
+    const imgs = (Array.isArray(b.images) ? b.images : []).slice(0, 50).filter((x) => x && /^image\/(png|jpeg|webp|gif)$/.test(x.type) && typeof x.data === "string").slice(0, 5);
     const texto = String(b.prompt || "").slice(0, 60000) + "\n\nRespondé solo con JSON válido, sin texto antes ni después.";
     const usaClaude = !!env.ANTHROPIC_API_KEY && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
-    if (imgs.length && !usaClaude) return resp({ code: "sin_imagenes" }, 422);
+    const visionDS = imgs.length > 0 && !usaClaude && !!env.DEEPSEEK_API_KEY;
+    if (imgs.length && !usaClaude && !visionDS) return resp({ code: "sin_imagenes" }, 422);
     if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return resp({ code: "tope_diario" }, 429);
     let r, leer;
     const signal = AbortSignal.timeout(ESPERA_IA);
@@ -471,7 +475,8 @@ async function api(req, env, url, ctx) {
     } else {
       r = await fetch("https://api.deepseek.com/chat/completions", { method: "POST", signal,
         headers: { authorization: "Bearer " + env.DEEPSEEK_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({ model: env.IA_MODELO || MODELO_DEEPSEEK, max_tokens: Math.min(Number(env.IA_MAX_TOKENS) || 8000, 32000), stream: false, messages: [{ role: "user", content: texto }] }) });
+        body: JSON.stringify({ model: visionDS ? (env.IA_MODELO_VISION || MODELO_DEEPSEEK_VISION) : (env.IA_MODELO || MODELO_DEEPSEEK), max_tokens: Math.min(Number(env.IA_MAX_TOKENS) || 8000, 32000), stream: false,
+          messages: [{ role: "user", content: visionDS ? [{ type: "text", text: texto }, ...imgs.map((x) => ({ type: "image_url", image_url: { url: `data:${x.type};base64,${x.data}` } }))] : texto }] }) });
       leer = (j) => (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "";
     }
     } catch (e) {
@@ -479,6 +484,8 @@ async function api(req, env, url, ctx) {
       return resp({ code: "ia_error" }, 502);
     }
     if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
+    // Si el modelo de vision no esta disponible para esta cuenta, la app lo dice claro en vez de un error generico.
+    if (!r.ok && visionDS && [400, 404, 422].includes(r.status)) return resp({ code: "sin_imagenes" }, 422);
     if (!r.ok) return resp({ code: "ia_error" }, 502);
     let j; try { j = await r.json(); } catch (e) { return resp({ code: e && e.name === "TimeoutError" ? "ia_timeout" : "ia_error" }, e && e.name === "TimeoutError" ? 504 : 502); }
     const crudo = leer(j), out = primerJSON(crudo);

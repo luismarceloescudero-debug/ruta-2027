@@ -507,3 +507,11 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Tests: `tests/js/gastos.test.js` (14, fallaban antes). Suite 342 en verde + 1 `todo`. No cambia `worker/worker.js`.
 - Sigue F9 (cotizaciones por consulta), despues F7 y F8.
 
+## 28/11 — Worker: lectura de imagenes con DeepSeek (rama `claude/worker-deepseek-vision`) — CAMBIA `worker/worker.js`
+
+- Hallazgo: la guia oficial de DeepSeek (https://api-docs.deepseek.com/guides/vision) describe entrada de imagenes con el modelo `deepseek-flash` (no `deepseek-chat`), mismo endpoint `chat/completions`, bloques `image_url` con `data:<tipo>;base64,...`, JPEG/PNG/GIF/WebP, hasta 1024 tokens por imagen. La guia **no** dice si es estable ni da el precio. Lo que decia este archivo («DeepSeek no lee imagenes», 16/11) ya no vale para ese modelo.
+- `/api/ia`: con imagenes y sin `ANTHROPIC_API_KEY`, usa `DEEPSEEK_API_KEY` con `deepseek-flash` (cambiable con `IA_MODELO_VISION`; `IA_MODELO` no lo pisa). Claude sigue ganando si hay clave. Sin imagenes nada cambia (`deepseek-chat`, contenido de texto). Si DeepSeek rechaza el pedido con imagenes (400, 404 o 422) responde 422 `sin_imagenes` (mensaje claro en la app, no un error generico). Un 500 sigue siendo `ia_error`.
+- Arreglo de paso: las imagenes se filtran ANTES de recortar a 5 (una entrada invalida al principio se comia un lugar).
+- Tests: 5 nuevos en `tests/js/worker.test.js` (formato del pedido, modelo, variable, validacion, rechazo, tope diario); el viejo que exigia 422 con DeepSeek solo se reemplazo. Suite 348 en verde + 1 `todo`.
+- **No verificado:** que la cuenta del dueño tenga acceso a `deepseek-flash`, el precio de las imagenes y que lea bien tickets. Se prueba con un ticket real despues del deploy (G: hoja del viaje, «Leer un ticket»). Si el modelo no esta disponible, la app avisa y se carga a mano.
+
