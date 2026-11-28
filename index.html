@@ -280,6 +280,7 @@ details.params summary{cursor:pointer;font-weight:700;min-height:44px;display:fl
 .badge{display:inline-block;border-radius:999px;padding:3px 10px;font-size:0.8125rem;font-weight:700}
 .badge.ok{background:var(--lake);color:var(--on-lake)}.badge.no{background:var(--roca);color:var(--on-lake)}
 .badge.tal{background:var(--ruta);color:#26323A}
+.gl{list-style:none;margin:0;padding:0}.gl li{padding:.4rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.gl small{display:block;opacity:.85}.gform{display:grid;gap:.5rem;margin:.5rem 0}.gform .askrow{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.gform .field{min-width:0;width:100%}.gtot{margin:.5rem 0}
 .sem{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;margin-right:.35rem;vertical-align:-1px;border:2px solid var(--ink)}
 .sem-verde{background:var(--green)}.sem-amarillo{background:var(--ruta)}.sem-rojo{background:var(--roca)}
 .rc-det{margin:.5rem 0;font-size:.875rem}.rc-det summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
@@ -2642,6 +2643,7 @@ function openTrip(t){
     ${!isNew&&t.detalle?servHTML(t.detalle):""}
     ${!isNew?gcalTripHTML(t):""}
     ${!isNew?precioHTML(t):""}
+    ${!isNew?gastosHTML(t):""}
     ${!isNew?`<label>Itinerario</label>${t.itinerario?`<div class="itin" id="itin">${esc(t.itinerario)}</div>`:`<div class="itin" id="itin" style="color:var(--muted)">Todavía no hay itinerario.</div>`}`:""}
     <div class="status" id="st" aria-live="polite"></div>
     <div class="actions">${!isNew?`<button class="btn danger" id="del">Eliminar</button>`:""}<button class="btn" id="cancel">Cerrar</button>
@@ -2656,10 +2658,117 @@ function openTrip(t){
     };
     if($("#del")){let armed=false;$("#del").onclick=async()=>{if(!armed){armed=true;$("#del").textContent="Tocá de nuevo para eliminar";return;}try{await removeItem(t);closeSheet();}catch{$("#st").textContent="No se pudo eliminar.";}};}
     if($("#gen"))$("#gen").onclick=()=>genItin(t);
-    bindChk(t);bindWeb();bindPrecio(t);S._sheetRefresh=()=>{const nt=S.trips.find(x=>x.id===t.id);if(nt&&dlg.open)openTrip(nt);};
+    bindChk(t);bindWeb();bindPrecio(t);if(!isNew)bindGastos(t);S._sheetRefresh=()=>{const nt=S.trips.find(x=>x.id===t.id);if(nt&&dlg.open)openTrip(nt);};
     if($("#gcalAdd"))$("#gcalAdd").onclick=()=>gcalAddTrip(t);
     if($("#icsAdd"))$("#icsAdd").onclick=()=>bajarIcs(t);
   });
+}
+/* ---------- Gastos reales del viaje (G): a mano o leidos de un ticket; la foto NO se guarda ---------- */
+const GASTO_RUBROS=["nafta","peajes","alojamiento","comida","actividades","otros"];
+const GASTO_RUBRO_TXT={nafta:"Nafta",peajes:"Peajes",alojamiento:"Alojamiento",comida:"Comidas y salidas",actividades:"Actividades",otros:"Otros"};
+const GASTO_MONEDAS=["ARS","USD","CLP","BRL","UYU"];
+const GASTO_MAX=200; // el documento del viaje tiene tope de tamaño
+const numPos=x=>typeof x==="number"&&isFinite(x)&&x>0?x:null;
+const txtCorto=(x,n)=>String(x==null||typeof x==="object"?"":x).trim().slice(0,n);
+// Un gasto limpio con SOLO sus campos (nada de fotos ni campos ajenos), o null si no sirve.
+function gastoValidar(g,hoy){
+  if(!g||typeof g!=="object")return null;
+  const monto=numPos(g.monto);if(monto==null)return null;
+  const moneda=g.moneda==null||g.moneda===""?"ARS":String(g.moneda).toUpperCase();if(!GASTO_MONEDAS.includes(moneda))return null;
+  const rubro=GASTO_RUBROS.includes(g.rubro)?g.rubro:"otros",t=fechaMs(g.fecha);
+  const o={id:/^g_/.test(String(g.id||""))?String(g.id).slice(0,40):newId("g"),rubro,comercio:txtCorto(g.comercio,80),monto,moneda,
+    fecha:t&&t>=hoy-800*DIA_MS&&t<=hoy+400*DIA_MS?String(g.fecha).slice(0,10):"",nota:txtCorto(g.nota,200)};
+  const l=numPos(g.litros);if(rubro==="nafta"&&l!=null&&l<=200){o.litros=l;const pl=numPos(g.precioLitro);if(pl!=null)o.precioLitro=pl;}
+  return o;
+}
+function ticketPrompt(){
+  return `Esta imagen es un ticket, factura o captura de una compra. TRANSCRIBÍ solo lo que está escrito: no inventes ni estimes nada. Si un dato no se ve, poné null.
+Respondé SOLO con JSON: {"comercio":texto o null,"monto":número total pagado o null,"moneda":"ARS"|"USD"|"CLP"|"BRL"|"UYU" o null,"fecha":"AAAA-MM-DD" o null,"rubro":"nafta"|"peajes"|"alojamiento"|"comida"|"actividades"|"otros" o null,"litros":número o null,"precioLitro":número o null}.
+Reglas: el monto es el TOTAL (con punto de miles, ej. 52.000 es 52000); litros y precioLitro solo si es una carga de combustible; la fecha en formato AAAA-MM-DD.`;
+}
+// Lo que devolvio la IA, validado: un monto que no es un numero se descarta y un precio por litro que no cierra con monto y litros se marca dudoso.
+function ticketDeIA(j,hoy){
+  if(!j||typeof j!=="object")return null;
+  const g=gastoValidar({rubro:j.rubro,comercio:j.comercio,monto:j.monto,moneda:j.moneda,fecha:j.fecha,litros:j.litros,precioLitro:j.precioLitro},hoy);
+  if(!g)return null;
+  if(g.precioLitro&&g.litros&&Math.abs(g.monto-g.litros*g.precioLitro)/g.monto>0.05){delete g.precioLitro;g.dudoso=true;}
+  return g;
+}
+// La foto se achica antes de mandarla a leer (lado largo 1000 px) y despues se descarta: nunca se guarda.
+async function reducirImagen(f){
+  try{
+    if(typeof createImageBitmap!=="function"||typeof document==="undefined")return f;
+    const bm=await createImageBitmap(f),k=Math.min(1,1000/Math.max(bm.width,bm.height)),c=document.createElement("canvas");
+    c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext("2d").drawImage(bm,0,0,c.width,c.height);
+    const b=await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.7));
+    return b&&b.size<f.size?b:f;
+  }catch{return f;}
+}
+async function leerTicket(f){
+  if(!f||!/^image\//.test(f.type||""))return {error:"Eso no es una imagen: sacale una foto al ticket o hacé una captura."};
+  if(!(f.size<=15*1024*1024))return {error:"La imagen pesa demasiado (más de 15 MB). Probá con una captura."};
+  if(!S.sample)return {error:"La lectura de fotos todavía no está activa: cargá el gasto a mano."};
+  try{
+    const j=await S.sample.json(ticketPrompt(),{images:[await reducirImagen(f)],reintentos:1}),t=ticketDeIA(j,Date.now());
+    return t?{ticket:t}:{error:"No pude leer un monto en esa imagen. Probá con otra foto o cargalo a mano."};
+  }catch(e){
+    const c=e&&e.code;
+    return {error:c==="sin_imagenes"||c==="not_granted"?"La lectura de fotos todavía no está activa: cargá el gasto a mano.":msgIA(c,"leer el ticket","No pude leer el ticket. Cargalo a mano.")};
+  }
+}
+function gastosResumen(t){
+  const r=prm(),l=Array.isArray(t.gastos)?t.gastos:[],por={};let total=0,litros=0;
+  GASTO_RUBROS.forEach(k=>{por[k]=0;});
+  l.forEach(g=>{const m=+g.monto;if(!(m>0))return;const ars=aARS(m,g.moneda||"ARS",r),k=GASTO_RUBROS.includes(g.rubro)?g.rubro:"otros";por[k]+=ars;total+=ars;if(k==="nafta"&&+g.litros>0)litros+=+g.litros;});
+  const km=+t.kmReal;
+  return {porRubro:por,total,litros,cantidad:l.length,consumoReal:litros>0&&km>0?litros/km*100:null};
+}
+// El bloque `real` del set dorado (docs/specs/dorado-formato.md): solo numeros, nada de comercios ni nombres.
+function gastosReal(t){
+  const R=gastosResumen(t),p=R.porRubro;
+  return {moneda:"ARS",km:+t.kmReal>0?+t.kmReal:null,nafta:Math.round(p.nafta),peajes:Math.round(p.peajes),alojamiento:Math.round(p.alojamiento),comida:Math.round(p.comida),actividades:Math.round(p.actividades),otros:Math.round(p.otros),total:Math.round(R.total)};
+}
+const conGasto=(t,g)=>({...t,gastos:[...(Array.isArray(t.gastos)?t.gastos:[]),g].slice(-GASTO_MAX)});
+const sinGasto=(t,id)=>({...t,gastos:(Array.isArray(t.gastos)?t.gastos:[]).filter(g=>g.id!==id)});
+function gastosHTML(t){
+  const R=gastosResumen(t),l=Array.isArray(t.gastos)?t.gastos:[],r=prm();
+  const lista=l.length?`<ul class="gl">${l.map(g=>`<li><b>${esc(GASTO_RUBRO_TXT[g.rubro]||"Otros")}</b> ${money(+g.monto,g.moneda||"ARS")}${g.litros?` <small>${numL(g.litros)} L${g.precioLitro?` a ${money(+g.precioLitro,g.moneda||"ARS")}`:""}</small>`:""}
+    <small>${esc([g.comercio,g.fecha?fmtDate(g.fecha):""].filter(Boolean).join(" · "))}${g.nota?" — "+esc(g.nota):""}</small><button type="button" class="clearf" data-gdel="${esc(g.id)}" aria-label="Borrar este gasto">Borrar</button></li>`).join("")}</ul>
+    <p class="gtot"><b>Total gastado: ${money(R.total,"ARS")}</b>${R.consumoReal!=null?`<br><small>Consumo real de este viaje: ${numL(R.consumoReal)} L/100 km (tu perfil: ${numL(r.consumoRuta)} en ruta, ${numL(r.consumoCiudad)} en ciudad).</small>`:""}</p>`
+    :`<p class="hint">Todavía no cargaste gastos. Anotá lo que pagás para ver cuánto se parece a lo estimado.</p>`;
+  return `<label>Gastos reales</label><div id="gbox">${lista}
+    <div class="gform"><select class="field" id="gRub" aria-label="Rubro">${GASTO_RUBROS.map(k=>`<option value="${k}">${esc(GASTO_RUBRO_TXT[k])}</option>`).join("")}</select>
+    <input class="field" id="gCom" maxlength="80" placeholder="Comercio (opcional)" aria-label="Comercio">
+    <div class="askrow"><input class="field" id="gMon" inputmode="decimal" placeholder="Monto" aria-label="Monto"><select class="field" id="gMda" aria-label="Moneda">${GASTO_MONEDAS.map(k=>`<option>${k}</option>`).join("")}</select></div>
+    <div class="askrow"><input class="field" id="gFec" type="date" aria-label="Fecha"><input class="field" id="gLit" inputmode="decimal" placeholder="Litros (nafta)" aria-label="Litros"></div>
+    <div class="actions"><button type="button" class="btn primary" id="gAdd">Agregar gasto</button><label class="btn" for="gFoto">Leer un ticket</label><input type="file" id="gFoto" accept="image/*" hidden></div>
+    <div class="status" id="gSt" aria-live="polite"></div></div>
+    <label for="gKm" class="hint">Km recorridos en total (odómetro): con eso se calcula tu consumo real</label>
+    <div class="askrow"><input class="field" id="gKm" inputmode="decimal" placeholder="ej. 700" value="${+t.kmReal>0?esc(String(t.kmReal).replace(".",",")):""}" aria-label="Kilómetros recorridos"></div>
+    ${l.length?`<button type="button" class="btn ghost" id="gCopy">Copiar resumen para el set dorado</button>`:""}</div>`;
+}
+function bindGastos(t){
+  const cur=()=>S.trips.find(x=>x.id===t.id)||t,num=v=>parseFloat(String(v).replace(/\./g,"").replace(",","."));
+  const redraw=()=>{const b=$("#gbox");if(!b)return;const tmp=document.createElement("div");tmp.innerHTML=gastosHTML(cur());const n=tmp.querySelector("#gbox");if(n){b.innerHTML=n.innerHTML;wire();}};
+  const guardar=async nt=>{await saveItem(nt);t.gastos=nt.gastos;t.kmReal=nt.kmReal;redraw();};
+  function wire(){
+    $("#gAdd").onclick=async()=>{
+      const g=gastoValidar({rubro:$("#gRub").value,comercio:$("#gCom").value,monto:num($("#gMon").value),moneda:$("#gMda").value,fecha:$("#gFec").value,litros:num($("#gLit").value)},Date.now());
+      if(!g){$("#gSt").textContent="Poné un monto mayor que 0.";return;}
+      try{await guardar(conGasto(cur(),g));}catch{$("#gSt").textContent="No se pudo guardar. Probá de nuevo.";}
+    };
+    document.querySelectorAll("[data-gdel]").forEach(b=>b.onclick=async()=>{try{await guardar(sinGasto(cur(),b.dataset.gdel));}catch{}});
+    $("#gKm").onchange=async()=>{const km=num($("#gKm").value),nt={...cur()};if(km>0&&km<50000)nt.kmReal=km;else delete nt.kmReal;try{await guardar(nt);}catch{}};
+    $("#gFoto").onchange=async()=>{
+      const f=$("#gFoto").files&&$("#gFoto").files[0];if(!f)return;
+      $("#gSt").textContent="Leyendo el ticket…";const r=await leerTicket(f);$("#gFoto").value="";
+      if(r.error){$("#gSt").textContent=r.error;return;}
+      const k=r.ticket;$("#gRub").value=k.rubro;$("#gCom").value=k.comercio;$("#gMon").value=String(k.monto).replace(".",",");$("#gMda").value=k.moneda;$("#gFec").value=k.fecha;$("#gLit").value=k.litros?String(k.litros).replace(".",","):"";
+      $("#gSt").textContent=k.dudoso?"Leí el ticket pero hay datos dudosos: revisalos antes de agregar.":"Revisá los datos que leí y tocá «Agregar gasto». La foto no se guarda.";
+    };
+    const cp=$("#gCopy");if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(gastosReal(cur()),null,1));$("#gSt").textContent="Copiado: pegalo en el set dorado (solo números).";}catch{$("#gSt").textContent="No pude copiar.";}};
+  }
+  wire();
 }
 function chkHTML(t){
   const l=t.checklist||[];
