@@ -185,3 +185,29 @@ Referencias del modelo, solo para contrastar (cifras de homologación, siempre o
 
 **Pendiente del dueño:** confirmar el tanque (50 L) y el tipo de nafta; pasar los peajes que vaya a cruzar con valor y fecha (o el Anexo I, descargable desde la edición web del Boletín); la fuente del precio de nafta por provincia (dataset de Energía, URL por confirmar).
 
+### 11.1 Qué se implementó en F6 (28/11) y qué cambió respecto de lo escrito arriba
+
+- Hecho: perfil del vehículo (consumo en ruta y en ciudad, tanque, nombre; el de partida es el del dueño), nafta en litros con tanques y autonomía, y `prmDe(plan)` con la migración del `consumo` viejo. Se eliminó el peaje plano de $1.500 cada 100 km.
+- **Cambio de diseño:** la primera versión de los peajes es un **valor manual por destino (ida y vuelta)**, editable en la tarjeta y con recálculo, en lugar de una tabla de estaciones con coordenadas. Motivo: no hay valores oficiales confiables ni coordenadas (ver «Lo verificado»), y el dueño pidió poder cargarlos después. Sin valor: «sin peajes conocidos en este tramo», sin fila y sin un 0 inventado. El semáforo del valor manual: verde hasta 90 días, amarillo hasta un año, rojo si es más viejo o no tiene fecha. La tabla de estaciones con corredor de 15 km queda **diferida** hasta que haya datos.
+- Pendiente de F6: precio de la nafta por provincia (dataset de Energía, URL por confirmar; hoy es un valor fijo editable).
+
+## 12. Gastos reales con fotos y tickets (decisión del dueño, 28/11/2026)
+
+Pedido: poder **sumar fotos** a los gastos y que la app **lea tickets o consumos desde una captura de compra**.
+
+- **Qué es:** un registro de gastos del viaje (rubro, monto, moneda, fecha, comercio y, si es nafta, litros y precio por litro). Alimenta dos cosas: el consumo real del auto (litros cada 100 km, con el odómetro como dato opcional) y el set dorado, que hoy está vacío y es lo único que mide el error de las cuentas.
+- **Lectura de tickets:** la IA lee la foto o captura y **solo transcribe lo que está escrito**; nunca estima ni completa. El resultado va a campos **editables** y el dueño confirma antes de guardar. Una lectura que no coincide con lo escrito se descarta (mismo criterio que `recIAExtraer`).
+- **Dependencia que hoy no existe:** leer imágenes necesita un modelo con visión. DeepSeek no las lee y `/api/ia` responde 422 `sin_imagenes`; hace falta que el dueño cargue `ANTHROPIC_API_KEY` como secreto del Worker. **Hasta entonces el registro funciona a mano, sin lectura automática.** Cuenta contra el tope diario de IA.
+- **Privacidad:** un ticket puede traer datos de la tarjeta o personales. La foto se reduce en el cliente (lado largo de 800 px, JPEG liviano) y **no se guarda por defecto**: se manda a leer y se descarta; se guardan solo los campos confirmados. Guardar la imagen (miniatura en R2) es opcional y de una fase posterior; hoy no hay R2 ni espacio en los documentos (tope de 200 KB).
+- **Tests que deben fallar antes del código:** la lectura nunca inventa un monto que no está en el texto; un campo editado manda sobre la lectura; sin clave de visión el registro manual sigue andando; nada de la foto queda en `localStorage` ni en el documento; todo texto del comercio por `esc()`; el tope diario se respeta.
+
+## 13. Orden de las próximas fases (decisión del dueño, 28/11/2026)
+
+El dueño pidió **no esperar confirmaciones**: se hace un PR por fase (o uno por varias fases ya revisadas de forma automática), se mergea con la CI en verde y se verifica en vivo. Los cambios visibles llevan capturas antes/después en el PR.
+
+1. **F5** rangos «entra / tal vez / se pasa» (política: «entra» solo si entra el máximo).
+2. **G** gastos reales con fotos y tickets (sección 12).
+3. **F9** cotizaciones por consulta (sección 8), después de G porque las cotizaciones y los gastos alimentan el mismo set dorado.
+4. **F7** la app calcula todos los costos y la IA solo elige lugares (la más riesgosa: capturas antes y después).
+5. **F8** OpenRouteService como respaldo (opcional, necesita una clave del dueño).
+

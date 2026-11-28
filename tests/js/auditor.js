@@ -10,9 +10,10 @@ function filas(caso, prm) {
   const dias = caso.noches + 1, f = [];
   if (!(caso.km >= 0)) { /* sin km no hay traslado */ }
   else if (caso.transporte === "auto") {
-    const kmTotal = 2 * caso.km + 40 * Math.max(0, caso.noches - 1);
-    f.push({ rubro: "nafta", cantidad: kmTotal / 100 * prm.consumo, unidad: "litro", precio: prm.nafta });
-    f.push({ rubro: "peajes", cantidad: kmTotal / 100, unidad: "100 km", precio: prm.peaje });
+    // litros: ida y vuelta en ruta + 40 km por dia de destino en ciudad; peajes: solo el valor manual (ida y vuelta)
+    const litros = (2 * caso.km * prm.consumoRuta + 40 * Math.max(0, caso.noches - 1) * prm.consumoCiudad) / 100;
+    f.push({ rubro: "nafta", cantidad: litros, unidad: "litro", precio: prm.nafta });
+    if (caso.peajes > 0) f.push({ rubro: "peajes", cantidad: 1, unidad: "ida y vuelta", precio: caso.peajes });
   } else if (caso.transporte === "micro") {
     f.push({ rubro: "micro", cantidad: 2 * caso.km * personas, unidad: "km y persona", precio: prm.micro });
   } else {

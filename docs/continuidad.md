@@ -480,3 +480,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - Los lugares sacados de reels NO reciben `precioFecha` (no se sabe de cuando es el precio del reel): salen «sin fecha» en rojo hasta que el dueño edite el precio. Es a proposito.
 - Tests: `tests/js/trazabilidad.test.js` (16, fallaban antes). Suite 302 en verde, 1 `todo` (MAPE). No cambia `worker/worker.js`.
 - Falta: visto bueno → PR, CI, merge, `verificar_vivo.py`. Hasta que corra el cron del Worker (08:17 UTC) `/api/ref` viene vacio y no hay ajuste por IPC (los precios quedan como estan, sin marcar ajustados).
+
+## 28/11 — Cuentas reales F6 hecha: vehículo, litros y peajes manuales (rama `claude/cuentas-reales-f6`)
+
+- Decision del dueño: **no esperar confirmaciones para los PR**; uno por fase (o varias fases ya revisadas automaticamente), mergear con CI en verde y verificar en vivo. F4 aprobada el 28/11.
+- `index.html`: `PRM_DEF` con `consumoRuta` 7, `consumoCiudad` 10 y `tanque` 50 (sin `consumo` ni `peaje`), `prmDe(plan)` (migra el `consumo` viejo), `litrosViaje`, nafta en litros con `tanques` y `autonomiaKm`, peajes como valor manual por destino (`recPeaje`, `peajeDe`, origen `manual`, semaforo verde hasta 90 dias), nombre del vehiculo editable, y el desplegable de cada destino queda abierto al guardar un peaje. «Combustible y peajes» del ajuste de ruta pasa a «Combustible».
+- Tests: `tests/js/vehiculo.test.js` (15, fallaban antes); el auditor independiente usa la formula nueva. Suite 317 en verde + 1 `todo`.
+- Tabla de estaciones de peaje con coordenadas: **diferida** (sin datos oficiales; ver spec seccion 11). Precio de nafta por provincia: pendiente.
+- **Siguen, en este orden (spec seccion 13):** F5 rangos → G gastos con fotos y tickets (necesita `ANTHROPIC_API_KEY` para leer imagenes; sin ella solo manual) → F9 cotizaciones → F7 la app calcula todo → F8 opcional.
+

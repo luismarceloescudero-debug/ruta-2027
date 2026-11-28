@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const { cargar } = require("./cargar.js");
 
 const plano = (x) => JSON.parse(JSON.stringify(x));
-const NOMS = ["COSTO_KM", "elegirRuta", "mapaKey", "varSentido", "varianteChile", "pasosChile", "variantesRuta", "viaChile", "hav", "PASOS", "okPt",
+const NOMS = ["prmDe", "COSTO_KM", "elegirRuta", "mapaKey", "varSentido", "varianteChile", "pasosChile", "variantesRuta", "viaChile", "hav", "PASOS", "okPt",
   "ajusteViaje", "hTramo", "kmCreible", "baseIA", "RUTA_IA", "clon", "iaDe", "guardarIA", "restaurarIA", "nombreSent", "notaRutaTxt", "lugarNoche", "alojDeRuta", "aplicarRuta", "totFilas",
   "kmTramo", "puntoEnFrac", "nochesEnRuta", "nochesLinea", "esPasoAl", "idxBase", "osrmRuta", "rutaOSRM", "NOMBRES", "nom", "guardarNombres", "nombreLugar", "prm", "PRM_DEF"];
 const mk = () => ({ moneda: "ARS", total: 1050000, entra: true, resumen: "r", itinerario: "Dia 1 Neuquén",

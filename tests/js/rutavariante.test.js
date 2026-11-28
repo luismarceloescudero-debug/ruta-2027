@@ -62,7 +62,7 @@ test("ida por Chile + vuelta principal: noches con lugar, sin la noche de la IA,
   a.ida.paradas.filter((p) => p.tipo === "paso").forEach((p) => assert.ok(p.lat < 0 && p.lng < 0 && p.frac > 0 && p.frac < 1));
   a.ida.paradas.slice(1).forEach((p) => assert.ok(p.km >= 0 && p.horas >= 0));
   const comb = a.costos.find((c) => /Combustible/.test(c.concepto));
-  assert.ok(Math.abs(comb.monto - 276 * (r.consumo / 100 * r.nafta + r.peaje / 100)) < 1);
+  assert.ok(Math.abs(comb.monto - 276 * (r.consumoRuta / 100 * r.nafta)) < 1);
   assert.strictEqual(a.costos.filter((c) => /frontera/i.test(c.concepto)).length, 1);
   assert.ok(Math.abs(a.total - sumaCostos(a)) < 1e-6);
 });
