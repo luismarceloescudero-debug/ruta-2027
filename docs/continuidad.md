@@ -534,3 +534,5 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 
 
 - 28/11/2026 — Arreglo: el chequeo "CSP completa con hash de scripts" de `verificar.json` esperaba `script-src 'self' 'sha256-`; desde el OCR la CSP lleva `'wasm-unsafe-eval'` en medio. Actualizado; `verificar_vivo.py` 16/16 en vivo. Pendiente: B (Workers AI), F8 (falta `ORS_API_KEY`), F9, F7.
+
+- 28/11/2026 — **F8 hecha** (rutas con OpenRouteService como respaldo de OSRM). Worker: `POST /api/ruta` (pide sesión/clave, 2–8 puntos validados, caché KV 7 días, tope `RUTA_TOPE_DIA` 100 por usuario, responde con la forma de OSRM), chequeo `ors` en el cron si hay `ORS_API_KEY`. Cliente: `rutaCaminos` prueba OSRM y, si falla y hay sesión, `/api/ruta`; la nota de rutas cita la atribución de HeiGIT/OSM. Tests: 2 de Worker + `tests/js/ruta-ors.test.js`. Falta: F9, F7, B.

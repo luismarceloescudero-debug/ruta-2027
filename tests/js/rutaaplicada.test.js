@@ -5,7 +5,7 @@ const { cargar } = require("./cargar.js");
 const plano = (x) => JSON.parse(JSON.stringify(x));
 const NOMS = ["prmDe", "COSTO_KM", "elegirRuta", "mapaKey", "varSentido", "varianteChile", "pasosChile", "variantesRuta", "viaChile", "hav", "PASOS", "okPt",
   "ajusteViaje", "hTramo", "kmCreible", "baseIA", "RUTA_IA", "clon", "iaDe", "guardarIA", "restaurarIA", "nombreSent", "notaRutaTxt", "lugarNoche", "alojDeRuta", "aplicarRuta", "totFilas",
-  "kmTramo", "puntoEnFrac", "nochesEnRuta", "nochesLinea", "esPasoAl", "idxBase", "osrmRuta", "rutaOSRM", "NOMBRES", "nom", "guardarNombres", "nombreLugar", "prm", "PRM_DEF"];
+  "kmTramo", "puntoEnFrac", "nochesEnRuta", "nochesLinea", "esPasoAl", "idxBase", "osrmRuta", "rutaOSRM", "rutaCaminos", "haySesion", "NOMBRES", "nom", "guardarNombres", "nombreLugar", "prm", "PRM_DEF"];
 const mk = () => ({ moneda: "ARS", total: 1050000, entra: true, resumen: "r", itinerario: "Dia 1 Neuquén",
   costos: [{ concepto: "Alojamiento base", monto: 800000 }, { concepto: "Noche de paso en Neuquén", monto: 70000 }, { concepto: "Comidas", monto: 180000 }],
   alojamientos: [{ rol: "Noche de paso", localidad: "Neuquén", noches: 1, precio_noche: 70000 }, { rol: "Base", nombre: "Cabañas", localidad: "Villa Traful", noches: 3, precio_noche: 100000 }],

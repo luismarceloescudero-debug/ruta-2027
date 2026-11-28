@@ -2167,6 +2167,11 @@ async function rutaOSRM(c){
   if(!r.ok)throw new Error("osrm");
   return osrmRuta(await r.json());
 }
+// Respaldo (F8): si OSRM no responde y hay sesión, el Worker consulta OpenRouteService y devuelve la misma forma que OSRM.
+async function rutaCaminos(c){
+  try{return await rutaOSRM(c);}
+  catch(e){if(!haySesion())throw e;return osrmRuta(await apiFetch("POST","/api/ruta",{coords:c}));}
+}
 // La ruta elegida (ida y vuelta) se APLICA a la opción: lo de la IA queda en o._ia y se reescriben ruta, costos,
 // total, noches de la base y "entra". Así exportar, guardar como viaje, Calendar y avisos usan los números nuevos.
 const RUTA_IA=["costos","total","ruta","detalle","alojamientos","entra"];
@@ -2245,7 +2250,7 @@ async function elegirRuta(i,dir,id,pasos){
   try{
     const porClave={principal:M.vs[0],[vI.key||vI.id]:vI,[vV.key||vV.id]:vV},faltan=Object.keys(porClave).filter(x=>!M.osrm[x]);
     let error=false;
-    const rs=await Promise.allSettled(faltan.map(x=>rutaOSRM(porClave[x].coords)));
+    const rs=await Promise.allSettled(faltan.map(x=>rutaCaminos(porClave[x].coords)));
     rs.forEach((x,j)=>{if(x.status==="fulfilled")M.osrm[faltan[j]]=x.value;else error=true;});
     const a=ajusteViaje(baseIA(o),vI,vV,P,prm(),M.osrm.principal?M.osrm:null);
     if(o.rutaSel!==sel)return;
@@ -2374,7 +2379,7 @@ function rutaHTML(o,elegir){
       <p class="attr">Punto aproximado calculado por Claude. Los mapas se abren aparte: las páginas publicadas en Claude no pueden mostrar mapas externos adentro.</p>`;
   }
   const AL=alertasRuta(o,o.desde||S.plan.desde,o.hasta||S.plan.hasta),RI=o.rutaInfo,ida=r.ida;
-  const nb=RI&&RI.nochesBase,nota=RI?`${RI.calc==="cargando"?`<p class="hint"><span class="spin" aria-hidden="true"></span> Calculando la ruta real por caminos y dónde dormir…</p>`:RI.error||!RI.ida?"":`<p class="hint">${RI.real?"Kilómetros y horas por caminos reales.":"Kilómetros y horas aproximados (no pude calcular la ruta real)."} Noches de paso: ${RI.ida.noches} a la ida y ${RI.vuelta.noches} a la vuelta, ${S.plan.transporte==="auto"?`según tu máximo de ${RI.hmax||+S.plan.horas||7} h por día`:"según el máximo de 12 h por día en micro/avión"}.${nb&&nb.antes!==nb.ahora?` Noches en la base: ${nb.antes} → ${Math.max(0,nb.ahora)} ${nb.ahora<nb.antes?"(se usan en el camino)":"(el camino es más corto)"}.`:""}${RI.nombresAprox?" No pude obtener el nombre de alguna ciudad; quedó el km aproximado.":""} El presupuesto ya suma todo. Para calcular rutas y nombres se consultan OSRM y OpenStreetMap con las coordenadas de la ruta (sin datos tuyos).</p>`}${RI.error?`<p class="check">${esc(RI.error)}</p>`:""}${RI.noEntra?`<p class="check">Con estas rutas no quedan noches en el destino para tus fechas: elegí otra ruta o sumá días.</p>`:""}`:"";
+  const nb=RI&&RI.nochesBase,nota=RI?`${RI.calc==="cargando"?`<p class="hint"><span class="spin" aria-hidden="true"></span> Calculando la ruta real por caminos y dónde dormir…</p>`:RI.error||!RI.ida?"":`<p class="hint">${RI.real?"Kilómetros y horas por caminos reales.":"Kilómetros y horas aproximados (no pude calcular la ruta real)."} Noches de paso: ${RI.ida.noches} a la ida y ${RI.vuelta.noches} a la vuelta, ${S.plan.transporte==="auto"?`según tu máximo de ${RI.hmax||+S.plan.horas||7} h por día`:"según el máximo de 12 h por día en micro/avión"}.${nb&&nb.antes!==nb.ahora?` Noches en la base: ${nb.antes} → ${Math.max(0,nb.ahora)} ${nb.ahora<nb.antes?"(se usan en el camino)":"(el camino es más corto)"}.`:""}${RI.nombresAprox?" No pude obtener el nombre de alguna ciudad; quedó el km aproximado.":""} El presupuesto ya suma todo. Para calcular rutas y nombres se consultan OSRM y OpenStreetMap con las coordenadas de la ruta (sin datos tuyos); si OSRM no responde y tenés sesión, se usa OpenRouteService (© openrouteservice.org by HeiGIT, datos © colaboradores de OpenStreetMap).</p>`}${RI.error?`<p class="check">${esc(RI.error)}</p>`:""}${RI.noEntra?`<p class="check">Con estas rutas no quedan noches en el destino para tus fechas: elegí otra ruta o sumá días.</p>`:""}`:"";
   return `${AL.length?`<label>Avisos para esta ruta y destino</label>${alertasHTML(AL)}`:""}<label>Ruta${hi?`, ${hi.toLocaleString("es-AR")} h de manejo a la ida`:""}</label>${paradasHTML(ida)}${nota}
   ${mapaSlot(o,elegir?{ida:"principal",vuelta:"principal",...(o.rutaSel||{})}:null)}
   <a class="rtlink" href="${gmDir(r.ida)}" target="_blank" rel="noopener noreferrer" style="color:var(--lake);font-weight:700">Ver la ida en Google Maps</a>
