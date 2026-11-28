@@ -46,7 +46,7 @@ test("evaluar arma bases, respeta el tope y ordena por lo que rinde", () => {
   const geo = { map: {} };
   const S = { places, geo, plan: { salida: "Mendoza", desde: "2027-04-02", hasta: "2027-04-04", monto: 1500000, moneda: "ARS", modo: "max",
     transporte: "auto", horas: 7, personas: 2, paises: ["Argentina"], zonas: [], excl: [], nivel: 0, prm: null } };
-  const F = cargar(["prmDe", ...BASE, "AR_REG", "PAISES", "geoK", "geoGet", "oKey", "prm", "paisDe", "zonaDe", "zonaKey", "subDe",
+  const F = cargar(["rangoDeFilas", "veredictoDe", "topeDe", "incertFila", "INCERT", "prmDe", ...BASE, "AR_REG", "PAISES", "geoK", "geoGet", "oKey", "prm", "paisDe", "zonaDe", "zonaKey", "subDe",
     "enZonas", "excluido", "baseList", "evaluar"], { S });
   geo.map[F.oKey()] = [-32.89, -68.83, "Argentina"];
   geo.map[F.geoK("Uspallata", "Mendoza", "Cuyo")] = [-32.59, -69.35, "Argentina", "loc"];
@@ -64,7 +64,7 @@ test("evaluar arma bases, respeta el tope y ordena por lo que rinde", () => {
 
 test("evaluar pide datos cuando faltan salida o fechas", () => {
   const S = { places: [], geo: { map: {} }, plan: { salida: "", desde: "", hasta: "", prm: null } };
-  const F = cargar(["prmDe", ...BASE, "geoK", "oKey", "prm", "evaluar"], { S });
+  const F = cargar(["rangoDeFilas", "veredictoDe", "topeDe", "incertFila", "INCERT", "prmDe", ...BASE, "geoK", "oKey", "prm", "evaluar"], { S });
   assert.equal(F.evaluar().estado, "faltan");
 });
 
