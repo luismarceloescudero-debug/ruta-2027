@@ -518,6 +518,15 @@ async function api(req, env, url, ctx) {
       if (usaAI && /allocation|neurons|quota|rate/i.test(String(e && e.message))) return resp({ code: "rate_limited" }, 429);
       return resp({ code: "ia_error" }, 502);
     }
+    // DeepSeek sin saldo (402): si hay modelo abierto en Workers AI, la consulta sigue ahi en vez de cortarse.
+    if (r.status === 402 && !usaClaude && !usaAI && env.AI) {
+      try {
+        const content = imgs.length ? [{ type: "text", text: texto }, ...imgs.map((x) => ({ type: "image_url", image_url: { url: `data:${x.type};base64,${x.data}` } }))] : texto;
+        const out = await env.AI.run(env.IA_MODELO_AI || MODELO_AI, { messages: [{ role: "user", content }], max_tokens: Math.min(Number(env.IA_MAX_TOKENS) || 4000, 8000) });
+        r = { ok: true, status: 200, json: async () => out };
+        leer = (j) => (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || (typeof j.response === "string" ? j.response : "");
+      } catch (e) { return resp({ code: /allocation|neurons|quota|rate/i.test(String(e && e.message)) ? "rate_limited" : "ia_error" }, /allocation|neurons|quota|rate/i.test(String(e && e.message)) ? 429 : 502); }
+    }
     if (r.status === 429 || r.status === 529) return resp({ code: "rate_limited" }, 429);
     // 402 = la cuenta del modelo no tiene saldo: no es un error pasajero (reintentar no sirve) y el dueño tiene que cargar credito.
     if (r.status === 402) return resp({ code: "ia_sin_saldo" }, 402);
