@@ -526,6 +526,20 @@ test("B: Workers AI es la IA de imagenes antes que DeepSeek; Claude, si hay clav
     assert.equal(y.vistos.length, 0); assert.match(pegoA, /anthropic/);
   } finally { globalThis.fetch = f; }
 });
+test("B: si DeepSeek responde 402 (sin saldo) y hay Workers AI, la consulta sigue en el modelo abierto", async () => {
+  const f = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 402 });
+  try {
+    for (const body of [{ prompt: "planea" }, { prompt: "leé", images: [{ type: "image/png", data: "AAAA" }] }]) {
+      const x = await conAI(() => ({ choices: [{ message: { content: '{"ok":1}' } }] }), { env: { DEEPSEEK_API_KEY: "d" }, body });
+      assert.equal(x.r.status, 200, JSON.stringify(body).slice(0, 20));
+      assert.deepEqual((await x.r.json()).result, { ok: 1 });
+    }
+    const sinAI = await cargarWorker(), u = await hashDe(CLAVE);
+    const r = await pedir(sinAI, { DEEPSEEK_API_KEY: "d", IA_USUARIOS: u, DB: dbFalsa() }, "/api/ia", { body: { prompt: "x" } });
+    assert.equal(r.status, 402); assert.equal((await r.json()).code, "ia_sin_saldo");
+  } finally { globalThis.fetch = f; }
+});
 test("B: sin imagenes y solo Workers AI tambien responde (texto); sin ninguna IA sigue siendo sin_ia", async () => {
   const x = await conAI(() => ({ response: '{"ok":1}' }), { body: { prompt: "hola" } });
   assert.equal(x.r.status, 200); assert.equal(typeof x.vistos[0].args.messages[0].content, "string");
