@@ -36,6 +36,7 @@ copia, lo que se descarta y por qué. Se toma la idea, nunca código, marcas ni 
 ## Técnica
 
 - La app es un solo `index.html` (JS sin dependencias). No partirlo salvo que una fase lo pida.
+- Las cuentas puras (sin `S`, DOM ni red) están en `src/nucleo.js`; se edita ahí y se corre `node tools/armar.js` (copia el módulo entre `/*NUCLEO:inicio*/` y `/*NUCLEO:fin*/` de `index.html`). No editar esa región a mano: un test lo chequea.
 - Todo link que viene de datos del usuario o de la IA pasa por `safeUrl()` antes de guardarse o mostrarse.
 - Todo texto que va a `innerHTML` pasa por `esc()`.
 - Claves (Claude API, Firecrawl, Google) solo como secretos del Worker de Cloudflare, nunca en el cliente ni en el repo.
