@@ -37,6 +37,7 @@ copia, lo que se descarta y por qué. Se toma la idea, nunca código, marcas ni 
 
 - La app es un solo `index.html` (JS sin dependencias). No partirlo salvo que una fase lo pida.
 - Las cuentas puras (sin `S`, DOM ni red) están en `src/nucleo.js`; se edita ahí y se corre `node tools/armar.js` (copia el módulo entre `/*NUCLEO:inicio*/` y `/*NUCLEO:fin*/` de `index.html`). No editar esa región a mano: un test lo chequea.
+- Donde se guardan lugares y viajes (Claude, Worker o localStorage) lo decide solo `src/almacen.js` (`almacen.modo()/guardar/borrar/cargar`); se edita ahi y se corre `node tools/armar.js` (región `/*ALMACEN:inicio*/`). No usar `window.claude.use` ni `localStorage("ruta2027")` sueltos en `index.html`; el módulo no toca `S`, DOM ni red.
 - Todo link que viene de datos del usuario o de la IA pasa por `safeUrl()` antes de guardarse o mostrarse.
 - Todo texto que va a `innerHTML` pasa por `esc()`.
 - Claves (Claude API, Firecrawl, Google) solo como secretos del Worker de Cloudflare, nunca en el cliente ni en el repo.
