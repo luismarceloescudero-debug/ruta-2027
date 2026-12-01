@@ -3,10 +3,14 @@
 Uso: python tools/verificar_vivo.py verificar.json [--evidencia evidencia]
 Cada chequeo: {"nombre", "ruta", "metodo"?, "estado"?, "tipo_contiene"?, "cuerpo_contiene"?,
                "cabecera_contiene": {"nombre-cabecera": "texto"}, "json_igual": {"campo": "valor"}}
-Un valor "@sha256:ruta/al/archivo" se reemplaza por el sha256 (hex) de ese archivo con saltos LF
-(asi la CI detecta un Worker desplegado con codigo viejo). Sale con codigo 1 si algo falla.
+Un valor "@sha256:ruta/al/archivo" se reemplaza por el sha256 (hex) de ese archivo con saltos LF; con un comodin
+("@sha256:worker/*.js") es la huella de todos esos archivos juntos (tools/huella_worker.py), asi la CI detecta un Worker
+desplegado con codigo viejo. Sale con codigo 1 si algo falla.
 Escribe <evidencia>/<fecha>.json y, en GitHub Actions, la tabla en el resumen del job."""
 import hashlib, json, os, sys, time, urllib.request, urllib.error
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from huella_worker import huella
 
 
 def sha256_archivo(ruta):
@@ -16,7 +20,8 @@ def sha256_archivo(ruta):
 
 def resolver(valor):
     if isinstance(valor, str) and valor.startswith("@sha256:"):
-        return sha256_archivo(valor[len("@sha256:"):])
+        ruta = valor[len("@sha256:"):]
+        return huella(ruta) if "*" in ruta else sha256_archivo(ruta)
     return valor
 
 

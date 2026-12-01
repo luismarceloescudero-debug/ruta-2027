@@ -273,14 +273,16 @@ test("T21/C5: ningun secreto, id real ni token en index.html, worker.js, docs/ n
   const recorrer = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name);
     if (e.isDirectory()) { if (!["node_modules", ".git", "movil"].includes(e.name)) recorrer(p); } else if (/\.(js|html|md|json|sql|py|yml)$/.test(e.name)) archivos.push(p); } };
   for (const d of ["docs", "tests", "worker"]) recorrer(path.join(RAIZ, d));
-  archivos.push(path.join(RAIZ, "index.html"), path.join(RAIZ, "worker", "worker.js"));
+  const modulosWorker = fs.readdirSync(path.join(RAIZ, "worker")).filter((n) => n.endsWith(".js")).map((n) => "worker/" + n); // el Worker esta partido por temas: se recorren todos
+  assert.ok(modulosWorker.length >= 9 && modulosWorker.includes("worker/sesion.js"), "faltan modulos del Worker");
+  archivos.push(path.join(RAIZ, "index.html"), ...modulosWorker.map((n) => path.join(RAIZ, n)));
   assert.ok(archivos.length > 20);
   for (const a of archivos) {
     const t = fs.readFileSync(a, "utf8");
     assert.deepEqual(hallar(t), [], "posible secreto en " + path.relative(RAIZ, a));
   }
   // Ids numericos reales: el Worker y la pagina no llevan ninguna lista de permitidos escrita.
-  for (const a of ["index.html", "worker/worker.js"]) assert.ok(!/GITHUB_PERMITIDOS\s*[:=]\s*["'`]\s*\d/.test(fs.readFileSync(path.join(RAIZ, a), "utf8")), a);
+  for (const a of ["index.html", ...modulosWorker]) assert.ok(!/GITHUB_PERMITIDOS\s*[:=]\s*["'`]\s*\d/.test(fs.readFileSync(path.join(RAIZ, a), "utf8")), a);
 });
 
 // ---- Extras de F1 que el spec pide (T27-T29) y costo (C7) ----
