@@ -3,6 +3,7 @@ import { verificar, ir, cspPara, estaticoValido, publicar, servir } from "./siti
 import { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, autenticar, usuario, csrfOk, auth, apiEstado, SES_ABSOLUTA } from "./sesion.js";
 import { proveedorWeb, fueraDeZona, normalizarWeb, buscarWeb, apiWeb } from "./web.js";
 import { leerBcra, leerIpc, actualizarRef, apiRef } from "./ref.js";
+import { apiRuta } from "./ruteo.js";
 export { redIP, tope, permitidos } from "./comun.js";
 export { verificar, cspPara, estaticoValido } from "./sitio.js";
 export { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, usuario } from "./sesion.js";
@@ -44,7 +45,6 @@ export function primerJSON(t) {
   return null;
 }
 
-const TOPE_RUTA = 100; // rutas por usuario y por dia (RUTA_TOPE_DIA); ORS gratis da 2.000/dia en total
 const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
 
@@ -154,24 +154,7 @@ async function api(req, env, url, ctx) {
     return resp({ resumen: resumenAuditoria(r.results || []), filas });
   }
   // F8: ruta por caminos con OpenRouteService (respaldo de OSRM). Devuelve la misma forma que OSRM para que el cliente la lea igual.
-  if (url.pathname === "/api/ruta" && req.method === "POST") {
-    if (!env.ORS_API_KEY) return resp({ code: "sin_ruteo" }, 503);
-    let b; try { b = await req.json(); } catch { return resp({ code: "invalido" }, 400); }
-    const cs = b && b.coords;
-    if (!Array.isArray(cs) || cs.length < 2 || cs.length > 8 || !cs.every((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 90 && Math.abs(c[1]) <= 180)) return resp({ code: "invalido" }, 400);
-    const pts = cs.map((c) => [+(+c[1]).toFixed(4), +(+c[0]).toFixed(4)]), clave = "ruta:" + (await sha(JSON.stringify(pts)));
-    try { const c = await env.SITIO.get(clave); if (c) return resp(JSON.parse(c)); } catch {}
-    if ((await usoHoy(env, u + ":ruta")) > tope(env.RUTA_TOPE_DIA, TOPE_RUTA)) return resp({ code: "tope_diario" }, 429);
-    try {
-      const r = await fetch("https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson", { method: "POST", headers: { authorization: env.ORS_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ coordinates: pts, geometry_simplify: true }), signal: AbortSignal.timeout(15000) });
-      if (!r.ok) return resp({ code: "ruteo_error" }, 502);
-      const f = (await r.json()).features[0], sm = f.properties.summary, sg = f.properties.segments, co = f.geometry.coordinates;
-      if (![sm.distance, sm.duration].every(Number.isFinite) || !Array.isArray(sg) || !sg.length || !sg.every((x) => Number.isFinite(x.distance) && Number.isFinite(x.duration)) || !Array.isArray(co)) return resp({ code: "ruteo_error" }, 502);
-      const out = { prov: "ors", atrib: "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors", routes: [{ distance: sm.distance, duration: sm.duration, legs: sg.map((x) => ({ distance: x.distance, duration: x.duration })), geometry: { coordinates: co.slice(0, 3000) } }] };
-      try { await env.SITIO.put(clave, JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch {}
-      return resp(out);
-    } catch { return resp({ code: "ruteo_error" }, 502); }
-  }
+  if (url.pathname === "/api/ruta" && req.method === "POST") return apiRuta(req, env, u);
   if (url.pathname === "/api/web" && req.method === "POST") return apiWeb(req, env, u);
   const m = url.pathname.match(/^\/api\/datos(?:\/([^/]{1,80}))?$/);
   if (m && req.method === "GET" && !m[1]) {
