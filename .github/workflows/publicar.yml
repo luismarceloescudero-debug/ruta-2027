@@ -36,7 +36,8 @@ jobs:
             echo "::warning::Sin CLOUDFLARE_API_TOKEN: el Worker no se despliega desde la CI. El control de /version avisa si queda viejo."
             exit 0
           fi
-          sha=$(sed 's/\r$//' worker/worker.js | sha256sum | cut -d' ' -f1)
+          # Huella = sha256 de todos los worker/*.js juntos, en orden de nombre y sin \r (misma regla: tools/huella_worker.py)
+          sha=$(for f in $(LC_ALL=C ls worker/*.js); do tr -d '\r' < "$f"; done | sha256sum | cut -d' ' -f1)
           npx --yes wrangler@4.165.0 deploy --var "WORKER_SHA:$sha"
 
   publicar:
