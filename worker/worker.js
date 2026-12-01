@@ -4,6 +4,7 @@ import { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, aut
 import { proveedorWeb, fueraDeZona, normalizarWeb, buscarWeb, apiWeb } from "./web.js";
 import { leerBcra, leerIpc, actualizarRef, apiRef } from "./ref.js";
 import { apiRuta } from "./ruteo.js";
+import { datosListar, datosGuardar, datosBorrar } from "./datos.js";
 export { redIP, tope, permitidos } from "./comun.js";
 export { verificar, cspPara, estaticoValido } from "./sitio.js";
 export { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, usuario } from "./sesion.js";
@@ -21,8 +22,6 @@ const MODELO_DEEPSEEK = "deepseek-chat"; // se cambia sin tocar codigo con el se
 // Con imagenes DeepSeek usa su modelo de vision (https://api-docs.deepseek.com/guides/vision): deepseek-chat no las lee. Se cambia con IA_MODELO_VISION.
 const MODELO_DEEPSEEK_VISION = "deepseek-flash";
 const TOPE_DIA = 30; // pedidos de IA por codigo y por dia (se cambia con IA_TOPE_DIA)
-const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
-const TOPE_ESCRITURAS = 1000; // guardados por IP y por dia, sume los codigos que sume (ESCRITURAS_TOPE_DIA)
 const ESPERA_IA = 150000; // ms maximos esperando al modelo
 
 
@@ -157,33 +156,9 @@ async function api(req, env, url, ctx) {
   if (url.pathname === "/api/ruta" && req.method === "POST") return apiRuta(req, env, u);
   if (url.pathname === "/api/web" && req.method === "POST") return apiWeb(req, env, u);
   const m = url.pathname.match(/^\/api\/datos(?:\/([^/]{1,80}))?$/);
-  if (m && req.method === "GET" && !m[1]) {
-    const r = await env.DB.prepare("SELECT data FROM docs WHERE u = ?").bind(u).all();
-    const docs = [];
-    for (const x of r.results || []) { try { docs.push(JSON.parse(x.data)); } catch {} }
-    return resp({ docs });
-  }
-  if (m && m[1] && req.method === "PUT") {
-    const id = decodificar(m[1]);
-    if (id === null || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return resp({ code: "invalido" }, 400);
-    const txt = await req.text();
-    if (new TextEncoder().encode(txt).length > MAX_DOC) return resp({ code: "quota_exceeded" }, 413);
-    let d; try { d = JSON.parse(txt); } catch { return resp({ code: "invalido" }, 400); }
-    if (!d || typeof d !== "object" || d.id !== id) return resp({ code: "invalido" }, 400);
-    // La IP se guarda solo como hash: alcanza para contar sin saber de quien es.
-    const ip = "ip:" + (await sha("ruta2027-ip:" + redIP(req.headers.get("cf-connecting-ip") || "sin-ip")));
-    if ((await usoHoy(env, ip)) > tope(env.ESCRITURAS_TOPE_DIA, TOPE_ESCRITURAS)) return resp({ code: "tope_escrituras" }, 429);
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs WHERE u = ?").bind(u).first();
-    if (n.n >= MAX_DOCS) return resp({ code: "quota_exceeded" }, 413);
-    await env.DB.prepare("INSERT INTO docs (u, id, data) VALUES (?, ?, ?) ON CONFLICT(u, id) DO UPDATE SET data = excluded.data").bind(u, id, txt).run();
-    return resp({ ok: true });
-  }
-  if (m && m[1] && req.method === "DELETE") {
-    const id = decodificar(m[1]);
-    if (id === null || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return resp({ code: "invalido" }, 400);
-    await env.DB.prepare("DELETE FROM docs WHERE u = ? AND id = ?").bind(u, id).run();
-    return resp({ ok: true });
-  }
+  if (m && req.method === "GET" && !m[1]) return datosListar(env, u);
+  if (m && m[1] && req.method === "PUT") return datosGuardar(req, env, u, m);
+  if (m && m[1] && req.method === "DELETE") return datosBorrar(env, u, m);
   if (url.pathname === "/api/ia" && req.method === "POST") {
     if (!hayIA(env)) return resp({ code: "sin_ia" }, 503);
     if (!permitidos(env).has(u)) return resp({ code: "ia_no_autorizada" }, 403);
