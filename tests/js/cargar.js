@@ -1,9 +1,11 @@
 // Carga funciones sueltas del <script> de index.html en un contexto aislado, sin DOM.
-// La app sigue siendo un solo archivo (cambio minimo); los tests leen de ahi lo que prueban.
+// La app sigue siendo un solo archivo; los tests leen de ahi lo que prueban.
+// Lo que vive en src/nucleo.js (cuentas puras) se importa directo de ese modulo; el resto se recorta del HTML.
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const nucleo = require("../../src/nucleo.js");
 const html = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const src = scripts.reduce((a, b) => (b.length > a.length ? b : a), "");
@@ -25,10 +27,12 @@ function declaracion(nombre) {
 
 function cargar(nombres, globales = {}) {
   nombres = [...new Set(nombres)]; // una funcion pedida dos veces (listas que se componen) se declara una sola vez
-  const ctx = vm.createContext({ URL, ...globales });
-  const codigo = nombres.map(declaracion).join("\n") +
-    `\n;({${nombres.map((n) => `${n}:typeof ${n}!=="undefined"?${n}:undefined`).join(",")}})`;
-  return vm.runInContext(codigo, ctx);
+  const delNucleo = Object.fromEntries(nombres.filter((n) => Object.prototype.hasOwnProperty.call(nucleo, n)).map((n) => [n, nucleo[n]]));
+  const delHtml = nombres.filter((n) => !(n in delNucleo));
+  const ctx = vm.createContext({ URL, ...delNucleo, ...globales });
+  const codigo = delHtml.map(declaracion).join("\n") +
+    `\n;({${delHtml.map((n) => `${n}:typeof ${n}!=="undefined"?${n}:undefined`).join(",")}})`;
+  return { ...delNucleo, ...vm.runInContext(codigo, ctx) };
 }
 
 module.exports = { cargar, declaracion };
