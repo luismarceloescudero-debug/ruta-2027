@@ -1,12 +1,19 @@
-import { MS_DIA, redIP, tope, decodificar, permitidos, hayIA, usoHoy, resp, sha } from "./comun.js";
-import { verificar, ir, cspPara, estaticoValido, publicar, servir } from "./sitio.js";
-import { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, autenticar, usuario, csrfOk, auth, apiEstado, SES_ABSOLUTA } from "./sesion.js";
-import { proveedorWeb, fueraDeZona, normalizarWeb, buscarWeb, apiWeb } from "./web.js";
-import { leerBcra, leerIpc, actualizarRef, apiRef } from "./ref.js";
+// Ruta 2027: sirve index.html desde KV y lo actualiza solo cuando lo pide la CI del repo.
+// Fuera de Claude, /api guarda los datos en D1 por "codigo de sincronizacion" y hace de puente con un modelo de IA
+// (DeepSeek por defecto; Claude solo si hay ANTHROPIC_API_KEY, necesario para leer imagenes).
+// Sin secretos: la CI se identifica con el token OIDC de GitHub Actions (firmado por GitHub), y aca se verifica
+// la firma, el repo, la rama y el destinatario.
+// Este archivo solo enruta: cada tema vive en su modulo (comun, sitio, sesion, web, ref, ruteo, datos, ia, salud).
+// Re-exporta los nombres de siempre para que los tests y otros usos no cambien.
+import { resp } from "./comun.js";
+import { ir, publicar, servir } from "./sitio.js";
+import { autenticar, csrfOk, auth, apiEstado } from "./sesion.js";
+import { apiWeb } from "./web.js";
+import { apiRef } from "./ref.js";
 import { apiRuta } from "./ruteo.js";
 import { datosListar, datosGuardar, datosBorrar } from "./datos.js";
-import { primerJSON, apiIA } from "./ia.js";
-import { resumenAuditoria, estadoSalud, correrChequeos, apiSalud, apiAuditoria } from "./salud.js";
+import { apiIA } from "./ia.js";
+import { correrChequeos, apiSalud, apiAuditoria } from "./salud.js";
 export { redIP, tope, permitidos } from "./comun.js";
 export { verificar, cspPara, estaticoValido } from "./sitio.js";
 export { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, usuario } from "./sesion.js";
@@ -14,22 +21,6 @@ export { fueraDeZona, normalizarWeb, buscarWeb } from "./web.js";
 export { leerBcra, leerIpc, actualizarRef } from "./ref.js";
 export { primerJSON } from "./ia.js";
 export { resumenAuditoria, estadoSalud, correrChequeos } from "./salud.js";
-
-// Ruta 2027: sirve index.html desde KV y lo actualiza solo cuando lo pide la CI del repo.
-// Fuera de Claude, /api guarda los datos en D1 por "codigo de sincronizacion" y hace de puente con un modelo de IA
-// (DeepSeek por defecto; Claude solo si hay ANTHROPIC_API_KEY, necesario para leer imagenes).
-// Sin secretos: la CI se identifica con el token OIDC de GitHub Actions (firmado por GitHub), y aca se verifica
-// la firma, el repo, la rama y el destinatario.
-
-
-
-
-
-
-
-
-
-
 
 async function api(req, env, url, ctx) {
   // Referencia publica (dolar, monedas, IPC): son datos oficiales sin nada personal; no pide codigo ni cookie.
@@ -52,13 +43,11 @@ async function api(req, env, url, ctx) {
   return resp({ code: "no_encontrado" }, 404);
 }
 
-
-
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname.startsWith("/_publicar")) return publicar(req, env, url);
-    // Huella del codigo desplegado: la CI la compara con sha256 de worker/worker.js y falla si el Worker en vivo esta viejo.
+    // Huella del codigo desplegado: la CI la compara con el sha256 de worker/*.js (tools/huella_worker.py) y falla si el Worker en vivo esta viejo.
     if (url.pathname === "/version") return resp({ sha: env.WORKER_SHA || null });
     if (url.pathname === "/ir") return ir(req, url);
     // Si el pedido rotó la cookie, la nueva viaja en la respuesta aunque algo después falle (la fila vieja ya quedó rotada).
