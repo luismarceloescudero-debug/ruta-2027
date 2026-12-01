@@ -1,3 +1,6 @@
+import { MS_DIA, redIP, tope, decodificar, permitidos, hayIA, usoHoy, resp, sha } from "./comun.js";
+export { redIP, tope, permitidos } from "./comun.js";
+
 // Ruta 2027: sirve index.html desde KV y lo actualiza solo cuando lo pide la CI del repo.
 // Fuera de Claude, /api guarda los datos en D1 por "codigo de sincronizacion" y hace de puente con un modelo de IA
 // (DeepSeek por defecto; Claude solo si hay ANTHROPIC_API_KEY, necesario para leer imagenes).
@@ -36,21 +39,6 @@ const TOPE_DIA = 30; // pedidos de IA por codigo y por dia (se cambia con IA_TOP
 const MAX_DOC = 200 * 1024, MAX_DOCS = 5000;
 const TOPE_ESCRITURAS = 1000; // guardados por IP y por dia, sume los codigos que sume (ESCRITURAS_TOPE_DIA)
 const ESPERA_IA = 150000; // ms maximos esperando al modelo
-// IPv6: una conexion comun recibe una red /64 entera; se cuenta por esa red y no por cada direccion.
-export function redIP(ip) {
-  if (!ip.includes(":")) return ip;
-  const [a, b = ""] = ip.toLowerCase().split("::"), ini = a ? a.split(":") : [], fin = b ? b.split(":") : [];
-  const g = ip.includes("::") ? [...ini, ...Array(Math.max(0, 8 - ini.length - fin.length)).fill("0"), ...fin] : ini;
-  return g.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(":") + "::/64";
-}
-// "0" apaga; vacío/espacio = por defecto; negativo o no numérico = por defecto (antes un negativo bloqueaba para siempre).
-export const tope = (v, def) => {
-  const s = String(v ?? "").trim();
-  if (s === "") return def;
-  const n = Number(s);
-  return Number.isFinite(n) && n >= 0 ? n : def;
-};
-const decodificar = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 
 export const claveValida = (c) => /^[A-Z2-7]{26}$/.test(String(c || ""));
 const hashClave = async (c) => {
@@ -63,7 +51,6 @@ const hashClave = async (c) => {
 // en D1 hay una fila con SHA-256 del token (nunca el token), el id de GitHub y el `u` al que esta vinculada.
 const COOKIE_S = "__Host-r27_s";
 const COOKIE_MAX = 34560000; // 400 dias en segundos: el maximo que aceptan los navegadores
-const MS_DIA = 86400e3;
 const SES_INACTIVIDAD = 90 * MS_DIA, SES_ABSOLUTA = 400 * MS_DIA, SES_PENDIENTE = 30 * 60e3;
 const ROTAR_CADA = 30 * MS_DIA, GRACIA = 2 * 60e3, SES_MAX = 10;
 const ATRIBUTOS = "Path=/; Secure; HttpOnly; SameSite=Lax";
@@ -151,18 +138,8 @@ const csrfOk = (req, url) => {
   const o = req.headers.get("origin"), s = req.headers.get("sec-fetch-site");
   return (o === null || o === url.origin) && (s === null || s === "same-origin");
 };
-// IA_USUARIOS: lista de ids (hash de cada codigo, los muestra /api/estado) separados por coma. Sin lista, nadie usa la IA.
-export const permitidos = (env) => new Set(String(env.IA_USUARIOS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
-const hayIA = (env) => !!(env.DEEPSEEK_API_KEY || env.ANTHROPIC_API_KEY || env.AI);
 // Modelo abierto (Apache 2.0) de Cloudflare Workers AI: lee imagenes y no pide aceptar licencias. Se cambia con IA_MODELO_AI.
 const MODELO_AI = "@cf/mistralai/mistral-small-3.1-24b-instruct";
-// Cuenta el pedido de hoy y devuelve cuantos van (el contador es atomico en D1).
-async function usoHoy(env, u) {
-  const dia = new Date().toISOString().slice(0, 10);
-  const r = await env.DB.prepare("INSERT INTO ia_uso (u, dia, n) VALUES (?, ?, 1) ON CONFLICT(u, dia) DO UPDATE SET n = n + 1 RETURNING n").bind(u, dia).first();
-  return r ? r.n : 1;
-}
-const resp = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 // Toma el primer JSON (objeto o arreglo) de una respuesta de texto del modelo.
 export function primerJSON(t) {
@@ -187,7 +164,6 @@ const TOPE_RUTA = 100; // rutas por usuario y por dia (RUTA_TOPE_DIA); ORS grati
 const TOPE_WEB = 60; // búsquedas por código y por día (WEB_TOPE_DIA)
 const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const proveedorWeb = (env) => (env.TAVILY_API_KEY ? "tavily" : env.FIRECRAWL_API_KEY ? "firecrawl" : env.WEB_KEYLESS === "no" ? null : "tavily_keyless");
-const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // Resultados de otro país: el buscador confunde ciudades homónimas (Santa Rosa, La Pampa → Santa Rosa, California).
 // Se mira solo título y URL (el resumen trae demasiado texto suelto). Solo se filtra si el destino es de Sudamérica.
