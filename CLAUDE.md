@@ -29,8 +29,8 @@ copia, lo que se descarta y por qué. Se toma la idea, nunca código, marcas ni 
 - Al abrir una fase: skill `spec-primero` (spec en `docs/specs/` con criterio de éxito e invariantes) y tests que fallan antes del código.
 - Al cerrar: skill `cierre-con-evidencia`. "Listo" = PR mergeado + CI de `main` verde + `python tools/verificar_vivo.py verificar.json`
   en verde contra el sitio en vivo + `docs/continuidad.md` al día. Revisión con los agentes integrados `code-reviewer` y `security-auditor`.
-- El Worker en vivo tiene que ser el del repo: `/version` devuelve el sha256 de `worker/worker.js` y la CI falla si no coincide. Al cambiar
-  `worker/worker.js`, redeployar (CI con `CLOUDFLARE_API_TOKEN`, o el conector de Cloudflare con `WORKER_SHA` = sha256 del archivo) ANTES de mergear.
+- El Worker en vivo tiene que ser el del repo: `/version` devuelve la huella sha256 de todos los `worker/*.js` (`tools/huella_worker.py`) y la CI falla si no coincide. Al cambiar
+  algun `worker/*.js`, redeployar (CI con `CLOUDFLARE_API_TOKEN`, o el conector de Cloudflare con `WORKER_SHA` = la huella) ANTES de mergear.
 - No se instalan skills, plugins ni MCP de terceros (`~/.claude/decisiones.md`). Una sesión por carpeta: cada una en su worktree.
 
 ## Técnica
