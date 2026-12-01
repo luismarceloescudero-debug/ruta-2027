@@ -2,10 +2,12 @@ import { MS_DIA, redIP, tope, decodificar, permitidos, hayIA, usoHoy, resp, sha 
 import { verificar, ir, cspPara, estaticoValido, publicar, servir } from "./sitio.js";
 import { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, autenticar, usuario, csrfOk, auth, apiEstado, SES_ABSOLUTA } from "./sesion.js";
 import { proveedorWeb, fueraDeZona, normalizarWeb, buscarWeb, apiWeb } from "./web.js";
+import { leerBcra, leerIpc, actualizarRef, apiRef } from "./ref.js";
 export { redIP, tope, permitidos } from "./comun.js";
 export { verificar, cspPara, estaticoValido } from "./sitio.js";
 export { claveValida, cookieSesion, cookieBorrar, permitidosGh, crearSesion, usuario } from "./sesion.js";
 export { fueraDeZona, normalizarWeb, buscarWeb } from "./web.js";
+export { leerBcra, leerIpc, actualizarRef } from "./ref.js";
 
 // Ruta 2027: sirve index.html desde KV y lo actualiza solo cuando lo pide la CI del repo.
 // Fuera de Claude, /api guarda los datos en D1 por "codigo de sincronizacion" y hace de puente con un modelo de IA
@@ -70,50 +72,6 @@ export function estadoSalud(filas, ahora = Date.now()) {
 }
 
 
-// ---------- Datos de referencia (F3 de cuentas reales): dolar y monedas del BCRA, IPC nacional del INDEC ----------
-// Fuentes oficiales y gratuitas, sin clave. Se leen desde el cron (nunca desde el cliente: la CSP no cambia) y se guardan en KV con su fecha.
-// Si una fuente cae queda el ultimo valor con la fecha en que se leyo. El dolar es el mayorista (Com. A 3500): que dolar usar en los precios es decision del dueño.
-const REF_KEY = "ref", IPC_ID = "148.3_INIVELNAL_DICI_M_26";
-const URL_BCRA = "https://api.bcra.gob.ar/estadisticascambiarias/v1.0/Cotizaciones";
-const URL_IPC = `https://apis.datos.gob.ar/series/api/series/?ids=${IPC_ID}&limit=36&sort=desc&format=json`;
-const positivo = (x) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : null);
-export function leerBcra(j) {
-  const r = j && j.results;
-  if (!r || typeof r.fecha !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.fecha) || !Array.isArray(r.detalle)) return null;
-  const de = (c) => { const x = r.detalle.find((d) => d && d.codigoMoneda === c); return x ? positivo(x.tipoCotizacion) : null; };
-  const usd = de("USD");
-  return usd === null ? null : { fecha: r.fecha, usd, clp: de("CLP"), brl: de("BRL"), uyu: de("UYU") };
-}
-export function leerIpc(j) {
-  const filas = j && Array.isArray(j.data) ? j.data : [];
-  return filas.filter((f) => Array.isArray(f) && /^\d{4}-\d{2}-\d{2}$/.test(f[0]) && positivo(f[1]) !== null)
-    .map((f) => ({ mes: f[0].slice(0, 7), indice: f[1] })).sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0));
-}
-async function traer(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { accept: "application/json" } });
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  return r.json();
-}
-export async function actualizarRef(env, ahora = Date.now()) {
-  let previo = {};
-  try { previo = JSON.parse((await env.SITIO.get(REF_KEY)) || "{}") || {}; } catch {}
-  const ref = { usd: null, clp: null, brl: null, uyu: null, fecha: null, ipc: [], ipcHasta: null, ...previo, fuentes: { ...(previo.fuentes || {}) } };
-  try {
-    const x = leerBcra(await traer(URL_BCRA));
-    if (!x) throw new Error("sin datos");
-    Object.assign(ref, { usd: x.usd, clp: x.clp ?? ref.clp, brl: x.brl ?? ref.brl, uyu: x.uyu ?? ref.uyu, fecha: x.fecha });
-    ref.fuentes.bcra = { ok: true, url: URL_BCRA, fecha: x.fecha, ts: ahora };
-  } catch { ref.fuentes.bcra = { ...(ref.fuentes.bcra || { url: URL_BCRA }), ok: false, ts: ahora }; }
-  try {
-    const m = leerIpc(await traer(URL_IPC));
-    if (!m.length) throw new Error("sin datos");
-    ref.ipc = m; ref.ipcHasta = m[m.length - 1].mes;
-    ref.fuentes.ipc = { ok: true, url: URL_IPC, fecha: ref.ipcHasta, ts: ahora };
-  } catch { ref.fuentes.ipc = { ...(ref.fuentes.ipc || { url: URL_IPC }), ok: false, ts: ahora }; }
-  ref.ts = ahora;
-  try { await env.SITIO.put(REF_KEY, JSON.stringify(ref)); } catch {}
-  return ref;
-}
 
 // Revisión diaria (cron del Worker): servicios de los que depende la app, enlaces ya devueltos, y estado de los datos.
 export async function correrChequeos(env, ahora = Date.now()) {
@@ -178,13 +136,7 @@ export async function correrChequeos(env, ahora = Date.now()) {
 
 async function api(req, env, url, ctx) {
   // Referencia publica (dolar, monedas, IPC): son datos oficiales sin nada personal; no pide codigo ni cookie.
-  if (url.pathname === "/api/ref") {
-    if (req.method !== "GET") return resp({ code: "metodo_no_permitido" }, 405);
-    let ref = null;
-    try { ref = JSON.parse((await env.SITIO.get(REF_KEY)) || "null"); } catch {}
-    const { usd = null, clp = null, brl = null, uyu = null, fecha = null, ipc = [], ipcHasta = null, fuentes = {}, ts = null } = ref || {};
-    return resp({ usd, clp, brl, uyu, fecha, ipc, ipcHasta, fuentes, ts });
-  }
+  if (url.pathname === "/api/ref") return apiRef(req, env);
   const escribe = ["POST", "PUT", "DELETE"].includes(req.method), csrf = !escribe || csrfOk(req, url);
   const a = await autenticar(req, env, ctx, csrf), u = a && a.u;
   if (a && a.via === "cookie" && !csrf) return resp({ code: "csrf" }, 403);
