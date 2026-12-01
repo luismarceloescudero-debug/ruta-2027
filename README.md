@@ -15,3 +15,5 @@ node --test "tests/js/*.test.js"
 ```
 
 Sin dependencias: los tests leen las funciones directamente de `index.html` (`tests/js/cargar.js`).
+
+Las cuentas puras (km, noches, costo, alertas, rutas) viven en `src/nucleo.js`: se edita ese archivo y se corre `node tools/armar.js`, que lo copia dentro de `index.html` entre `/*NUCLEO:inicio*/` y `/*NUCLEO:fin*/` (la app se sigue publicando como un solo `index.html`). `node tools/armar.js --check` lo verifica y lo corre un test. Los tests importan el núcleo directo; el resto lo siguen leyendo de `index.html`.
