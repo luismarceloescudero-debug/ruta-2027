@@ -476,7 +476,7 @@ const COLOR={alojamiento:"var(--alo)",gastronomia:"var(--gas)",naturaleza:"var(-
 const REGIONES=["Patagonia","Cuyo","Noroeste","Centro","Litoral","Costa Atlántica","Buenos Aires","Chile","Brasil","Otro país","A confirmar"];
 const ESTADOS={quiero:"Quiero ir",reservado:"Reservado",visitado:"Visitado"};
 
-const S={detAbr:{},ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},col:null,sample:null,canImg:false,mode:"loading",loadTimer:null};
+const S={detAbr:{},ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},sample:null,canImg:false,mode:"loading",loadTimer:null};
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -500,36 +500,14 @@ function applyDocs(docs){
   render();
 }
 
-function loadLocal(){
-  try{applyDocs(JSON.parse(localStorage.getItem("ruta2027")||"[]"));}catch{applyDocs([]);}
-}
-function saveLocal(){
-  try{localStorage.setItem("ruta2027",JSON.stringify([...S.places,...S.trips]));}catch{}
-}
-
+// Donde se guardan los datos lo decide `almacen` (src/almacen.js). En local devuelve la lista nueva; en la nube los datos llegan por onSnapshot.
+const verLocal=docs=>{S.places=docs.filter(d=>d.kind==="place");S.trips=docs.filter(d=>d.kind==="trip");render();};
 async function saveItem(item){
-  if(S.col){
-    try{await S.col.doc(item.id).set(item);}
-    catch(e){
-      if(e&&e.code==="quota_exceeded")setNotice("Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.");
-      else if(e&&e.code==="tope_escrituras")setNotice("Llegaste al tope de guardados de hoy. Probá mañana.");
-      else setNotice("No se pudo guardar el cambio. Revisá tu conexión y probá de nuevo.");
-      throw e;
-    }
-  }else{
-    const list=item.kind==="trip"?S.trips:S.places;
-    const i=list.findIndex(x=>x.id===item.id);
-    if(i>=0)list[i]=item;else list.push(item);
-    saveLocal();render();
-  }
+  try{const r=await almacen.guardar(item);if(r)verLocal(r);}
+  catch(e){if(almacen.nube())setNotice(almacen.avisoDeError(e));throw e;}
 }
 async function removeItem(item){
-  if(S.col){await S.col.doc(item.id).delete();}
-  else{
-    if(item.kind==="trip")S.trips=S.trips.filter(x=>x.id!==item.id);
-    else S.places=S.places.filter(x=>x.id!==item.id);
-    saveLocal();render();
-  }
+  const r=await almacen.borrar(item);if(r)verLocal(r);
 }
 
 /* ---------- Fuera de Claude: datos por código de sincronización e IA vía el Worker ---------- */
@@ -587,29 +565,28 @@ function fueraDeClaude(){
 async function init(){
   try{const p=new URLSearchParams(location.search).get("login");if(p){S.loginMsg=loginMsg(p);S.tab="cuentas";history.replaceState(null,"",location.pathname);}}catch{}
   render();
-  if(!(window.claude&&window.claude.use))await sesionCargar();
-  const use=window.claude&&window.claude.use?n=>window.claude.use(n):fueraDeClaude();
+  if(almacen.modo()!=="claude")await sesionCargar();
+  const use=almacen.modo()==="claude"?n=>window.claude.use(n):fueraDeClaude();
   const [db,user,sample,mcp,perm,assets]=await Promise.all([use("db"),use("user"),use("sample"),use("mcp"),use("permissions"),use("assets")]);
   S.mcp=mcp||null;S.assets=assets||null;
   if(mcp){S.gcal.mcp=mcp;let st="prompt";try{if(perm)st=await perm.state("mcp:"+GCAL);}catch{}
     if(st==="unavailable"){S.gcal.mcp=null;}else if(st==="granted"){gcalLoad(S.plan.mes);}}
   let uid=null;
   if(user){try{uid=await user.id();}catch{}}
-  if(db&&uid){
-    S.col=db.collection("data/users/"+uid);
+  if(almacen.abrir(db,uid)){
     S.mode="cloud";
     S.loadTimer=setTimeout(()=>setNotice("Todavía no se pueden traer tus lugares. Si recién abriste la app, esperá unos segundos."),10000);
-    S.col.onSnapshot(snap=>{
-      if(!snap.metadata.fromCache){clearTimeout(S.loadTimer);setNotice("");}
-      applyDocs(snap.docs.map(d=>d.data()));
+    almacen.cargar((docs,definitivo)=>{
+      if(definitivo){clearTimeout(S.loadTimer);setNotice("");}
+      applyDocs(docs);
     },err=>{
       clearTimeout(S.loadTimer);
       setNotice("Se cortó la conexión con tus datos. Recargá la página para volver a sincronizar.");
     });
   }else{
     S.mode="local";
-    setNotice(window.claude&&window.claude.use?"Modo local: tus lugares se guardan solo en este navegador. Abrí la app desde Claude con tu cuenta para sincronizarlos.":"Modo local: tus lugares se guardan solo en este navegador. Para tenerlos en todos tus dispositivos, creá un código en Cuentas.");
-    loadLocal();
+    setNotice(almacen.modo()==="claude"?"Modo local: tus lugares se guardan solo en este navegador. Abrí la app desde Claude con tu cuenta para sincronizarlos.":"Modo local: tus lugares se guardan solo en este navegador. Para tenerlos en todos tus dispositivos, creá un código en Cuentas.");
+    almacen.cargar(applyDocs);
   }
   if(sample){
     S.sample=sample;
@@ -743,7 +720,7 @@ function respaldoHTML(){
   ${syncHTML()}<div class="status" id="bkSt" aria-live="polite"></div></section>`;
 }
 function syncHTML(){
-  if(window.claude&&window.claude.use)return "";
+  if(almacen.modo()==="claude")return "";
   const c=claveGuardada();
   const msg=S.loginMsg?`<p class="hint" role="status">${esc(S.loginMsg)}</p>`:"";
   const tit=`<h2 style="margin-top:18px">Tus dispositivos</h2>`+msg;
@@ -1152,6 +1129,48 @@ function sanearDetalle(d){if(!d||typeof d!=="object"||Array.isArray(d))return nu
   return {puntos:(Array.isArray(d.puntos)?d.puntos:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)),servicios:(Array.isArray(d.servicios)?d.servicios:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)).map(x=>({tramo:T(x.tramo),horas:Number.isFinite(+x.horas)?+x.horas:0,combustible:A(x.combustible),paradores:A(x.paradores),gomerias:A(x.gomerias),aviso:T(x.aviso)})),consejos:T(d.consejos)};}
 if(typeof module!=="undefined")module.exports={FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
 /*NUCLEO:fin*/
+/*ALMACEN:inicio*/
+// Guardian de datos de Ruta 2027: decide DONDE se guardan lugares y viajes (Claude, Worker o este navegador).
+// No toca S, document, window, localStorage ni fetch: todo entra por parametros. Se edita ACA y se corre `node tools/armar.js`,
+// que copia este archivo entre los marcadores ALMACEN de index.html (la app sigue siendo un solo archivo).
+// Las "puertas" tienen la misma forma: suscribir(cb(docs,definitivo),err), guardar(doc), borrar(doc).
+//   nube  = una coleccion estilo Firestore (la de Claude o la que arma fueraDeClaude con el Worker)
+//   local = un storage tipo localStorage
+function puertaNube(col){
+  return {
+    suscribir:(cb,err)=>col.onSnapshot(s=>cb(s.docs.map(d=>d.data()),!s.metadata.fromCache),err),
+    guardar:async item=>{await col.doc(item.id).set(item);},
+    borrar:async item=>{await col.doc(item.id).delete();}};
+}
+function puertaLocal(storage,clave){
+  let docs=null;
+  const leer=()=>{if(docs)return docs;try{const j=JSON.parse(storage.getItem(clave)||"[]");docs=Array.isArray(j)?j:[];}catch{docs=[];}return docs;};
+  const persistir=()=>{try{storage.setItem(clave,JSON.stringify([...docs.filter(d=>d.kind==="place"),...docs.filter(d=>d.kind==="trip")]));}catch{}return docs.slice();};
+  return {
+    suscribir:cb=>{docs=null;cb(leer().slice(),true);return()=>{};},
+    guardar:async item=>{const l=leer(),i=l.findIndex(x=>x.id===item.id);if(i>=0)l[i]=item;else l.push(item);return persistir();},
+    borrar:async item=>{docs=leer().filter(x=>x.id!==item.id);return persistir();}};
+}
+const AVISOS_GUARDADO={quota_exceeded:"Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.",tope_escrituras:"Llegaste al tope de guardados de hoy. Probá mañana."};
+// claude / worker: {hay:()=>bool} dice si ese entorno esta disponible (se pregunta cada vez: la sesion carga despues).
+// local: {storage, clave}.
+function crearAlmacen({claude,worker,local}){
+  const pLocal=puertaLocal(local.storage,local.clave);
+  let activa=pLocal;
+  return {
+    modo:()=>claude.hay()?"claude":worker.hay()?"worker":"local",
+    // db: la base que dio el entorno (o null); uid: su usuario. Con las dos hay nube; si no, queda local. Devuelve si hay nube.
+    abrir(db,uid){activa=db&&uid?puertaNube(db.collection("data/users/"+uid)):pLocal;return activa!==pLocal;},
+    nube:()=>activa!==pLocal,
+    cargar:(cb,err)=>activa.suscribir(cb,err),
+    // En la nube devuelve undefined (los datos llegan por cargar); en local devuelve la lista nueva para mostrar.
+    guardar:item=>activa.guardar(item),
+    borrar:item=>activa.borrar(item),
+    avisoDeError:e=>(e&&Object.prototype.hasOwnProperty.call(AVISOS_GUARDADO,e.code)&&AVISOS_GUARDADO[e.code])||"No se pudo guardar el cambio. Revisá tu conexión y probá de nuevo."};
+}
+if(typeof module!=="undefined")module.exports={crearAlmacen,puertaNube,puertaLocal};
+/*ALMACEN:fin*/
+const almacen=crearAlmacen({claude:{hay:()=>!!(window.claude&&window.claude.use)},worker:{hay:()=>haySesion()&&/^https?:$/.test(location.protocol)},local:{storage:localStorage,clave:"ruta2027"}});
 const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const shortDate=s=>{const d=parse(s);return `${["dom","lun","mar","mié","jue","vie","sáb"][d.getDay()]} ${d.getDate()}/${d.getMonth()+1}`;};
@@ -1191,7 +1210,7 @@ function refValidar(j){
     ipc:j.ipc.filter(m=>m&&/^\d{4}-\d{2}$/.test(m.mes)&&typeof m.indice==="number"&&m.indice>0).map(m=>({mes:m.mes,indice:m.indice}))};
 }
 async function refCargar(){
-  if(S.refPedida||!/^https?:$/.test(location.protocol)||(window.claude&&window.claude.use))return;
+  if(S.refPedida||!/^https?:$/.test(location.protocol)||almacen.modo()==="claude")return;
   S.refPedida=true;
   try{S.ref=refValidar(await apiFetch("GET","/api/ref"));}catch{S.ref=null;}
 }
@@ -1300,7 +1319,7 @@ async function geoGo(){
     }catch(e){fallos++;G.msg=msgIA(e&&e.code,"ubicar lugares","No pude ubicar parte de los lugares. Tocá de nuevo para seguir.");break;}
   }
   G.busy=false;if(!fallos)G.msg="";
-  try{if(S.col)await S.col.doc("geo_cache").set({kind:"geo",id:"geo_cache",map:G.map});else localStorage.setItem("ruta2027_geo",JSON.stringify(G.map));}catch{}
+  try{if(almacen.nube())await almacen.guardar({kind:"geo",id:"geo_cache",map:G.map});else localStorage.setItem("ruta2027_geo",JSON.stringify(G.map));}catch{}
   render();
 }
 try{const lg=JSON.parse(localStorage.getItem("ruta2027_geo")||"null");if(lg)S.geo.map=lg;}catch{}
@@ -2781,7 +2800,7 @@ async function ocrCargarLib(){
   await new Promise((ok,mal)=>{const s=document.createElement("script");s.src="/ocr/tesseract.min.js";s.onload=ok;s.onerror=()=>mal(new Error("sin_ocr"));document.head.appendChild(s);});
 }
 async function ocrLeer(f){
-  if(!/^https?:$/.test(location.protocol)||(window.claude&&window.claude.use))throw new Error("sin_ocr");
+  if(!/^https?:$/.test(location.protocol)||almacen.modo()==="claude")throw new Error("sin_ocr");
   await ocrCargarLib();
   const img=await reducirImagen(f,1600);
   ocrW=await Tesseract.createWorker("spa",1,{workerPath:"/ocr/worker.min.js",corePath:"/ocr/",langPath:"/ocr/lang",workerBlobURL:false,gzip:true});
