@@ -13,11 +13,15 @@ function puertaNube(col){
 function puertaLocal(storage,clave){
   let docs=null;
   const leer=()=>{if(docs)return docs;try{const j=JSON.parse(storage.getItem(clave)||"[]");docs=Array.isArray(j)?j:[];}catch{docs=[];}return docs;};
-  const persistir=()=>{try{storage.setItem(clave,JSON.stringify([...docs.filter(d=>d.kind==="place"),...docs.filter(d=>d.kind==="trip")]));}catch{}return docs.slice();};
+  // Si el navegador no deja guardar (lleno, modo privado), vuelve a la lista de antes y avisa: nunca finge el guardado.
+  const persistir=antes=>{
+    try{storage.setItem(clave,JSON.stringify([...docs.filter(d=>d.kind==="place"),...docs.filter(d=>d.kind==="trip")]));}
+    catch{docs=antes;throw {code:"quota_exceeded"};}
+    return docs.slice();};
   return {
     suscribir:cb=>{docs=null;cb(leer().slice(),true);return()=>{};},
-    guardar:async item=>{const l=leer(),i=l.findIndex(x=>x.id===item.id);if(i>=0)l[i]=item;else l.push(item);return persistir();},
-    borrar:async item=>{docs=leer().filter(x=>x.id!==item.id);return persistir();}};
+    guardar:async item=>{const antes=leer().slice(),i=antes.findIndex(x=>x.id===item.id);docs=antes.slice();if(i>=0)docs[i]=item;else docs.push(item);return persistir(antes);},
+    borrar:async item=>{const antes=leer().slice();docs=antes.filter(x=>x.id!==item.id);return persistir(antes);}};
 }
 const AVISOS_GUARDADO={quota_exceeded:"Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.",tope_escrituras:"Llegaste al tope de guardados de hoy. Probá mañana."};
 // claude / worker: {hay:()=>bool} dice si ese entorno esta disponible (se pregunta cada vez: la sesion carga despues).
