@@ -192,7 +192,7 @@ test("/ir redirige solo a Booking, Airbnb y Google Maps, sin referrer y sin guar
 test("/api/datos con %mal formado responde 400 (no 500)", async () => {
   const w = await cargarWorker();
   for (const metodo of ["PUT", "DELETE"]) {
-    const r = await pedir(w, { DB: dbFalsa() }, "/api/datos/%E0%A4%A", { metodo, body: { id: "x" } });
+    const r = await pedir(w, { DB: dbFalsa(), IA_USUARIOS: await hashDe(CLAVE) }, "/api/datos/%E0%A4%A", { metodo, body: { id: "x" } });
     assert.equal(r.status, 400, metodo);
   }
 });
@@ -235,7 +235,7 @@ const guardar = (w, env, ip, clave, id = "a") => w.fetch(new Request("https://x.
   headers: { authorization: "Clave " + clave, "content-type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify({ id }) }), env);
 
 test("/api/datos PUT: tope diario de escrituras por IP, aunque se inventen codigos nuevos", async () => {
-  const w = await cargarWorker(), env = { DB: dbDatos(), ESCRITURAS_TOPE_DIA: "2" };
+  const w = await cargarWorker(), env = { DB: dbDatos(), ESCRITURAS_TOPE_DIA: "2", IA_USUARIOS: (await Promise.all(["A", "B", "C"].map((x) => hashDe(x.repeat(26))))).join(",") };
   assert.equal((await guardar(w, env, "1.2.3.4", "AAAAAAAAAAAAAAAAAAAAAAAAAA")).status, 200);
   assert.equal((await guardar(w, env, "1.2.3.4", "BBBBBBBBBBBBBBBBBBBBBBBBBB")).status, 200);
   const r = await guardar(w, env, "1.2.3.4", "CCCCCCCCCCCCCCCCCCCCCCCCCC");
@@ -266,7 +266,7 @@ test("/api/ia: si el modelo no contesta a tiempo devuelve ia_timeout (504) y le 
   } finally { globalThis.fetch = f; }
 });
 test("/api/datos PUT: con IPv6 el tope cuenta por la red /64, no por la direccion exacta", async () => {
-  const w = await cargarWorker(), env = { DB: dbDatos(), ESCRITURAS_TOPE_DIA: "2" };
+  const w = await cargarWorker(), env = { DB: dbDatos(), ESCRITURAS_TOPE_DIA: "2", IA_USUARIOS: (await Promise.all(["A", "B", "C"].map((x) => hashDe(x.repeat(26))))).join(",") };
   assert.equal((await guardar(w, env, "2001:db8:1:2::1", "AAAAAAAAAAAAAAAAAAAAAAAAAA")).status, 200);
   assert.equal((await guardar(w, env, "2001:0db8:0001:0002:ffff::9", "BBBBBBBBBBBBBBBBBBBBBBBBBB")).status, 200);
   assert.equal((await guardar(w, env, "2001:db8:1:2:aaaa:bbbb:cccc:dddd", "CCCCCCCCCCCCCCCCCCCCCCCCCC")).status, 429, "misma /64");
@@ -280,7 +280,7 @@ test("/api/salud sin clave no muestra el detalle interno de los chequeos; con cl
   const sin = await (await w.fetch(new Request("https://x.test/api/salud"), env)).json();
   assert.equal(sin.ok, false); assert.deepEqual(sin.fallas, ["datos"]);
   assert.doesNotMatch(JSON.stringify(sin), /4321/);
-  const con = await (await pedir(w, env, "/api/salud", { metodo: "GET" })).json();
+  const con = await (await pedir(w, { ...env, IA_USUARIOS: await hashDe(CLAVE) }, "/api/salud", { metodo: "GET" })).json();
   assert.match(JSON.stringify(con), /4321/);
 });
 
@@ -418,7 +418,7 @@ test("/api/datos PUT: id con /, .. o caracteres fuera de [A-Za-z0-9_-] responde 
   const w = await cargarWorker();
   const guardados = [];
   const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({
-    first: async () => ({ n: 0 }), run: async () => { guardados.push([sql, a]); return {}; }, all: async () => ({ results: [] }) }) }) } };
+    first: async () => ({ n: 0 }), run: async () => { guardados.push([sql, a]); return {}; }, all: async () => ({ results: [] }) }) }) }, IA_USUARIOS: await hashDe(CLAVE) };
   for (const id of ["../x", "a/b", "a b", "café"]) {
     const r = await w.fetch(new Request("https://x.test/api/datos/" + encodeURIComponent(id), { method: "PUT",
       headers: { authorization: "Clave " + CLAVE, "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" },
@@ -639,4 +639,35 @@ test("un archivo del OCR no se publica sin el token de la CI ni por fuera de la 
   const w = await cargarWorker();
   const sin = await w.fetch(new Request("https://x.test/_publicar/ocr/tesseract.min.js", { method: "POST", body: "x" }), { SITIO: { put: async () => { throw new Error("no debia escribir"); } } });
   assert.ok([400, 401, 403].includes(sin.status), "estado " + sin.status);
+});
+
+// ---- Candado de recursos (auditoria 2/12, docs/specs/candado-recursos.md) ----
+test("/api/datos PUT: un codigo inventado (fuera de IA_USUARIOS) no escribe; uno habilitado si", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const fuera = await guardar(w, { DB: dbDatos() }, "1.2.3.4", "ZZZZZZZZZZZZZZZZZZZZZZZZZZ");
+  assert.equal(fuera.status, 403);
+  assert.equal((await fuera.json()).code, "no_habilitado");
+  assert.equal((await guardar(w, { DB: dbDatos(), IA_USUARIOS: u }, "1.2.3.4", CLAVE)).status, 200);
+  const leer = await w.fetch(new Request("https://x.test/api/datos", { headers: { authorization: "Clave ZZZZZZZZZZZZZZZZZZZZZZZZZZ" } }), { DB: dbDatos() });
+  assert.equal(leer.status, 200, "leer sigue abierto");
+});
+
+test("/api/ruta: un codigo fuera de la lista recibe 403 y no gasta el cupo de ORS", async () => {
+  const w = await cargarWorker(); const f = globalThis.fetch; let llamadas = 0;
+  globalThis.fetch = async () => { llamadas++; return new Response("{}"); };
+  try {
+    const env = { ORS_API_KEY: "k", IA_USUARIOS: "otro", DB: dbFalsa(), SITIO: { get: async () => null, put: async () => {} } };
+    const r = await pedir(w, env, "/api/ruta", { body: { coords: [[-32.9, -68.8], [-32.8, -68.7]] } });
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).code, "no_habilitado");
+    assert.equal(llamadas, 0);
+  } finally { globalThis.fetch = f; }
+});
+
+test("/api/salud: un codigo fuera de la lista ve solo el semaforo", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE);
+  const fila = { ts: Date.now(), chequeo: "datos", ok: 0, ms: 5, detalle: "1 documento roto de 4321" };
+  const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [fila] }) }), all: async () => ({ results: [fila] }) }) };
+  assert.doesNotMatch(JSON.stringify(await (await pedir(w, { DB: db, IA_USUARIOS: "otro" }, "/api/salud", { metodo: "GET" })).json()), /4321/);
+  assert.match(JSON.stringify(await (await pedir(w, { DB: db, IA_USUARIOS: u }, "/api/salud", { metodo: "GET" })).json()), /4321/);
 });

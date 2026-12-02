@@ -26,7 +26,9 @@ const GH = 4242, GH2 = 777; // ids de prueba, inventados
 const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const hashDe = (c) => sha("ruta2027:" + c);
 const SITIO = { get: async () => null, put: async () => {} };
-const nuevoEnv = (extra = {}) => ({ DB: d1(), SITIO, GITHUB_PERMITIDOS: String(GH), ...extra });
+// Codigos habilitados (candado 2/12: solo IA_USUARIOS o cookie escriben). sha256("ruta2027:"+CLAVE) y de OTRA.
+const HABILITADOS = "4c8f0d12b766ad2a09be533c0dd5e85cd82358f3f2e53b45daa8b74b1652a779,f322224a1874804298342f4291a5f3c544fbc867d26df0a8a932bb53bc14f53a";
+const nuevoEnv = (extra = {}) => ({ DB: d1(), SITIO, GITHUB_PERMITIDOS: String(GH), IA_USUARIOS: HABILITADOS, ...extra });
 
 // Crea una sesion directo en D1 (el contrato de la tabla es el del spec, seccion 7). Devuelve el token en claro.
 async function sembrar(env, o = {}) {
@@ -627,4 +629,13 @@ test("F2: client_id y secret con espacios o saltos de linea sobrantes se recorta
     assert.equal(b.client_id, "cid-de-prueba");
     assert.equal(b.client_secret, "sec-de-prueba");
   } finally { gh.restaurar(); }
+});
+
+test("Candado 2/12: con la sesion de GitHub se escribe aunque el codigo no este en IA_USUARIOS; con ese codigo solo, no", F1, async () => {
+  const w = await cargarWorker(), env = nuevoEnv({ IA_USUARIOS: "" });
+  const token = await sembrar(env);
+  assert.equal((await pedir(w, env, "/api/datos/x", { metodo: "PUT", token, csrf: true, body: { id: "x", kind: "place" } })).status, 200);
+  const r = await pedir(w, env, "/api/datos/y", { metodo: "PUT", clave: CLAVE, body: { id: "y", kind: "place" } });
+  assert.equal(r.status, 403);
+  assert.equal((await r.json()).code, "no_habilitado");
 });
