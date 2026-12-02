@@ -487,6 +487,8 @@ function respaldoValidar(o){
   return docs.filter(d=>d&&typeof d==="object"&&(d.kind==="place"||d.kind==="trip")&&typeof d.id==="string"&&d.id&&d.id.length<=80&&!d.id.includes("/"))
     .map(d=>d.kind==="place"?{...d,link:safeUrl(d.link),estado:ESTADOS[d.estado]?d.estado:"quiero"}:{...d});
 }
+// Cuantos documentos del archivo se descartaron (el geo no cuenta: no es un lugar ni un viaje).
+const respaldoIgnorados=(o,docs)=>(Array.isArray(o)?o:o.docs).filter(d=>!(d&&d.kind==="geo")).length-docs.length;
 const newId=p=>p+"_"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const fmtDate=d=>{if(!d)return"";const [y,m,dd]=d.split("-");return `${+dd}/${+m}/${y}`;};
 
@@ -504,10 +506,11 @@ function applyDocs(docs){
 const verLocal=docs=>{S.places=docs.filter(d=>d.kind==="place");S.trips=docs.filter(d=>d.kind==="trip");render();};
 async function saveItem(item){
   try{const r=await almacen.guardar(item);if(r)verLocal(r);}
-  catch(e){if(almacen.nube())setNotice(almacen.avisoDeError(e));throw e;}
+  catch(e){setNotice(almacen.avisoDeError(e));throw e;}
 }
 async function removeItem(item){
-  const r=await almacen.borrar(item);if(r)verLocal(r);
+  try{const r=await almacen.borrar(item);if(r)verLocal(r);}
+  catch(e){setNotice(almacen.avisoDeError(e));throw e;}
 }
 
 /* ---------- Fuera de Claude: datos por código de sincronización e IA vía el Worker ---------- */
@@ -786,9 +789,9 @@ function bindRespaldo(){
   if(sa)sa.onclick=salir("/auth/salir-todas");
   inp.onchange=async()=>{
     const f=inp.files&&inp.files[0];if(!f)return;
-    let docs;try{docs=respaldoValidar(JSON.parse(await f.text()));}catch{st.textContent="Ese archivo no es una copia de Ruta 2027.";return;}
-    let ok=0;for(const d of docs){try{await saveItem(d);ok++;}catch{break;}}
-    const s2=$("#bkSt")||st;s2.textContent=ok===docs.length?`Importado${ok===1?"":"s"}: ${ok}.`:`Se importaron ${ok} de ${docs.length}. Probá de nuevo.`;
+    let o,docs;try{o=JSON.parse(await f.text());docs=respaldoValidar(o);}catch{st.textContent="Ese archivo no es una copia de Ruta 2027.";return;}
+    let ok=0,fallo=null;for(const d of docs){try{await saveItem(d);ok++;}catch(e){fallo=e;break;}}
+    const s2=$("#bkSt")||st;const ign=respaldoIgnorados(o,docs);s2.textContent=(fallo?`Se importaron ${ok} de ${docs.length}. ${almacen.avisoDeError(fallo)}`:`Importado${ok===1?"":"s"}: ${ok}.`)+(ign?` ${ign} ignorado${ign===1?"":"s"} (formato inválido).`:"");
   };
 }
 function viewViajes(){
@@ -1209,11 +1212,15 @@ function puertaNube(col){
 function puertaLocal(storage,clave){
   let docs=null;
   const leer=()=>{if(docs)return docs;try{const j=JSON.parse(storage.getItem(clave)||"[]");docs=Array.isArray(j)?j:[];}catch{docs=[];}return docs;};
-  const persistir=()=>{try{storage.setItem(clave,JSON.stringify([...docs.filter(d=>d.kind==="place"),...docs.filter(d=>d.kind==="trip")]));}catch{}return docs.slice();};
+  // Si el navegador no deja guardar (lleno, modo privado), vuelve a la lista de antes y avisa: nunca finge el guardado.
+  const persistir=antes=>{
+    try{storage.setItem(clave,JSON.stringify([...docs.filter(d=>d.kind==="place"),...docs.filter(d=>d.kind==="trip")]));}
+    catch{docs=antes;throw {code:"quota_exceeded"};}
+    return docs.slice();};
   return {
     suscribir:cb=>{docs=null;cb(leer().slice(),true);return()=>{};},
-    guardar:async item=>{const l=leer(),i=l.findIndex(x=>x.id===item.id);if(i>=0)l[i]=item;else l.push(item);return persistir();},
-    borrar:async item=>{docs=leer().filter(x=>x.id!==item.id);return persistir();}};
+    guardar:async item=>{const antes=leer().slice(),i=antes.findIndex(x=>x.id===item.id);docs=antes.slice();if(i>=0)docs[i]=item;else docs.push(item);return persistir(antes);},
+    borrar:async item=>{const antes=leer().slice();docs=antes.filter(x=>x.id!==item.id);return persistir(antes);}};
 }
 const AVISOS_GUARDADO={quota_exceeded:"Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.",tope_escrituras:"Llegaste al tope de guardados de hoy. Probá mañana."};
 // claude / worker: {hay:()=>bool} dice si ese entorno esta disponible (se pregunta cada vez: la sesion carga despues).
@@ -2603,13 +2610,13 @@ function openPlace(p){
     let armed=false;
     $("#del").onclick=async()=>{
       if(!armed){armed=true;$("#del").textContent="Tocá de nuevo para eliminar";return;}
-      try{await removeItem(p);closeSheet();}catch{$("#st").textContent="No se pudo eliminar. Probá de nuevo.";}
+      try{await removeItem(p);closeSheet();}catch(e){$("#st").textContent=almacen.avisoDeError(e);}
     };
     $("#save").onclick=async()=>{
       const np=readPlace(p);
       if(!np.nombre){$("#st").textContent="Poné un nombre para guardar el lugar.";return;}
       $("#save").disabled=true;
-      try{await saveItem(np);closeSheet();}catch{$("#save").disabled=false;$("#st").textContent="No se pudo guardar. Probá de nuevo.";}
+      try{await saveItem(np);closeSheet();}catch(e){$("#save").disabled=false;$("#st").textContent=almacen.avisoDeError(e);}
     };
   });
 }
@@ -2643,7 +2650,7 @@ function openAdd(){
       const p=readPlace({id:newId("p"),createdAt:Date.now(),fuente:"Manual"});
       if(!p.nombre){$("#st").textContent="Poné un nombre para guardar el lugar.";return;}
       $("#save").disabled=true;
-      try{await saveItem(p);closeSheet();}catch{$("#save").disabled=false;$("#st").textContent="No se pudo guardar. Probá de nuevo.";}
+      try{await saveItem(p);closeSheet();}catch(e){$("#save").disabled=false;$("#st").textContent=almacen.avisoDeError(e);}
     };
   });
 }
@@ -2753,9 +2760,9 @@ function openTrip(t){
     $("#save").onclick=async()=>{
       const nt=readTrip(t);$("#save").disabled=true;
       try{await saveItem(nt);if(isNew)openTrip(nt);else closeSheet();}
-      catch{$("#save").disabled=false;$("#st").textContent="No se pudo guardar. Probá de nuevo.";}
+      catch(e){$("#save").disabled=false;$("#st").textContent=almacen.avisoDeError(e);}
     };
-    if($("#del")){let armed=false;$("#del").onclick=async()=>{if(!armed){armed=true;$("#del").textContent="Tocá de nuevo para eliminar";return;}try{await removeItem(t);closeSheet();}catch{$("#st").textContent="No se pudo eliminar.";}};}
+    if($("#del")){let armed=false;$("#del").onclick=async()=>{if(!armed){armed=true;$("#del").textContent="Tocá de nuevo para eliminar";return;}try{await removeItem(t);closeSheet();}catch(e){$("#st").textContent=almacen.avisoDeError(e);}};}
     if($("#gen"))$("#gen").onclick=()=>genItin(t);
     bindChk(t);bindWeb();bindPrecio(t);if(!isNew)bindGastos(t);S._sheetRefresh=()=>{const nt=S.trips.find(x=>x.id===t.id);if(nt&&dlg.open)openTrip(nt);};
     if($("#gcalAdd"))$("#gcalAdd").onclick=()=>gcalAddTrip(t);
@@ -2931,10 +2938,10 @@ function bindGastos(t){
     $("#gAdd").onclick=async()=>{
       const g=gastoValidar({rubro:$("#gRub").value,comercio:$("#gCom").value,monto:num($("#gMon").value),moneda:$("#gMda").value,fecha:$("#gFec").value,litros:num($("#gLit").value)},Date.now());
       if(!g){$("#gSt").textContent="Poné un monto mayor que 0.";return;}
-      try{await guardar(conGasto(cur(),g));}catch{$("#gSt").textContent="No se pudo guardar. Probá de nuevo.";}
+      try{await guardar(conGasto(cur(),g));}catch(e){$("#gSt").textContent=almacen.avisoDeError(e);}
     };
-    document.querySelectorAll("[data-gdel]").forEach(b=>b.onclick=async()=>{try{await guardar(sinGasto(cur(),b.dataset.gdel));}catch{}});
-    $("#gKm").onchange=async()=>{const km=num($("#gKm").value),nt={...cur()};if(km>0&&km<50000)nt.kmReal=km;else delete nt.kmReal;try{await guardar(nt);}catch{}};
+    document.querySelectorAll("[data-gdel]").forEach(b=>b.onclick=async()=>{try{await guardar(sinGasto(cur(),b.dataset.gdel));}catch(e){$("#gSt").textContent=almacen.avisoDeError(e);}});
+    $("#gKm").onchange=async()=>{const km=num($("#gKm").value),nt={...cur()};if(km>0&&km<50000)nt.kmReal=km;else delete nt.kmReal;try{await guardar(nt);}catch(e){$("#gSt").textContent=almacen.avisoDeError(e);}};
     $("#gFoto").onchange=async()=>{
       const f=$("#gFoto").files&&$("#gFoto").files[0];if(!f)return;
       $("#gSt").textContent="Leyendo el ticket… (la primera vez baja unos 6 MB)";const r=await leerTicket(f);$("#gFoto").value="";
@@ -2961,7 +2968,7 @@ function bindChk(t){
   wire();
   const add=$("#chkAdd"),inp=$("#chkNew");if(!add)return;
   const go=async()=>{const v=inp.value.trim();if(!v)return;const tt=cur(),l=[...(tt.checklist||[]),{t:v,ok:false}];
-    try{await saveItem({...tt,checklist:l});t.checklist=l;inp.value="";redraw();}catch{}};
+    try{await saveItem({...tt,checklist:l});t.checklist=l;inp.value="";redraw();}catch(e){const st=$("#st");if(st)st.textContent=almacen.avisoDeError(e);}};
   add.onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go();};
 }
 
