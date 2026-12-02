@@ -82,7 +82,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "$SITIO/api/datos")" = 401
           clave=$(head -c 64 /dev/urandom | base32 | tr -dc 'A-Z2-7' | head -c 26)
           h="Authorization: Clave $clave"
-          curl -fsS -X PUT "$SITIO/api/datos/p_ci" -H "$h" -H "content-type: application/json" -d '{"id":"p_ci","kind":"place","nombre":"CI"}'
-          curl -fsS "$SITIO/api/datos" -H "$h" | jq -e '.docs | length == 1 and .[0].nombre == "CI"'
-          curl -fsS -X DELETE "$SITIO/api/datos/p_ci" -H "$h"
+          # Candado (auditoria 2/12): un codigo inventado lee (vacio) pero NO escribe ni pide rutas.
           curl -fsS "$SITIO/api/datos" -H "$h" | jq -e '.docs | length == 0'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X PUT "$SITIO/api/datos/p_ci" -H "$h" -H "content-type: application/json" -d '{"id":"p_ci","kind":"place","nombre":"CI"}')" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$SITIO/api/ruta" -H "$h" -H "content-type: application/json" -d '{"coords":[[-32.9,-68.8],[-32.8,-68.7]]}')" = 403
