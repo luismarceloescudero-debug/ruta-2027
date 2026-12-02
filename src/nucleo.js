@@ -296,4 +296,68 @@ function ajusteViaje(o,vIda,vVuelta,P,r,real){
 // Detalle de servicios de la IA: solo objetos y tipos esperados
 function sanearDetalle(d){if(!d||typeof d!=="object"||Array.isArray(d))return null;const T=v=>typeof v==="string"?v:"",A=v=>(Array.isArray(v)?v:typeof v==="string"&&v.trim()?[v]:[]).filter(x=>typeof x==="string"&&x.trim());
   return {puntos:(Array.isArray(d.puntos)?d.puntos:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)),servicios:(Array.isArray(d.servicios)?d.servicios:[]).filter(x=>x&&typeof x==="object"&&!Array.isArray(x)).map(x=>({tramo:T(x.tramo),horas:Number.isFinite(+x.horas)?+x.horas:0,combustible:A(x.combustible),paradores:A(x.paradores),gomerias:A(x.gomerias),aviso:T(x.aviso)})),consejos:T(d.consejos)};}
-if(typeof module!=="undefined")module.exports={FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+// ---- F9a: consultas de disponibilidad y cotizaciones (spec cuentas-reales, seccion 8). Nada se envia solo: aca solo se arma el mensaje y se decide si corresponde. ----
+const CONSULTA_TOPE_DIA=10,CONSULTA_RECORDATORIO_DIAS=5,CONSULTA_SIN_RESPUESTA_DIAS=7;
+const MESES_TXT=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const isoOk=s=>/^\d{4}-\d{2}-\d{2}$/.test(String(s||""))&&!isNaN(Date.parse(s));
+// "del 1 al 15 de enero de 2027"; si cruza de mes o de año, lleva las dos fechas completas.
+function rangoFechasTxt(d,h){
+  if(!isoOk(d)||!isoOk(h))return "";
+  const [a,m,x]=d.split("-").map(Number),[a2,m2,x2]=h.split("-").map(Number);
+  if(a===a2&&m===m2)return `del ${x} al ${x2} de ${MESES_TXT[m-1]} de ${a}`;
+  return `del ${x} de ${MESES_TXT[m-1]} de ${a} al ${x2} de ${MESES_TXT[m2-1]} de ${a2}`;
+}
+const limpiaLinea=s=>String(s==null?"":s).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g," ").replace(/\s{2,}/g," ").trim();
+const MAIL_RE=/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+// Arma el asunto, el texto fijo y los enlaces mailto:/wa.me desde el contacto GUARDADO del lugar (nunca se deduce uno). null si faltan fechas o personas.
+function armarConsulta(lugar,plan,firma){
+  const rango=rangoFechasTxt(plan&&plan.desde,plan&&plan.hasta),pers=Math.floor(+(plan&&(plan.personas||plan.pers)));
+  if(!rango||!(pers>=1))return null;
+  const [a,m,x]=plan.desde.split("-"),[,m2,x2]=plan.hasta.split("-");
+  const corto=m===m2?`${+x}–${+x2}/${m}/${a}`:`${x}/${m}–${x2}/${m2}/${a}`;
+  const asunto=`Consulta disponibilidad ${corto}, ${pers} ${pers===1?"persona":"personas"}`;
+  const nombre=limpiaLinea(lugar&&lugar.nombre).slice(0,80),pila=limpiaLinea(firma).split(" ")[0]||"";
+  const texto=`Hola, ¿cómo están? Quería consultar disponibilidad en ${nombre||"su alojamiento"} ${rango} (o parte de esas fechas) para ${pers} ${pers===1?"persona":"personas"}. ¿Me podrían pasar la tarifa por noche, si incluye desayuno, el anticipo que piden y la política de cancelación? Muchas gracias.${pila?"\n"+pila:""}`;
+  const c=(lugar&&lugar.contacto)||{},mailOk=MAIL_RE.test(String(c.mail||"").trim()),tel=String(c.wa||"").replace(/[\s().-]/g,"").replace(/^\+/,""),waOk=/^\d{8,15}$/.test(tel);
+  return {asunto,texto,
+    mail:mailOk?`mailto:${String(c.mail).trim()}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`:"",
+    wa:waOk?`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`:""};
+}
+const diasEntre=(d,h)=>(Date.parse(h)-Date.parse(d))/DIA_MS;
+const consultasDe=(cs,lugar)=>(Array.isArray(cs)?cs:[]).filter(e=>e&&typeof e==="object"&&lugar&&e.lugar===lugar.id);
+// Decide si corresponde mandar: tope por dia, una consulta por negocio y un solo recordatorio a los 5 dias.
+function puedeConsultar(cs,lugar,canal,hoy){
+  const c=(lugar&&lugar.contacto)||{},tiene=canal==="wa"?/^\d{8,15}$/.test(String(c.wa||"").replace(/[\s().-]/g,"").replace(/^\+/,"")):MAIL_RE.test(String(c.mail||"").trim());
+  if(!tiene)return {ok:false,motivo:"sin_contacto"};
+  const lista=Array.isArray(cs)?cs:[];
+  if(lista.filter(e=>e&&e.fecha===hoy).length>=CONSULTA_TOPE_DIA)return {ok:false,motivo:"tope_diario"};
+  const previas=consultasDe(lista,lugar);
+  if(!previas.length)return {ok:true,motivo:""};
+  if(previas.some(e=>e.estado==="respondida"||e.estado==="recordatorio"))return {ok:false,motivo:"ya_consultado"};
+  const ult=previas.map(e=>String(e.fecha||"")).filter(isoOk).sort().pop();
+  return ult&&diasEntre(ult,hoy)>=CONSULTA_RECORDATORIO_DIAS?{ok:true,motivo:""}:{ok:false,motivo:"ya_consultado"};
+}
+// Pasaron 7 dias de la consulta y no hay respuesta anotada: ahi entran los respaldos de la spec (tarifa publicada con enlace y fecha, etc.).
+function sinRespuesta(cs,lugar,hoy){
+  const previas=consultasDe(cs,lugar);
+  if(!previas.length||previas.some(e=>e.estado==="respondida"))return false;
+  const prim=previas.map(e=>String(e.fecha||"")).filter(isoOk).sort()[0];
+  return !!prim&&isoOk(hoy)&&diasEntre(prim,hoy)>=CONSULTA_SIN_RESPUESTA_DIAS;
+}
+// Lo que el dueño anota de la respuesta del negocio (por noche, todo el grupo). null si falta algo o no tiene sentido.
+function cotizacionValida(c){
+  if(!c||typeof c!=="object"||Array.isArray(c))return null;
+  const v=+c.v;
+  if(!(v>0)||!isFinite(v)||!["ARS","USD","CLP","BRL","UYU"].includes(c.cur)||!isoOk(c.fecha))return null;
+  const desde=isoOk(c.desde)?c.desde:"",hasta=isoOk(c.hasta)?c.hasta:"";
+  if(desde&&hasta&&desde>hasta)return null;
+  return {tipo:"cotizacion",v,cur:c.cur,desde,hasta,fecha:c.fecha,canal:String(c.canal||"").slice(0,20)};
+}
+// Un alojamiento con cotizacion que cubre las fechas del viaje: pesos por noche del grupo, tal cual lo dijo el negocio. Manda sobre el precio publicado y el guardado.
+function precioCotizado(p,r,pers,fechas){
+  if(!p||p.tipo!=="alojamiento")return null;
+  const c=cotizacionValida(p.cotizacion);if(!c)return null;
+  if(fechas&&isoOk(fechas.desde)&&isoOk(fechas.hasta)&&c.desde&&c.hasta&&(fechas.desde<c.desde||fechas.hasta>c.hasta))return null;
+  return {p,v:aARS(c.v,c.cur,r),orig:aARS(c.v,c.cur,r),aj:false,fp:c.fecha,ts:fechaMs(c.fecha),cot:true};
+}
+if(typeof module!=="undefined")module.exports={CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};

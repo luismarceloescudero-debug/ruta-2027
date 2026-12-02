@@ -490,3 +490,16 @@ test("sin fechas la tarjeta no aparece en Planear", () => {
   const ctx = prep([ALOJ("$100.000 la noche")], { ...PLAN(), desde: "", hasta: "" });
   assert.doesNotMatch(String(run(ctx, "viewPlanear()")), /id="rec"/);
 });
+
+// ---------------------------------------------------------------- F9a: cotizacion manda sobre el precio guardado
+test("F9a. una cotizacion que cubre las fechas manda sobre el precio guardado y se marca como cotizacion", () => {
+  const COT = { v: 95000, cur: "ARS", desde: "2027-03-20", hasta: "2027-03-30", fecha: "2026-11-26", canal: "mail" };
+  const { r: sin } = rec([ALOJ("$30.000 la noche", { precioFecha: "2026-11-26" })]);
+  const { r: con } = rec([ALOJ("$30.000 la noche", { precioFecha: "2026-11-26", cotizacion: COT })]);
+  const a = sin.destinos[0], b = con.destinos[0];
+  assert.ok(base(b) > base(a), "con cotizacion de 95.000 la noche el destino cuesta mas que con 30.000");
+  const fila = b.filas.find((f) => f.rubro === "alojamiento");
+  assert.equal(fila.origen, "cotizacion"); assert.equal(fila.sem, "verde");
+  const { r: fuera } = rec([ALOJ("$30.000 la noche", { precioFecha: "2026-11-26", cotizacion: { ...COT, hasta: "2027-03-26" } })]);
+  assert.equal(fuera.destinos[0].filas.find((f) => f.rubro === "alojamiento").origen, "guardado");
+});
