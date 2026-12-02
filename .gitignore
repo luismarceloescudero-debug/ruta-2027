@@ -8,3 +8,5 @@ _sitio/
 evidencia/
 privado/
 /ocr/
+
+.claude/settings.local.json
