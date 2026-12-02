@@ -1222,7 +1222,7 @@ function puertaLocal(storage,clave){
     guardar:async item=>{const antes=leer().slice(),i=antes.findIndex(x=>x.id===item.id);docs=antes.slice();if(i>=0)docs[i]=item;else docs.push(item);return persistir(antes);},
     borrar:async item=>{const antes=leer().slice();docs=antes.filter(x=>x.id!==item.id);return persistir(antes);}};
 }
-const AVISOS_GUARDADO={quota_exceeded:"Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.",tope_escrituras:"Llegaste al tope de guardados de hoy. Probá mañana."};
+const AVISOS_GUARDADO={quota_exceeded:"Se llenó el espacio de la app. Borrá algunos lugares para seguir agregando.",tope_escrituras:"Llegaste al tope de guardados de hoy. Probá mañana.",no_habilitado:"Tu código todavía no está habilitado para guardar en la nube. Pasale tu ID (Cuentas › Tus dispositivos) a quien administra la app."};
 // claude / worker: {hay:()=>bool} dice si ese entorno esta disponible (se pregunta cada vez: la sesion carga despues).
 // local: {storage, clave}.
 function crearAlmacen({claude,worker,local}){
