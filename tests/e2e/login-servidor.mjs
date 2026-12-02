@@ -23,7 +23,9 @@ const kv = async (k, t) => {
   return t === "arrayBuffer" ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b.toString("utf8");
 };
 const env = { DB: d1(), SITIO: { get: kv, put: async () => {} },
-  GITHUB_CLIENT_ID: "cid-de-prueba", GITHUB_CLIENT_SECRET: "secreto-de-prueba", GITHUB_PERMITIDOS: String(GH_ID) };
+  GITHUB_CLIENT_ID: "cid-de-prueba", GITHUB_CLIENT_SECRET: "secreto-de-prueba", GITHUB_PERMITIDOS: String(GH_ID),
+  // Candado 2/12: el codigo de prueba de login.mjs (ABCD...XYZ) tiene que estar habilitado para cargar sus 2 lugares.
+  IA_USUARIOS: "4c8f0d12b766ad2a09be533c0dd5e85cd82358f3f2e53b45daa8b74b1652a779" };
 
 // GitHub falso: intercambio de code, usuario y revocacion del token.
 const fetchReal = globalThis.fetch;
