@@ -5,7 +5,7 @@
 // la firma, el repo, la rama y el destinatario.
 // Este archivo solo enruta: cada tema vive en su modulo (comun, sitio, sesion, web, ref, ruteo, datos, ia, salud).
 // Re-exporta los nombres de siempre para que los tests y otros usos no cambien.
-import { resp } from "./comun.js";
+import { resp, permitidos } from "./comun.js";
 import { ir, publicar, servir } from "./sitio.js";
 import { autenticar, csrfOk, auth, apiEstado } from "./sesion.js";
 import { apiWeb } from "./web.js";
@@ -28,16 +28,19 @@ async function api(req, env, url, ctx) {
   const escribe = ["POST", "PUT", "DELETE"].includes(req.method), csrf = !escribe || csrfOk(req, url);
   const a = await autenticar(req, env, ctx, csrf), u = a && a.u;
   if (a && a.via === "cookie" && !csrf) return resp({ code: "csrf" }, 403);
+  // Candado (auditoria 2/12): gastar recursos (escribir en D1, rutas de ORS, ver el detalle de salud) solo con un codigo de
+  // IA_USUARIOS o con la sesion de GitHub (ya filtrada por GITHUB_PERMITIDOS). Inventar un codigo valido es gratis.
+  const habilitado = !!u && (a.via === "cookie" || permitidos(env).has(u));
   if (url.pathname === "/api/estado") return apiEstado(env, a, u);
-  if (url.pathname === "/api/salud") return apiSalud(env, u);
+  if (url.pathname === "/api/salud") return apiSalud(env, habilitado ? u : null);
   if (!u) return resp({ code: a && a.pendiente ? "sin_vinculo" : "sin_clave" }, 401);
   if (url.pathname === "/api/auditoria" && req.method === "GET") return apiAuditoria(env, u);
   // F8: ruta por caminos con OpenRouteService (respaldo de OSRM). Devuelve la misma forma que OSRM para que el cliente la lea igual.
-  if (url.pathname === "/api/ruta" && req.method === "POST") return apiRuta(req, env, u);
+  if (url.pathname === "/api/ruta" && req.method === "POST") return habilitado ? apiRuta(req, env, u) : resp({ code: "no_habilitado" }, 403);
   if (url.pathname === "/api/web" && req.method === "POST") return apiWeb(req, env, u);
   const m = url.pathname.match(/^\/api\/datos(?:\/([^/]{1,80}))?$/);
   if (m && req.method === "GET" && !m[1]) return datosListar(env, u);
-  if (m && m[1] && req.method === "PUT") return datosGuardar(req, env, u, m);
+  if (m && m[1] && req.method === "PUT") return habilitado ? datosGuardar(req, env, u, m) : resp({ code: "no_habilitado" }, 403);
   if (m && m[1] && req.method === "DELETE") return datosBorrar(env, u, m);
   if (url.pathname === "/api/ia" && req.method === "POST") return apiIA(req, env, u);
   return resp({ code: "no_encontrado" }, 404);
