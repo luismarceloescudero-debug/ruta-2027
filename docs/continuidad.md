@@ -559,3 +559,17 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 - 2/12/2026 — **Mejora 2 hecha: candado de recursos** (rama `mejora/candado-recursos`, spec `docs/specs/candado-recursos.md`) — CAMBIA `worker/worker.js`. «Habilitado» = `u` en `IA_USUARIOS` o sesion por cookie de GitHub. Sin habilitar: `PUT /api/datos/:id` y `POST /api/ruta` → 403 `no_habilitado`; `/api/salud` solo semaforo. Leer y borrar lo propio siguen abiertos. La app avisa con `AVISOS_GUARDADO.no_habilitado` («Pasale tu ID… a quien administra la app»). `publicar.yml` ahora prueba en vivo que un codigo inventado lee vacio y NO escribe ni pide rutas. **Para habilitar a otra persona:** agregar el ID que muestra Cuentas › Tus dispositivos al secreto `IA_USUARIOS` del Worker (tambien le prende la IA) o sumar su id de GitHub a `GITHUB_PERMITIDOS`. No verificado: `tests/e2e/login.mjs` (falta `playwright` de Node en esta PC; se ajusto su servidor con el codigo de prueba habilitado). Pendiente: que `/api/estado` diga si el codigo escribe, para mostrarlo en Cuentas antes de fallar.
 
 - 2/12/2026 — **Mejora 3 hecha: «Ver 3 presupuestos» no tapa el calendario** (rama `mejora/boton-no-tapa`, spec `docs/specs/boton-no-tapa.md`). En ≥768 px `.plan-cols>.go{grid-column:1;bottom:16px}` (antes `justify-self:end` lo ponia sobre `.c-when`). Medido en Chromium: cruce 26.828 px² (1366×768) y 19.441 (820×1180) → 0; celular igual. Test `tests/js/boton-no-tapa.test.js`. **Pendientes de la auditoria 2/12:** candidatos de IA duplicados al reintentar (~2699), detalle de ruta vacio si la IA devuelve basura (~2506), filas corruptas de D1 que `datosListar` salta, login bloqueable llenando `oauth_estados` (contar por /48), `frame-ancestors` localhost, `/api/estado` diciendo si el codigo escribe, reintento en `verificar_vivo.py` ante un timeout suelto, `nosniff` en respuestas JSON, `index.html:1719` sin `safeUrl()` (no explotable).
+
+- 2/12/2026 — **Cierre de la auditoria (evidencia).** No rehacer: las 3 mejoras estan en `main` y en vivo.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Tests | `node --test "tests/js/*.test.js"` en `main` | 432/432 |
+  | CI de los PR | `gh pr checks 80/81/82 --watch` | todos en verde, merge con `--rebase` |
+  | CI de `main` | `gh run list --branch main` (Tests y Publicar en `2174320`) | success |
+  | Worker nuevo en vivo | `python tools/verificar_vivo.py verificar.json` (incluye la huella `/version`) | 16/16 |
+  | Candado en vivo | `curl -X PUT /api/datos/p_x` con un codigo inventado | 403 |
+  | Guardar o avisar | Chromium con `setItem` que falla, importar respaldo | antes «Importado: 1» con 0 guardados; ahora avisa |
+  | Boton | Chromium, cruce boton/calendario | 26.828 y 19.441 px² → 0; celular igual |
+
+  **No verificado:** `tests/e2e/login.mjs` (falta `playwright` de Node en esta PC; lo corre quien lo instale con pedido del dueño). Que el ID real del dueño siga en `IA_USUARIOS` no se pudo ver sin su codigo: si al guardar en la nube ve «no habilitado», agregar su ID (Cuentas › Tus dispositivos) al secreto, o entrar con GitHub.
