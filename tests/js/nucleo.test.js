@@ -43,3 +43,10 @@ test("nuevaClave da 26 caracteres base32 distintos cada vez", () => {
   assert.match(a, /^[A-Z2-7]{26}$/);
   assert.notEqual(a, b);
 });
+
+test("respaldoIgnorados cuenta lo descartado sin contar el geo", () => {
+  const { respaldoValidar: v, respaldoIgnorados } = cargar(["safeUrl", "ESTADOS", "respaldoValidar", "respaldoIgnorados"]);
+  const o = { docs: [{ kind: "place", id: "p_1" }, { kind: "place", id: "a/b" }, { kind: "geo", id: "geo_cache" }, null] };
+  assert.equal(respaldoIgnorados(o, v(o)), 2);
+  assert.equal(respaldoIgnorados([{ kind: "trip", id: "t_1" }], v([{ kind: "trip", id: "t_1" }])), 0);
+});

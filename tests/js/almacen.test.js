@@ -90,7 +90,9 @@ test("local: JSON roto, o que no es una lista, se lee como vacio; sin storage no
   const a = crearAlmacen({ claude: { hay: () => false }, worker: { hay: () => false }, local: { storage: { getItem() { throw new Error("x"); }, setItem() { throw new Error("x"); } }, clave: "k" } });
   a.abrir(null, null);
   assert.deepEqual(await leido(a), []);
-  assert.deepEqual(await a.guardar(lugar("p_1")), [lugar("p_1")], "si el navegador no deja escribir, igual queda en memoria (como hoy)");
+  // Desde la auditoria 2/12: si el navegador no deja escribir, se avisa y no queda nada a medias en memoria.
+  await assert.rejects(a.guardar(lugar("p_1")), (e) => e.code === "quota_exceeded");
+  assert.deepEqual(await leido(a), []);
 });
 
 test("local: un lugar nuevo va al final y no reordena viajes (no ordena como la carga inicial)", async () => {
@@ -151,4 +153,20 @@ test("index.html decide el almacenamiento solo por el almacen (sin S.col ni wind
   assert.ok(!/function (loadLocal|saveLocal)\b/.test(html));
   const sueltos = html.split("\n").filter((l) => /window\.claude/.test(l));
   assert.ok(sueltos.length <= 2, "solo la definicion de la puerta Claude y la eleccion de `use` en init: " + sueltos.length);
+});
+
+// Auditoria 2/12 (docs/specs/guardar-o-avisar.md): si el navegador no deja guardar, no se finge el guardado.
+const storageLleno = (ini = {}) => { const s = storage(ini); s.setItem = () => { const e = new Error("lleno"); e.name = "QuotaExceededError"; throw e; }; return s; };
+test("local: si setItem falla, guardar rechaza con quota_exceeded y la lista vuelve a la de antes", async () => {
+  const st = storageLleno({ ruta2027: JSON.stringify([lugar("p_1")]) });
+  const { a } = armar({ st });
+  await assert.rejects(a.guardar(lugar("p_2")), (e) => e.code === "quota_exceeded");
+  assert.deepEqual((await leido(a)).map((d) => d.id), ["p_1"]);
+  assert.match(a.avisoDeError({ code: "quota_exceeded" }), /espacio/);
+});
+test("local: si setItem falla, borrar rechaza y el lugar sigue", async () => {
+  const st = storageLleno({ ruta2027: JSON.stringify([lugar("p_1")]) });
+  const { a } = armar({ st });
+  await assert.rejects(a.borrar(lugar("p_1")), (e) => e.code === "quota_exceeded");
+  assert.deepEqual((await leido(a)).map((d) => d.id), ["p_1"]);
 });
