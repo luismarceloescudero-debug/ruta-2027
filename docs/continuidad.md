@@ -612,3 +612,14 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | No verificado | arreglo en celular real y en el APK; CI del PR; revision de agentes | pendiente |
 
 - 3/12/2026 — **Ciclo: M0a y M6 cerradas.** M0a = PR 90 (CI `Tests` y `Publicar` en success; en vivo `verificar_vivo.py` 20/20 y `/ir` de Airbnb responde 302 al destino; `sw.js` publicado trae `RUTAS_DEL_WORKER`). M6 = PR 91, `docs/auditoria/mapa-cifras.md`: 57 filas, 14 ROJO, 17 SIN TEST (hecho por agente; no abrio la app ni saco capturas, asigno tests por nombre de funcion). Los ROJO son tareas para M7/M10, no se arreglan en M6. **Sigue:** M1a + M1b + M4b (iteracion 2); M1a necesita visto bueno con capturas, M1b necesita EXPO_TOKEN. **BLOQUEADO POR EL DUEÑO:** ficha de Playwright (M0b y toda la red de humo e2e).
+
+- 4/12/2026 — **M1a + M1c en el PR 94 (rama `fase/m1a-reel`, SIN MERGEAR: espera el visto bueno del dueño sobre las capturas de `evidencia/m1c/`).** M1a: «Ver reel» en la fila (fuera del `<button>`, `rowbox`) y `reelUrl(p)` (link por `safeUrl`, o `ig_<codigo>` reconstruido). M1c (pedido del dueño): tocar una fila abre la **ficha** (`fichaHTML`/`openFicha`) con Reel, Google Maps, Cómo llegar, Reservar (Booking y Airbnb por `irLink(safeUrl(..))`, solo alojamientos con fechas del plan), Consultar por WhatsApp y mail (`armarConsulta`, `puedeConsultar`, tope 10 por día), Abrir en Gmail web y Copiar mensaje; «Editar» pasa a botón secundario y el formulario suma Mail y WhatsApp validados (`contactoValido`; el contacto nunca se deduce). Las consultas tocadas se anotan en `localStorage` `ruta2027_consultas`. Specs: `docs/specs/m1a-reel-a-la-vista.md`, `docs/specs/m1c-ficha-acciones.md`. No toca `movil/`, `worker/`, `sw.js` ni `src/nucleo.js`.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Tests en rojo antes del codigo | `node --test tests/js/ficha.test.js` sin `fichaHTML` | `Error: No encontre contactoValido en index.html` (el archivo entero cae) |
+  | Tests en verde | mismo comando, luego la suite | ficha 11/11; suite 459 tests, 458 pass, fail 0, 1 todo |
+  | Clic real | `python tests/e2e/acciones.py` (Playwright Python, host `ruta.test`, `/ir` simulado con 302, todo host externo abortado y sin DNS) | 14 casos x 4 combinaciones (390 y 1366, con y sin service worker): fallos 0, errores de consola 0, popups al propio host 0 |
+  | Otras listas con `rowHTML` | Playwright en Tips y Planear («De tus guardados») | filas abren la ficha, sin `<a>` dentro de `<button>`, 0 errores |
+  | Capturas | `evidencia/m1c/` (no se commitea) | antes/despues de fila y ficha en 390x844 y 1366x768 |
+  | No verificado | `tests/e2e/botones.py` (falta `/tmp/prev/osrm.json`, el fixture no esta en el repo, falla igual en `main`); caja de «Preguntale a tus guardados» (necesita IA); mailto con cliente de correo real; APK; CI del PR; revision de agentes | pendiente |
