@@ -323,6 +323,13 @@ function armarConsulta(lugar,plan,firma){
     mail:mailOk?`mailto:${String(c.mail).trim()}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`:"",
     wa:waOk?`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`:""};
 }
+const contactoValido=(mail,wa)=>{const c={},m=String(mail||"").trim(),t=String(wa||"").replace(/[\s().-]/g,"").replace(/^\+/,"");if(MAIL_RE.test(m))c.mail=m;if(/^\d{8,15}$/.test(t))c.wa=t;return c;};
+// Anota una consulta tocada: UNA entrada por lugar y dia (mail, Gmail y WhatsApp del mismo lugar son una); si el lugar ya tenia una previa, la nueva es "recordatorio" (con eso puedeConsultar la bloquea para siempre).
+function anotarConsulta(cs,lugar,canal,hoy){
+  const l=Array.isArray(cs)?cs:[];
+  if(!lugar||!lugar.id||l.some(e=>e&&e.lugar===lugar.id&&e.fecha===hoy))return l;
+  return [...l,{lugar:lugar.id,fecha:hoy,canal,estado:consultasDe(l,lugar).length?"recordatorio":"enviada"}];
+}
 const diasEntre=(d,h)=>(Date.parse(h)-Date.parse(d))/DIA_MS;
 const consultasDe=(cs,lugar)=>(Array.isArray(cs)?cs:[]).filter(e=>e&&typeof e==="object"&&lugar&&e.lugar===lugar.id);
 // Decide si corresponde mandar: tope por dia, una consulta por negocio y un solo recordatorio a los 5 dias.
@@ -370,4 +377,4 @@ function versionTxt(b){
   const f=d.toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
   return s.slice(0,i)+" · "+f.replace(",","")+" (hora de Argentina)";
 }
-if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};

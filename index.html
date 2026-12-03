@@ -484,7 +484,8 @@ const S={detAbr:{},ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl=v=>{let t=String(v??"").trim();if(!t)return "";if(!/^[a-z][a-z0-9+.-]*:/i.test(t))t="https://"+t.replace(/^\/+/,"");try{const u=new URL(t);return u.protocol==="https:"&&u.hostname.includes(".")?u.href:"";}catch{return "";}};
-const reelUrl=p=>{const l=safeUrl(p&&p.link);if(l)return l;const m=/^ig_([A-Za-z0-9_-]+)$/.exec(String(p&&p.id||""));return m?safeUrl("https://www.instagram.com/reel/"+m[1]+"/"):"";};
+const reelUrl=p=>{const l=safeUrl(p&&p.link);if(l)return l;const raw=String(p&&p.link||"").trim(),ig=/instagram\.com\/(reel|p|tv)\/([A-Za-z0-9_-]+)/i.exec(raw);if(ig)return safeUrl("https://www.instagram.com/"+ig[1].toLowerCase()+"/"+ig[2]+"/");if(raw)return "";const m=/^ig_([A-Za-z0-9_-]+)$/.exec(String(p&&p.id||""));return m?safeUrl("https://www.instagram.com/reel/"+m[1]+"/"):"";};
+const reelEtq=u=>/instagram\.com\/reel\//i.test(u)?"Ver reel":"Ver publicación";
 function respaldoValidar(o){
   const docs=Array.isArray(o)?o:(o&&Array.isArray(o.docs)?o.docs:null);
   if(!docs)throw new Error("formato");
@@ -644,7 +645,7 @@ function rowHTML(p){
       <span class="meta" style="display:block"><span class="tag t-${esc(p.tipo)}">${esc(TIPOS[p.tipo]||"Otro")}</span> ${where?esc(where):""}${p.cuenta?`${where?", ":""}@${esc(p.cuenta)}`:""}</span>
       ${p.confirmar?`<span class="check" style="display:block">Ubicación a confirmar</span>`:""}</span>
     <span class="right"><span class="pill ${est}">${ESTADOS[est]}</span>${p.precio?`<br>${esc(p.precio)}`:""}</span>
-  </button>${rl?`<a class="rowreel" href="${esc(rl)}" target="_blank" rel="noopener noreferrer">Ver reel</a>`:""}</div>`;
+  </button>${rl?`<a class="rowreel" href="${esc(rl)}" target="_blank" rel="noopener noreferrer">${reelEtq(rl)}</a>`:""}</div>`;
 }
 
 function viewLugares(){
@@ -1163,6 +1164,13 @@ function armarConsulta(lugar,plan,firma){
     mail:mailOk?`mailto:${String(c.mail).trim()}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`:"",
     wa:waOk?`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`:""};
 }
+const contactoValido=(mail,wa)=>{const c={},m=String(mail||"").trim(),t=String(wa||"").replace(/[\s().-]/g,"").replace(/^\+/,"");if(MAIL_RE.test(m))c.mail=m;if(/^\d{8,15}$/.test(t))c.wa=t;return c;};
+// Anota una consulta tocada: UNA entrada por lugar y dia (mail, Gmail y WhatsApp del mismo lugar son una); si el lugar ya tenia una previa, la nueva es "recordatorio" (con eso puedeConsultar la bloquea para siempre).
+function anotarConsulta(cs,lugar,canal,hoy){
+  const l=Array.isArray(cs)?cs:[];
+  if(!lugar||!lugar.id||l.some(e=>e&&e.lugar===lugar.id&&e.fecha===hoy))return l;
+  return [...l,{lugar:lugar.id,fecha:hoy,canal,estado:consultasDe(l,lugar).length?"recordatorio":"enviada"}];
+}
 const diasEntre=(d,h)=>(Date.parse(h)-Date.parse(d))/DIA_MS;
 const consultasDe=(cs,lugar)=>(Array.isArray(cs)?cs:[]).filter(e=>e&&typeof e==="object"&&lugar&&e.lugar===lugar.id);
 // Decide si corresponde mandar: tope por dia, una consulta por negocio y un solo recordatorio a los 5 dias.
@@ -1210,7 +1218,7 @@ function versionTxt(b){
   const f=d.toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
   return s.slice(0,i)+" · "+f.replace(",","")+" (hora de Argentina)";
 }
-if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
 /*NUCLEO:fin*/
 /*ALMACEN:inicio*/
 // Guardian de datos de Ruta 2027: decide DONDE se guardan lugares y viajes (Claude, Worker o este navegador).
@@ -2587,7 +2595,7 @@ function openSheet(html,bind){$("#sheet").innerHTML=html;bind&&bind();if(!dlg.op
 function closeSheet(){dlg.close();}
 dlg.addEventListener("click",e=>{if(e.target===dlg)closeSheet();});
 
-const contactoValido=(mail,wa)=>{const c={},m=String(mail||"").trim(),t=String(wa||"").replace(/[\s().-]/g,"").replace(/^\+/,"");if(MAIL_RE.test(m))c.mail=m;if(/^\d{8,15}$/.test(t))c.wa=t;return c;};
+const contactoAviso=(mail,wa)=>{const m=String(mail||"").trim(),t=String(wa||"").trim(),c=contactoValido(m,t),f=[];if(m&&!c.mail)f.push("El mail no parece válido.");if(t&&!c.wa)f.push("El WhatsApp tiene que tener entre 8 y 15 dígitos (con código de país).");return f.join(" ");};
 // Ficha del lugar: acciones reales con codigo que ya existe. Pura: no toca S ni el DOM. Spec: docs/specs/m1c-ficha-acciones.md
 function fichaHTML(p,plan,o){
   o=o||{};plan=plan||{};const cs=o.cs||[],hoy=o.hoy||hoyISO(),firma=o.firma||"";
@@ -2595,11 +2603,12 @@ function fichaHTML(p,plan,o){
   const aviso=t=>`<p class="hint">${esc(t)}</p>`;
   const partes=[p.nombre,p.localidad,p.provincia].filter(Boolean).join(", "),q=lugarQ(partes);
   const donde=[p.localidad,p.provincia].filter(Boolean).join(", ");
-  const ver=[A("reel",reelUrl(p),"Ver reel o publicación","primary"),A("maps",gmSearch(q),"Abrir en Google Maps"),
-    plan.salida?A("llegar",`https://www.google.com/maps/dir/?api=1&origin=${enc(lugarQ(plan.salida))}&destination=${enc(q)}`,"Cómo llegar"):aviso("Para ver cómo llegar, cargá tu salida en Planear.")].join("");
+  const sinUbic=p.tipo==="tip"&&!p.localidad&&!p.provincia,rl=reelUrl(p);
+  const ver=[A("reel",rl,reelEtq(rl),"primary"),sinUbic?"":A("maps",gmSearch(q),"Abrir en Google Maps"),
+    sinUbic?"":plan.salida?A("llegar",`https://www.google.com/maps/dir/?api=1&origin=${enc(lugarQ(plan.salida))}&destination=${enc(q)}`,"Cómo llegar"):aviso("Para ver cómo llegar, cargá tu salida en Planear.")].join("");
   let res="";
   if(p.tipo==="alojamiento"){
-    if(isoOk(plan.desde)&&isoOk(plan.hasta)){const b=busquedaAloj({loc:partes,ci:plan.desde,co:plan.hasta,pers:plan.personas,nivel:0});
+    if(isoOk(plan.desde)&&isoOk(plan.hasta)){const b=busquedaAloj({loc:partes,ci:plan.desde,co:plan.hasta,pers:plan.personas,nivel:plan.nivel||0,ll:o.ll||p.ll});
       res=A("booking",b.booking,"Reservar en Booking","",irLink)+A("airbnb",b.airbnb,"Buscar en Airbnb","",irLink);}
     else res=aviso("Elegí fechas en Planear para reservar.");
   }
@@ -2609,24 +2618,30 @@ function fichaHTML(p,plan,o){
     const cons=armarConsulta(p,plan,firma);
     if(!cons)con=aviso("Elegí fechas en Planear para consultar disponibilidad.");
     else{
-      const MOT={tope_diario:"Llegaste al tope de 10 consultas por día. Probá mañana.",ya_consultado:"Ya consultaste a este lugar. Podés repetir a los 5 días."};
+      const MOT={tope_diario:`Llegaste al tope de ${CONSULTA_TOPE_DIA} consultas por día. Probá mañana.`,ya_consultado:"Ya consultaste a este lugar. Podés repetir a los 5 días."};
       const av=new Set(),canal=(c,falta,btns)=>{const r=puedeConsultar(cs,p,c,hoy);if(r.ok)return btns;av.add(r.motivo==="sin_contacto"?falta:MOT[r.motivo]||"");return "";};
       con=canal("wa","Falta el WhatsApp del lugar: cargalo en Editar.",A("wa",cons.wa,"Consultar por WhatsApp"))+
         canal("mail","Falta el mail del lugar: cargalo en Editar.",(cons.mail?`<a class="btn" data-acc="mail" href="${esc(cons.mail)}">Consultar por mail</a>`:"")+A("gmail",`https://mail.google.com/mail/?view=cm&fs=1&to=${enc(ct.mail)}&su=${enc(cons.asunto)}&body=${enc(cons.texto)}`,"Abrir en Gmail web"))+
         `<button class="btn" data-acc="copiar" data-txt="${esc(cons.texto)}">Copiar mensaje</button>`+[...av].filter(Boolean).map(aviso).join("");
     }
   }
-  return `<h2>${esc(p.nombre)}</h2><p class="hint">${esc(TIPOS[p.tipo]||"Otro")}${donde?" · "+esc(donde):""}${p.precio?" · "+esc(p.precio):""}</p>
+  return `<h2>${esc(p.nombre)}</h2><p class="hint">${esc(TIPOS[p.tipo]||"Otro")}${donde?" · "+esc(donde):""}</p>
   <div class="acc">${ver}${res?`<h3 class="acc-h">Reservar</h3>${res}`:""}${con?`<h3 class="acc-h">Consultar disponibilidad</h3>${con}`:""}</div>
   <div class="actions"><button class="btn" id="fichaCerrar">Cerrar</button><button class="btn" id="fichaEditar">Editar</button></div>`;
 }
-function consultasLeer(){try{const a=JSON.parse(localStorage.getItem("ruta2027_consultas")||"[]");return Array.isArray(a)?a:[];}catch{return [];}}
+const CONSULTAS_CLAVE="ruta2027_consultas";
+// Un JSON roto no se pisa sin aviso: el crudo queda en otra clave y se sigue con la lista vacia.
+function consultasLeer(st){st=st||localStorage;let raw=null;try{raw=st.getItem(CONSULTAS_CLAVE);}catch{return [];}if(!raw)return [];try{const a=JSON.parse(raw);if(Array.isArray(a))return a;}catch{}try{st.setItem(CONSULTAS_CLAVE+"_roto",raw);}catch{}return [];}
+// Devuelve "" si se anoto, o el aviso para mostrar si el almacenamiento fallo.
+function consultaAnotar(st,p,canal,hoy){st=st||localStorage;try{st.setItem(CONSULTAS_CLAVE,JSON.stringify(anotarConsulta(consultasLeer(st),p,canal,hoy).slice(-200)));return "";}catch(e){return almacen.avisoDeError(e);}}
 function openFicha(p){
   if(!p)return;
-  openSheet(fichaHTML(p,S.plan,{cs:consultasLeer(),hoy:hoyISO()}),()=>{
+  openSheet(fichaHTML(p,S.plan,{cs:consultasLeer(),hoy:hoyISO(),ll:coordsAloj({id:p.id,lat:p.lat,lng:p.lng})}),()=>{
     $("#fichaCerrar").onclick=closeSheet;$("#fichaEditar").onclick=()=>openPlace(p);
-    document.querySelectorAll("#sheet [data-acc=wa],#sheet [data-acc=mail],#sheet [data-acc=gmail]").forEach(a=>a.addEventListener("click",()=>{
-      try{localStorage.setItem("ruta2027_consultas",JSON.stringify([...consultasLeer(),{lugar:p.id,fecha:hoyISO(),canal:a.dataset.acc,estado:"enviada"}].slice(-200)));}catch{}}));
+    // click (tambien ctrl+clic y teclado) y auxclick (boton del medio); el clic derecho solo abre el menu y no cuenta
+    document.querySelectorAll("#sheet [data-acc=wa],#sheet [data-acc=mail],#sheet [data-acc=gmail]").forEach(a=>["click","auxclick"].forEach(ev=>a.addEventListener(ev,e=>{
+      if(e.button===2)return;const av=consultaAnotar(null,p,a.dataset.acc,hoyISO());
+      if(av&&!$("#fAviso")){const d=document.createElement("p");d.id="fAviso";d.className="hint";d.setAttribute("role","alert");d.textContent=av;$("#sheet .acc").appendChild(d);}})));
     const cp=$("#sheet [data-acc=copiar]");
     if(cp)cp.onclick=async()=>{const t=cp.dataset.txt;let ok=false;
       try{await navigator.clipboard.writeText(t);ok=true;}catch{try{const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();ok=document.execCommand("copy");x.remove();}catch{}}
@@ -2654,8 +2669,9 @@ function readPlace(base){
     region:$("#pReg").value,tipo:$("#pTipo").value,estado:$("#pEst").value,precio:$("#pPrecio").value.trim(),
     link:safeUrl($("#pLink").value),nota:$("#pNota").value.trim(),confirmar:$("#pConf").checked};
   // Fecha del precio: la de cuando se cargo o edito el precio (un valor undefined no se guarda: el almacenamiento de Claude lo rechaza)
-  const ct=contactoValido(($("#pMail")||{}).value,($("#pWa")||{}).value);
-  if(ct.mail||ct.wa)o.contacto=ct;else delete o.contacto;
+  const ct=contactoValido(($("#pMail")||{}).value,($("#pWa")||{}).value),resto={...(base.contacto||{})};
+  delete resto.mail;delete resto.wa;const mez={...resto,...ct};
+  if(Object.keys(mez).length)o.contacto=mez;else delete o.contacto;
   const c=conPrecioFecha(base,o.precio,hoyISO());
   if(c.precioFecha)o.precioFecha=c.precioFecha;else delete o.precioFecha;
   return o;
@@ -2680,6 +2696,7 @@ function openPlace(p){
       try{await removeItem(p);closeSheet();}catch(e){$("#st").textContent=almacen.avisoDeError(e);}
     };
     $("#save").onclick=async()=>{
+      const ca=contactoAviso(($("#pMail")||{}).value,($("#pWa")||{}).value);if(ca){$("#st").textContent=ca;return;}
       const np=readPlace(p);
       if(!np.nombre){$("#st").textContent="Poné un nombre para guardar el lugar.";return;}
       $("#save").disabled=true;
@@ -2714,6 +2731,7 @@ function openAdd(){
     $("#cancel").onclick=closeSheet;
     if($("#go"))$("#go").onclick=extract;
     if($("#save"))$("#save").onclick=async()=>{
+      const ca=contactoAviso(($("#pMail")||{}).value,($("#pWa")||{}).value);if(ca){$("#st").textContent=ca;return;}
       const p=readPlace({id:newId("p"),createdAt:Date.now(),fuente:"Manual"});
       if(!p.nombre){$("#st").textContent="Poné un nombre para guardar el lugar.";return;}
       $("#save").disabled=true;
