@@ -634,3 +634,18 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | No verificado | filas de `.result` (opciones calculadas) y `.rc-r` (ya reservado) de Planear; que el clic del medio abra la pestaña (en headless solo se verifica la anotacion); `botones.py` (falta `/tmp/prev/osrm.json`); mailto con cliente real; APK; CI | pendiente |
 
 - 4/12/2026 — **PR 94, BAJO de seguridad cerrado:** `MAIL_RE` ya no acepta `%` (con `%2C` o `%0A` se colaba otro destinatario o un salto de linea) y `armarConsulta` codifica el `mailto:` con `encodeURI`. Test nuevo visto en rojo antes (`a%2Cb@x.com` era valido) y suite 471 tests, fail 0, `armar --check` en 0. Ademas `tests/e2e/acciones.py` ahora lleva una guardia (init script en captura sobre `document`) que guarda en `window.__externos` y cancela todo clic en un enlace que no sea http/https, sin `stopPropagation`: el clic en `mailto:` se sigue probando y ya no abre el correo de Windows. `acciones.py` completo: fallos 0, errores 0, popups propios 0.
+
+- 3/12/2026 (tarde) — **M1a + M1c mergeadas (PR 94) y en vivo; el dueño delegó el criterio de «listo»** («revisá todo, probá la app y mergeá cuando funcione; sin pedir confirmaciones»). La ficha con acciones está en `https://ruta-2027.mescudero.workers.dev/` (versión `be6f2cd`). Ciclo adoptado de los repos más estrellados: `docs/specs/ciclo-de-repos.md` (PR 96): evidencia fresca, rojo antes de código, revisión en 2 etapas de a un agente, tope de 3 intentos por fase, datos y pruebas reales. **No rehacer:** no instalar superpowers/spec-kit/OpenSpec/ralph (traen `eval`, `curl`, hooks o bucles que gastan límite); se copian las ideas. **Pruebas con `mailto:` nunca sin el guardia** de `tests/e2e/acciones.py` (abrían el correo de Windows).
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Suite | `node --test "tests/js/*.test.js"` | 471 tests, 470 pass, fail 0, 1 todo (MAPE dorado) |
+  | Armado | `node tools/armar.js --check` | 0 |
+  | Clic real, 4 combinaciones | `python tests/e2e/acciones.py` (390/1366, con y sin SW, mailto interceptado) | fallos 0, errores de consola 0, popups al propio host 0 |
+  | Navegador integrado | ficha de un alojamiento con contacto y otro sin contacto, 390 y 1366 | hrefs correctos; avisos de contacto faltante |
+  | Revisiones | code-reviewer y security-auditor, de a uno | altos y medios corregidos con test; 1 bajo (`%` en MAIL_RE) corregido |
+  | CI de main | `Tests` y `Publicar` | success |
+  | En vivo | `verificar_vivo.py` | 20/20; el sitio carga sin errores de consola |
+  | No verificado | filas `.result`/`.rc-r` de Planear, `botones.py` (falta `/tmp/prev/osrm.json`), `mailto:` con cliente real, APK, celular del dueño, **datos reales** (no hay en el repo; los 481 lugares estan en D1 con el codigo del dueño) | pendiente |
+
+  **Sigue (en este orden, sin pedir confirmacion):** M4b (`gpxViaje`/`urlTramo`) → M2 («Para tus fechas» solo con presupuestos) → M4c → M3 reducida → M7 (oraculos y los 14 ROJO de `docs/auditoria/mapa-cifras.md`) → M4a mapa (decision del dueño) → M5 → M9 → M10 (sus viajes) → M12. **Idea del dueño anotada (DeepSeek):** pines de precio en el mapa y recargo de tarjeta configurable (decide el dueño la regla).
