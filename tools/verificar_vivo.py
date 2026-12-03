@@ -35,7 +35,7 @@ def pedir(base, ch):
                                  headers={"User-Agent": "verificar-vivo/1", "Cache-Control": "no-cache"})
     abrir = urllib.request.build_opener(_SinRedireccion).open if ch.get("sin_redirigir") else urllib.request.urlopen
     try:
-        with abrir(req, timeout=30) as r:
+        with abrir(req, timeout=20) as r:
             return r.status, dict((k.lower(), v) for k, v in r.headers.items()), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict((k.lower(), v) for k, v in e.headers.items()), e.read()

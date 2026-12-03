@@ -54,6 +54,13 @@ test("el service worker NO atiende /ir, /auth/, /api/, /version ni /_publicar (n
   }
 });
 
+test("el limite del regex: /irlanda, /apiary o /authors NO se excluyen (el SW si las atiende)", async () => {
+  const sw = cargar(redOk);
+  for (const ruta of ["/irlanda", "/apiary", "/authors", "/versiones"]) {
+    assert.notEqual(await sw.fetchEvento(ruta), null, `${ruta} la tiene que atender el SW`);
+  }
+});
+
 test("una navegacion que responde con redireccion pasa tal cual (no se cambia por la portada)", async () => {
   const redir = async () => ({ ok: false, type: "opaqueredirect", status: 0 });
   const sw = cargar(redir);
