@@ -659,3 +659,4 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 | Clic real | `python tests/e2e/acciones.py`: casos 15a-15e OK en 390 y 1366, con y sin service worker; `RESUMEN: fallos=0 errores=0 popups_propios=0` |
 | Guardia | el GUARDIA cancela todo protocolo no http(s); se agregó `blob:` a lo permitido (la descarga del GPX es un Blob propio); mailto sigue cancelado |
 | No verificado | importar el GPX en CoMaps/OsmAnd reales; abrir Google Maps real (se aborta en el e2e); navegador integrado |
+- 4/12/2026 — M4b, correcciones de la revision (PR 98): coordenadas estrictas (numero finito y rango, sin 0 falsos), wpt de la vuelta sin repetir, 6 decimales, nombre de archivo sin diacriticos, aviso si falla el Blob, GUARDIA con `blob:` solo con `download` y mismo origen, siembra del e2e sin `catch` mudo. Suite 484 tests, fail 0; `acciones.py`: `RESUMEN: fallos=0 errores=0 popups_propios=0`.
