@@ -85,6 +85,7 @@ main{max-width:760px;margin:0 auto;padding:16px 16px 140px}
 .region span{color:var(--muted);font-size:0.875rem}
 
 .row{display:grid;grid-template-columns:5px 1fr auto;gap:12px;align-items:start;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 2px;cursor:pointer}
+.acc{display:grid;gap:8px;margin:12px 0}.acc .btn{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;color:var(--ink)}.acc .btn.primary{color:var(--on-lake)}.acc .hint{margin:0}.acc-h{margin:10px 0 0;font-size:0.875rem;color:var(--muted);font-weight:700}
 .rowbox{border-bottom:1px solid var(--line)}.rowbox .row{border-bottom:0}.rowreel{display:inline-flex;align-items:center;min-height:44px;margin:-8px 0 0 17px;font-size:0.875rem;font-weight:700;color:var(--lake)}
 .row:hover .name{text-decoration:underline;text-decoration-color:var(--ruta);text-decoration-thickness:2px}
 .bar{align-self:stretch;border-radius:3px;background:var(--c,var(--tip))}
@@ -819,7 +820,7 @@ function bindView(){
   const q=$("#q");
   if(q)q.oninput=()=>{S.q=q.value;render();};
   [["#fRegion","region"],["#fTipo","tipo"],["#fEstado","estado"]].forEach(([s,k])=>{const el=$(s);if(el)el.onchange=()=>{S.f[k]=el.value;render();};});
-  document.querySelectorAll("[data-place]").forEach(b=>b.onclick=()=>openPlace(S.places.find(p=>p.id===b.dataset.place)));
+  document.querySelectorAll("[data-place]").forEach(b=>b.onclick=()=>openFicha(S.places.find(p=>p.id===b.dataset.place)));
   document.querySelectorAll("[data-trip]").forEach(b=>b.onclick=()=>openTrip(S.trips.find(t=>t.id===b.dataset.trip)));
   document.querySelectorAll("[data-acct]").forEach(b=>b.onclick=()=>{S.q=b.dataset.acct;S.f={region:"",tipo:"",estado:"",coleccion:""};S.tab=S.places.some(p=>p.cuenta===S.q&&p.tipo!=="tip")?"lugares":"tips";render();window.scrollTo(0,0);});
 }
@@ -2144,7 +2145,7 @@ function bindPlanear(){
     if(ec)ec.onclick=async()=>{const x=hacer();if(!x)return;try{await navigator.clipboard.writeText(x.md);st("Copiado. Pegalo en otra IA.");}catch{st("Este navegador no dejó copiar. Usá Descargar archivo.");}};
     if(ej)ej.onclick=()=>{const x=hacer();if(!x)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(x.json,null,1)],{type:"application/json"}));a.download="ruta2027-presupuestos-"+x.json.fecha.slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();st("Archivo descargado.");};
   }
-  document.querySelectorAll(".result [data-place]").forEach(b=>b.onclick=()=>openPlace(S.places.find(p=>p.id===b.dataset.place)));
+  document.querySelectorAll(".result [data-place]").forEach(b=>b.onclick=()=>openFicha(S.places.find(p=>p.id===b.dataset.place)));
 }
 function catalog(list,extra){
   return list.map(p=>[p.id,p.nombre,p.localidad,p.provincia,p.region,TIPOS[p.tipo]||"",p.precio,...(extra?[p.coleccion,p.cuenta?"@"+p.cuenta:"",(p.nota||"").slice(0,90)]:[])].map(x=>String(x||"").replace(/[|\n]/g," ")).join("|")).join("\n");
@@ -2586,6 +2587,52 @@ function openSheet(html,bind){$("#sheet").innerHTML=html;bind&&bind();if(!dlg.op
 function closeSheet(){dlg.close();}
 dlg.addEventListener("click",e=>{if(e.target===dlg)closeSheet();});
 
+const contactoValido=(mail,wa)=>{const c={},m=String(mail||"").trim(),t=String(wa||"").replace(/[\s().-]/g,"").replace(/^\+/,"");if(MAIL_RE.test(m))c.mail=m;if(/^\d{8,15}$/.test(t))c.wa=t;return c;};
+// Ficha del lugar: acciones reales con codigo que ya existe. Pura: no toca S ni el DOM. Spec: docs/specs/m1c-ficha-acciones.md
+function fichaHTML(p,plan,o){
+  o=o||{};plan=plan||{};const cs=o.cs||[],hoy=o.hoy||hoyISO(),firma=o.firma||"";
+  const A=(acc,url,txt,cls,ext)=>{const u=safeUrl(url);return u?`<a class="btn ${cls||""}" data-acc="${acc}" href="${esc(ext?ext(u):u)}" target="_blank" rel="noopener noreferrer">${esc(txt)}</a>`:"";};
+  const aviso=t=>`<p class="hint">${esc(t)}</p>`;
+  const partes=[p.nombre,p.localidad,p.provincia].filter(Boolean).join(", "),q=lugarQ(partes);
+  const donde=[p.localidad,p.provincia].filter(Boolean).join(", ");
+  const ver=[A("reel",reelUrl(p),"Ver reel o publicación","primary"),A("maps",gmSearch(q),"Abrir en Google Maps"),
+    plan.salida?A("llegar",`https://www.google.com/maps/dir/?api=1&origin=${enc(lugarQ(plan.salida))}&destination=${enc(q)}`,"Cómo llegar"):aviso("Para ver cómo llegar, cargá tu salida en Planear.")].join("");
+  let res="";
+  if(p.tipo==="alojamiento"){
+    if(isoOk(plan.desde)&&isoOk(plan.hasta)){const b=busquedaAloj({loc:partes,ci:plan.desde,co:plan.hasta,pers:plan.personas,nivel:0});
+      res=A("booking",b.booking,"Reservar en Booking","",irLink)+A("airbnb",b.airbnb,"Buscar en Airbnb","",irLink);}
+    else res=aviso("Elegí fechas en Planear para reservar.");
+  }
+  const ct=contactoValido((p.contacto||{}).mail,(p.contacto||{}).wa);
+  let con="";
+  if(p.tipo==="alojamiento"||ct.mail||ct.wa){
+    const cons=armarConsulta(p,plan,firma);
+    if(!cons)con=aviso("Elegí fechas en Planear para consultar disponibilidad.");
+    else{
+      const MOT={tope_diario:"Llegaste al tope de 10 consultas por día. Probá mañana.",ya_consultado:"Ya consultaste a este lugar. Podés repetir a los 5 días."};
+      const av=new Set(),canal=(c,falta,btns)=>{const r=puedeConsultar(cs,p,c,hoy);if(r.ok)return btns;av.add(r.motivo==="sin_contacto"?falta:MOT[r.motivo]||"");return "";};
+      con=canal("wa","Falta el WhatsApp del lugar: cargalo en Editar.",A("wa",cons.wa,"Consultar por WhatsApp"))+
+        canal("mail","Falta el mail del lugar: cargalo en Editar.",(cons.mail?`<a class="btn" data-acc="mail" href="${esc(cons.mail)}">Consultar por mail</a>`:"")+A("gmail",`https://mail.google.com/mail/?view=cm&fs=1&to=${enc(ct.mail)}&su=${enc(cons.asunto)}&body=${enc(cons.texto)}`,"Abrir en Gmail web"))+
+        `<button class="btn" data-acc="copiar" data-txt="${esc(cons.texto)}">Copiar mensaje</button>`+[...av].filter(Boolean).map(aviso).join("");
+    }
+  }
+  return `<h2>${esc(p.nombre)}</h2><p class="hint">${esc(TIPOS[p.tipo]||"Otro")}${donde?" · "+esc(donde):""}${p.precio?" · "+esc(p.precio):""}</p>
+  <div class="acc">${ver}${res?`<h3 class="acc-h">Reservar</h3>${res}`:""}${con?`<h3 class="acc-h">Consultar disponibilidad</h3>${con}`:""}</div>
+  <div class="actions"><button class="btn" id="fichaCerrar">Cerrar</button><button class="btn" id="fichaEditar">Editar</button></div>`;
+}
+function consultasLeer(){try{const a=JSON.parse(localStorage.getItem("ruta2027_consultas")||"[]");return Array.isArray(a)?a:[];}catch{return [];}}
+function openFicha(p){
+  if(!p)return;
+  openSheet(fichaHTML(p,S.plan,{cs:consultasLeer(),hoy:hoyISO()}),()=>{
+    $("#fichaCerrar").onclick=closeSheet;$("#fichaEditar").onclick=()=>openPlace(p);
+    document.querySelectorAll("#sheet [data-acc=wa],#sheet [data-acc=mail],#sheet [data-acc=gmail]").forEach(a=>a.addEventListener("click",()=>{
+      try{localStorage.setItem("ruta2027_consultas",JSON.stringify([...consultasLeer(),{lugar:p.id,fecha:hoyISO(),canal:a.dataset.acc,estado:"enviada"}].slice(-200)));}catch{}}));
+    const cp=$("#sheet [data-acc=copiar]");
+    if(cp)cp.onclick=async()=>{const t=cp.dataset.txt;let ok=false;
+      try{await navigator.clipboard.writeText(t);ok=true;}catch{try{const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();ok=document.execCommand("copy");x.remove();}catch{}}
+      cp.textContent=ok?"Mensaje copiado":"No se pudo copiar";};
+  });
+}
 function placeFields(p){
   const sel=(id,obj,val)=>`<select class="field" id="${id}">${Object.entries(obj).map(([k,t])=>`<option value="${esc(k)}"${k===val?" selected":""}>${esc(t)}</option>`).join("")}</select>`;
   return `<label for="pNombre">Nombre</label><input class="field" id="pNombre" value="${esc(p.nombre)}" required>
@@ -2596,6 +2643,9 @@ function placeFields(p){
   <div class="two"><div><label for="pEst">Estado</label>${sel("pEst",ESTADOS,p.estado||"quiero")}</div>
   <div><label for="pPrecio">Precio</label><input class="field" id="pPrecio" value="${esc(p.precio)}" placeholder="Ej: $40.000 la noche"></div></div>
   <label for="pLink">Link del reel</label><input class="field" id="pLink" type="url" value="${esc(p.link)}" placeholder="https://www.instagram.com/reel/…">
+  <div class="two"><div><label for="pMail">Mail del lugar</label><input class="field" id="pMail" type="email" autocomplete="off" value="${esc((p.contacto||{}).mail)}" placeholder="reservas@..."></div>
+  <div><label for="pWa">WhatsApp del lugar</label><input class="field" id="pWa" type="tel" autocomplete="off" value="${esc((p.contacto||{}).wa)}" placeholder="+54 9 11 2345 6789"></div></div>
+  <p class="hint">Solo sirve para consultar disponibilidad. Lo cargás vos: nunca se deduce.</p>
   <label for="pNota">Notas</label><textarea class="field" id="pNota">${esc(p.nota)}</textarea>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pConf"${p.confirmar?" checked":""}> Ubicación a confirmar</label>`;
 }
@@ -2604,6 +2654,8 @@ function readPlace(base){
     region:$("#pReg").value,tipo:$("#pTipo").value,estado:$("#pEst").value,precio:$("#pPrecio").value.trim(),
     link:safeUrl($("#pLink").value),nota:$("#pNota").value.trim(),confirmar:$("#pConf").checked};
   // Fecha del precio: la de cuando se cargo o edito el precio (un valor undefined no se guarda: el almacenamiento de Claude lo rechaza)
+  const ct=contactoValido(($("#pMail")||{}).value,($("#pWa")||{}).value);
+  if(ct.mail||ct.wa)o.contacto=ct;else delete o.contacto;
   const c=conPrecioFecha(base,o.precio,hoyISO());
   if(c.precioFecha)o.precioFecha=c.precioFecha;else delete o.precioFecha;
   return o;
@@ -2611,8 +2663,7 @@ function readPlace(base){
 
 function openPlace(p){
   if(!p)return;
-  const rl=reelUrl(p);
-  openSheet(`<h2>Editar lugar</h2>${rl?`<a class="btn primary" href="${esc(rl)}" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;text-decoration:none">Ver el reel original</a>`:""}${placeFields(p)}
+  openSheet(`<h2>Editar lugar</h2>${placeFields(p)}
     ${safeUrl(p.link)?`<p class="hint"><a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">Abrir el reel en Instagram</a>${p.cuenta?`, publicado por <a href="https://www.instagram.com/${esc(p.cuenta)}/" target="_blank" rel="noopener noreferrer">@${esc(p.cuenta)}</a>`:""}</p>`:""}
     <label>Fotos y fotogramas</label>${galHTML((p.fotos||[]).map(id=>[id,p.nombre]))}
     ${S.assets?`<input class="field" id="fotoIn" type="file" accept="image/*" multiple aria-label="Agregar fotos o fotogramas del reel"><p class="hint">Sumá capturas del reel o fotos tuyas. Se guardan en tu app.</p>`:`<p class="hint">Las fotos todavía no están disponibles en la web.</p>`}
