@@ -8,6 +8,8 @@ const SHELL = ["/", "/manifest.webmanifest",
   "/icons/icon-maskable-192.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png",
   "/fonts/archivo-latin.woff2", "/fonts/atkinson-hyperlegible-400.woff2", "/fonts/atkinson-hyperlegible-700.woff2"];
 
+const RUTAS_DEL_WORKER = /^\/(ir|auth|api|version|_publicar)(\/|$)/;
+
 async function hashDe(buf) {
   const d = await crypto.subtle.digest("SHA-256", buf);
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
@@ -41,12 +43,16 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== self.location.origin) return;
+  // Rutas dinamicas del Worker: las resuelve el navegador (redirecciones de /ir y de /auth/, API, version).
+  // Si el SW las atendiera, una redireccion llegaria como "opaqueredirect" (ok=false) y se serviria la portada.
+  if (RUTAS_DEL_WORKER.test(u.pathname)) return;
   // Navegacion: red primero para ver siempre la ultima version; cae al cache sin conexion.
   if (e.request.mode === "navigate") {
     e.respondWith((async () => {
       try {
         const r = await fetch(e.request);
-        if (r.ok) return r;
+        // Una redireccion (opaqueredirect) es una respuesta valida: se entrega tal cual, nunca se cambia por la portada.
+        if (r.ok || r.type === "opaqueredirect") return r;
       } catch { /* sin red */ }
       const c = await caches.match("/");
       return c || Response.error();
