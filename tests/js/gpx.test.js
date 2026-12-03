@@ -13,7 +13,7 @@ test("gpxViaje arma un GPX 1.1 con wpt y rte", () => {
   assert.equal((x.match(/<wpt /g) || []).length, 5);
   assert.equal((x.match(/<rte>/g) || []).length, 2);
   assert.equal((x.match(/<rtept /g) || []).length, 10);
-  assert.match(x, /<wpt lat="-32\.89" lon="-68\.84">/);
+  assert.match(x, /<wpt lat="-32\.890000" lon="-68\.840000">/);
   assert.match(x, /<\/gpx>\s*$/);
   assert.equal((x.match(/<gpx[ >]/g) || []).length, 1);
 });
