@@ -360,4 +360,14 @@ function precioCotizado(p,r,pers,fechas){
   if(fechas&&isoOk(fechas.desde)&&isoOk(fechas.hasta)&&c.desde&&c.hasta&&(fechas.desde<c.desde||fechas.hasta>c.hasta))return null;
   return {p,v:aARS(c.v,c.cur,r),orig:aARS(c.v,c.cur,r),aj:false,fp:c.fecha,ts:fechaMs(c.fecha),cot:true};
 }
-if(typeof module!=="undefined")module.exports={CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+// Version visible: el CI estampa "<sha7>@<fecha UTC ISO>" en index.html (const BUILD). Sin estampar queda "__BUILD__".
+function leerBuild(html){const m=/const BUILD="([^"]*)"/.exec(String(html==null?"":html));return m?m[1]:"";}
+function versionTxt(b){
+  const s=String(b==null?"":b),i=s.indexOf("@");
+  if(!s||s==="__BUILD__"||i<1)return "versión de desarrollo (sin publicar)";
+  const d=new Date(s.slice(i+1));
+  if(isNaN(d.getTime()))return s.slice(0,i);
+  const f=d.toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
+  return s.slice(0,i)+" · "+f.replace(",","")+" (hora de Argentina)";
+}
+if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};

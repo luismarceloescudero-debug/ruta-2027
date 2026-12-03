@@ -476,6 +476,7 @@ const COLOR={alojamiento:"var(--alo)",gastronomia:"var(--gas)",naturaleza:"var(-
 const REGIONES=["Patagonia","Cuyo","Noroeste","Centro","Litoral","Costa Atlántica","Buenos Aires","Chile","Brasil","Otro país","A confirmar"];
 const ESTADOS={quiero:"Quiero ir",reservado:"Reservado",visitado:"Visitado"};
 
+const BUILD="__BUILD__";
 const S={detAbr:{},ref:null,refPedida:false,places:[],trips:[],tab:"planear",q:"",f:{region:"",tipo:"",estado:"",coleccion:""},sample:null,canImg:false,mode:"loading",loadTimer:null};
 
 const $=s=>document.querySelector(s);
@@ -720,7 +721,7 @@ async function audCargar(){
 function respaldoHTML(){
   return `<section class="card"><h2>Copia de seguridad</h2><p class="sub">Bajá tus lugares y viajes en un archivo, o recuperalos desde uno. Importar suma y actualiza; no borra nada.</p>
   <div class="actions"><button class="btn" id="bkExp">Exportar</button><button class="btn" id="bkImpB">Importar</button><input type="file" id="bkImp" accept="application/json,.json" hidden></div>
-  ${syncHTML()}<div class="status" id="bkSt" aria-live="polite"></div></section>`;
+  ${syncHTML()}<h2 style="margin-top:18px">Versión de la app</h2><p class="sub" id="verTxt">Versión: <b>${esc(versionTxt(BUILD))}</b></p><div class="actions"><button class="btn" id="verBuscar">Buscar actualización</button></div><div class="status" id="verSt" aria-live="polite"></div><div class="status" id="bkSt" aria-live="polite"></div></section>`;
 }
 function syncHTML(){
   if(almacen.modo()==="claude")return "";
@@ -754,6 +755,7 @@ async function activarClave(c){
 }
 function bindRespaldo(){
   const av=$("#audVer");if(av)av.onclick=audCargar;
+  const vb=$("#verBuscar");if(vb)vb.onclick=async()=>{const st=$("#verSt");st.textContent="Buscando…";try{const r=await fetch("/",{cache:"no-store"});if(!r.ok)throw new Error("http");const nueva=leerBuild(await r.text());if(!nueva||nueva==="__BUILD__"||nueva===BUILD){st.textContent=BUILD==="__BUILD__"?"Esta copia es de desarrollo: no se compara.":"Tenés la última versión.";return;}st.textContent="Hay una versión nueva ("+versionTxt(nueva)+"). Actualizando…";try{const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(x=>x.update()));}catch{}setTimeout(()=>location.reload(),800);}catch{st.textContent="No pude consultar si hay una versión nueva. Revisá tu conexión.";}};
   const ac=$("#audCopy");if(ac)ac.onclick=async()=>{const md=auditoriaMd(S.aud.j,S.aud.salud),st=$("#audSt");try{await navigator.clipboard.writeText(md);if(st)st.textContent="Copiado. Pegalo en otra IA.";}catch{if(st)st.textContent="No pude copiar.";}};
   const ex=$("#bkExp"),ib=$("#bkImpB"),inp=$("#bkImp"),st=$("#bkSt");if(!ex)return;
   ex.onclick=()=>{
@@ -1194,7 +1196,17 @@ function precioCotizado(p,r,pers,fechas){
   if(fechas&&isoOk(fechas.desde)&&isoOk(fechas.hasta)&&c.desde&&c.hasta&&(fechas.desde<c.desde||fechas.hasta>c.hasta))return null;
   return {p,v:aARS(c.v,c.cur,r),orig:aARS(c.v,c.cur,r),aj:false,fp:c.fecha,ts:fechaMs(c.fecha),cot:true};
 }
-if(typeof module!=="undefined")module.exports={CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+// Version visible: el CI estampa "<sha7>@<fecha UTC ISO>" en index.html (const BUILD). Sin estampar queda "__BUILD__".
+function leerBuild(html){const m=/const BUILD="([^"]*)"/.exec(String(html==null?"":html));return m?m[1]:"";}
+function versionTxt(b){
+  const s=String(b==null?"":b),i=s.indexOf("@");
+  if(!s||s==="__BUILD__"||i<1)return "versión de desarrollo (sin publicar)";
+  const d=new Date(s.slice(i+1));
+  if(isNaN(d.getTime()))return s.slice(0,i);
+  const f=d.toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
+  return s.slice(0,i)+" · "+f.replace(",","")+" (hora de Argentina)";
+}
+if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
 /*NUCLEO:fin*/
 /*ALMACEN:inicio*/
 // Guardian de datos de Ruta 2027: decide DONDE se guardan lugares y viajes (Claude, Worker o este navegador).
