@@ -218,3 +218,21 @@ test("ficha: un tip sin ubicacion no ofrece Google Maps ni Como llegar; con ubic
 test("ficha: no muestra el precio (no tiene fecha ni origen en la ficha)", () => {
   assert.doesNotMatch(ficha({ ...ALOJ, precio: "$150.000 la noche" }), /150\.000/);
 });
+
+test("contacto: un % en el mail o en el WhatsApp no cuela otro destinatario ni un salto de linea", () => {
+  for (const mal of ["a%2Cb@x.com", "a%0Ab@x.com", "a%0D%0ABcc:z@x.com@x.com"]) {
+    assert.equal(F.contactoValido(mal, "").mail, undefined, mal);
+    const c = F.armarConsulta({ ...ALOJ, contacto: { mail: mal } }, PLAN, "");
+    assert.equal(c.mail, "", mal);
+    assert.doesNotMatch(ficha({ ...ALOJ, contacto: { mail: mal } }), /mailto:|mail\.google\.com/, mal);
+    assert.equal(F.puedeConsultar([], { ...ALOJ, contacto: { mail: mal } }, "mail", HOY).motivo, "sin_contacto", mal);
+  }
+  assert.equal(F.contactoValido("", "54911%0A1234567").wa, undefined);
+  const w = F.armarConsulta({ ...ALOJ, contacto: { wa: "54911%0A1234567" } }, PLAN, "");
+  assert.equal(w.wa, "");
+  assert.doesNotMatch(ficha({ ...ALOJ, contacto: { wa: "54911%0A1234567" } }), /wa\.me/);
+  for (const bien of ["hola@cabana.com", "reservas+sol@cabana.com.ar", "a.b_c-d@x-y.com"]) {
+    assert.equal(F.contactoValido(bien, "").mail, bien);
+    assert.equal(F.armarConsulta({ ...ALOJ, contacto: { mail: bien } }, PLAN, "").mail.split("?")[0], "mailto:" + encodeURI(bien));
+  }
+});
