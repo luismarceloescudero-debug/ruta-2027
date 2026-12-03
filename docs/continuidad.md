@@ -660,3 +660,16 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 | Guardia | el GUARDIA cancela todo protocolo no http(s); se agregó `blob:` a lo permitido (la descarga del GPX es un Blob propio); mailto sigue cancelado |
 | No verificado | importar el GPX en CoMaps/OsmAnd reales; abrir Google Maps real (se aborta en el e2e); navegador integrado |
 - 4/12/2026 — M4b, correcciones de la revision (PR 98): coordenadas estrictas (numero finito y rango, sin 0 falsos), wpt de la vuelta sin repetir, 6 decimales, nombre de archivo sin diacriticos, aviso si falla el Blob, GUARDIA con `blob:` solo con `download` y mismo origen, siembra del e2e sin `catch` mudo. Suite 484 tests, fail 0; `acciones.py`: `RESUMEN: fallos=0 errores=0 popups_propios=0`.
+
+- 3/12/2026 (tarde) — **M4b mergeada (PR 98) y en vivo** (`4873add`): `gpxViaje`/`urlTramo` en `src/nucleo.js` y «Iniciar viaje» / «Descargar GPX» en la ficha del viaje. **Pausa por limite de uso** (semanal 60 %, 5 h 66 %, contexto 66 % del orquestador): se retoma tras el reinicio del 5 h (20:50 UTC) en modo mixto/barato.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Tests nuevos en rojo | `gpx.test.js` y `gpx-revision.test.js` antes del codigo | 7/7 y 5/6 fallaban, por la razon correcta |
+  | Suite | `node --test "tests/js/*.test.js"` | 484 tests, 483 pass, fail 0, 1 todo |
+  | Clic real | `python tests/e2e/acciones.py` (casos 15a-15f, mailto cancelado) | fallos 0, errores 0, popups propios 0 |
+  | Revision | `code-reviewer`: 0 altos, 3 medios y bajos corregidos con test | cerrado |
+  | CI y vivo | `Tests` y `Publicar` success; `verificar_vivo.py`; `gpxViaje` presente en el sitio | 20/20 |
+  | No verificado | importar el GPX en CoMaps/OsmAnd reales; Google Maps real; capturas de «Iniciar viaje»; celular | pendiente |
+
+  **Siguiente sesion (prompt):** «Proyecto Ruta 2027. Lee CLAUDE.md, las ultimas 3 entradas de docs/continuidad.md, docs/specs/ciclo-objetivo.md y docs/specs/ciclo-de-repos.md. Segui el ciclo sin pedir confirmacion (el dueño delego el criterio de "listo": tests + clic real con guardia mailto + revisores de a uno + CI verde + verificar_vivo N/N, merge --rebase). Orden: M2 → M4c → M3 reducida → M7 → M4a (mapa; recomendar Leaflet) → M5 → M9 → M10 → M12. Antes de cada fase mirá get_usage (5 h ≥ 70 % o contexto ≥ 60 %: no lanzar nada y agendar).» Worktree de agente viejo `agent-a7c269a098a406b2c` quedo trabado: a la Papelera cuando se libere.
