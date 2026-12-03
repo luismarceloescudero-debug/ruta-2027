@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verifica un sitio EN VIVO contra una lista de chequeos (JSON) y deja evidencia. Solo libreria estandar.
 Uso: python tools/verificar_vivo.py verificar.json [--evidencia evidencia]
-Cada chequeo: {"nombre", "ruta", "metodo"?, "estado"?, "tipo_contiene"?, "cuerpo_contiene"?,
+Cada chequeo: {"nombre", "ruta", "metodo"?, "estado"?, "sin_redirigir"? (true: no sigue redirecciones; el estado es el del 302), "tipo_contiene"?, "cuerpo_contiene"?,
                "cabecera_contiene": {"nombre-cabecera": "texto"}, "json_igual": {"campo": "valor"}}
 Un valor "@sha256:ruta/al/archivo" se reemplaza por el sha256 (hex) de ese archivo con saltos LF; con un comodin
 ("@sha256:worker/*.js") es la huella de todos esos archivos juntos (tools/huella_worker.py), asi la CI detecta un Worker
@@ -25,20 +25,37 @@ def resolver(valor):
     return valor
 
 
+class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None  # la redireccion llega como HTTPError con su estado (302) y su cabecera location
+
+
 def pedir(base, ch):
     req = urllib.request.Request(base.rstrip("/") + ch["ruta"], method=ch.get("metodo", "GET"),
                                  headers={"User-Agent": "verificar-vivo/1", "Cache-Control": "no-cache"})
+    abrir = urllib.request.build_opener(_SinRedireccion).open if ch.get("sin_redirigir") else urllib.request.urlopen
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with abrir(req, timeout=30) as r:
             return r.status, dict((k.lower(), v) for k, v in r.headers.items()), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict((k.lower(), v) for k, v in e.headers.items()), e.read()
 
 
+def pedir_con_reintento(base, ch, intentos=3):
+    """Un timeout o un corte suelto de red no es una falla del sitio: se reintenta (solo errores de red, nunca un estado distinto)."""
+    for n in range(intentos):
+        try:
+            return pedir(base, ch)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            if n == intentos - 1:
+                raise
+            time.sleep(2 * (n + 1))
+
+
 def verificar(base, ch):
     fallas = []
     try:
-        estado, cab, cuerpo = pedir(base, ch)
+        estado, cab, cuerpo = pedir_con_reintento(base, ch)
     except Exception as e:
         return [f"sin respuesta: {e}"], None
     if estado != ch.get("estado", 200):

@@ -16,6 +16,9 @@
     {"nombre": "OCR: motor WebAssembly servido", "ruta": "/ocr/tesseract-core-relaxedsimd-lstm.wasm.js", "tipo_contiene": "javascript"},
     {"nombre": "OCR: idioma español servido", "ruta": "/ocr/lang/spa.traineddata.gz", "tipo_contiene": "octet-stream"},
     {"nombre": "OCR: licencias publicadas", "ruta": "/ocr/LICENCIAS.txt", "cuerpo_contiene": "Apache License"},
-    {"nombre": "CSP permite compilar WebAssembly (OCR) sin eval de JS", "ruta": "/", "cabecera_contiene": {"content-security-policy": "'wasm-unsafe-eval'"}}
+    {"nombre": "CSP permite compilar WebAssembly (OCR) sin eval de JS", "ruta": "/", "cabecera_contiene": {"content-security-policy": "'wasm-unsafe-eval'"}},
+    {"nombre": "/ir redirige a Booking (302)", "ruta": "/ir?u=https%3A%2F%2Fwww.booking.com%2Fsearchresults.html%3Fss%3DBariloche", "sin_redirigir": true, "estado": 302, "cabecera_contiene": {"location": "https://www.booking.com/"}},
+    {"nombre": "/ir rechaza un host ajeno (400)", "ruta": "/ir?u=https%3A%2F%2Fejemplo.malo.test%2F", "sin_redirigir": true, "estado": 400},
+    {"nombre": "Entrar con GitHub redirige (302), no devuelve la portada", "ruta": "/auth/github/login", "sin_redirigir": true, "estado": 302, "cabecera_contiene": {"location": "github.com"}}
   ]
 }
