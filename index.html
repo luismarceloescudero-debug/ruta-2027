@@ -1218,7 +1218,11 @@ function versionTxt(b){
   const f=d.toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
   return s.slice(0,i)+" · "+f.replace(",","")+" (hora de Argentina)";
 }
-if(typeof module!=="undefined")module.exports={leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+/* M4b: GPX del viaje y tramos de Google Maps (puras) */
+const xmlEsc=s=>String(s==null?"":s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+const gpxViaje=v=>{const r=(v&&v.ruta)||{},pts=a=>(Array.isArray(a)?a:[]).filter(okPt),wp=p=>`<wpt lat="${+p.lat}" lon="${+p.lng}"><name>${xmlEsc(p.lugar)}</name></wpt>`,rt=(n,a)=>a.length?`<rte><name>${xmlEsc(n)}</name>${a.map(p=>`<rtept lat="${+p.lat}" lon="${+p.lng}"><name>${xmlEsc(p.lugar)}</name></rtept>`).join("")}</rte>`:"",ida=pts(r.ida),vta=pts(r.vuelta),nom=(v&&v.nombre)||"Viaje";return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ruta 2027" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${xmlEsc(nom)}</name></metadata>${ida.map(wp).join("")}${rt(nom+" (ida)",ida)}${rt(nom+" (vuelta)",vta)}</gpx>\n`;};
+const urlTramo=ps=>{const a=(Array.isArray(ps)?ps:[]).filter(okPt).map(p=>+p.lat+","+(+p.lng)),out=[];for(let i=0;i<a.length-1;i+=4){const t=a.slice(i,i+5),w=t.slice(1,-1);out.push("https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent(t[0])+"&destination="+encodeURIComponent(t[t.length-1])+(w.length?"&waypoints="+encodeURIComponent(w.join("|")):"")+"&travelmode=driving&dir_action=navigate");}return out;};
+if(typeof module!=="undefined")module.exports={xmlEsc,gpxViaje,urlTramo,leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
 /*NUCLEO:fin*/
 /*ALMACEN:inicio*/
 // Guardian de datos de Ruta 2027: decide DONDE se guardan lugares y viajes (Claude, Worker o este navegador).
@@ -1859,6 +1863,20 @@ function viajeIcs(t){
   if(base&&base.localidad)L.push("LOCATION:"+icsEsc(base.localidad));
   L.push("END:VEVENT","END:VCALENDAR");
   return L.map(icsFold).join("\r\n")+"\r\n";
+}
+const tramosViaje=t=>t&&t.ruta?[...urlTramo(t.ruta.ida),...urlTramo(t.ruta.vuelta)].map(safeUrl).filter(Boolean):[];
+function iniciarViajeHTML(t){
+  const tr=tramosViaje(t);if(!tr.length)return "";
+  return `<label>Iniciar viaje</label><a class="btn primary" id="ivGo" href="${esc(tr[0])}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none">Iniciar viaje</a>
+  ${tr.length>1?`<p class="hint">Google Maps acepta pocas paradas por vez: son ${tr.length} tramos. ${tr.map((u,i)=>`<a class="rtlink ivTramo" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Tramo ${i+1}</a>`).join(" · ")}</p>`:""}
+  <button class="btn ghost" id="gpxBaja" style="width:100%">Descargar GPX</button><p class="hint">Importalo en CoMaps u OsmAnd para navegar sin señal.</p>`;
+}
+function bajarGpx(t){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([gpxViaje(t)],{type:"application/gpx+xml;charset=utf-8"}));
+  a.download=(t.nombre||"viaje").replace(/[^\w\s-]/g,"").trim().replace(/\s+/g,"-").toLowerCase()+".gpx";
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
 }
 function gcalTripHTML(t){
   if(!t.desde)return "";
@@ -2831,6 +2849,7 @@ function openTrip(t){
     <div class="askrow" style="margin-top:8px"><input class="field" id="chkNew" placeholder="Agregar algo para reservar o llevar"><button class="btn" id="chkAdd">Agregar</button></div>`:""}
     ${!isNew&&(t.alojamientos||[]).length?alojHTML(t,nights(t.desde,t.hasta),{desde:t.desde,pers:Math.max(1,+t.personas||2)}):""}
     ${!isNew&&t.ruta?rutaHTML(t):""}
+    ${!isNew?iniciarViajeHTML(t):""}
     ${!isNew&&t.detalle?servHTML(t.detalle):""}
     ${!isNew?gcalTripHTML(t):""}
     ${!isNew?precioHTML(t):""}
@@ -2852,6 +2871,7 @@ function openTrip(t){
     bindChk(t);bindWeb();bindPrecio(t);if(!isNew)bindGastos(t);S._sheetRefresh=()=>{const nt=S.trips.find(x=>x.id===t.id);if(nt&&dlg.open)openTrip(nt);};
     if($("#gcalAdd"))$("#gcalAdd").onclick=()=>gcalAddTrip(t);
     if($("#icsAdd"))$("#icsAdd").onclick=()=>bajarIcs(t);
+    if($("#gpxBaja"))$("#gpxBaja").onclick=()=>bajarGpx(t);
   });
 }
 /* ---------- Gastos reales del viaje (G): a mano o leidos de un ticket; la foto NO se guarda ---------- */
