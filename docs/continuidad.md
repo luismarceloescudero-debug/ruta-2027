@@ -623,3 +623,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Otras listas con `rowHTML` | Playwright en Tips y Planear («De tus guardados») | filas abren la ficha, sin `<a>` dentro de `<button>`, 0 errores |
   | Capturas | `evidencia/m1c/` (no se commitea) | antes/despues de fila y ficha en 390x844 y 1366x768 |
   | No verificado | `tests/e2e/botones.py` (falta `/tmp/prev/osrm.json`, el fixture no esta en el repo, falla igual en `main`); caja de «Preguntale a tus guardados» (necesita IA); mailto con cliente de correo real; APK; CI del PR; revision de agentes | pendiente |
+
+- 4/12/2026 — **PR 94: correcciones de la revisión de código sobre M1c** (misma rama `fase/m1a-reel`, sin mergear). Detalle en `docs/specs/m1c-ficha-acciones.md`, sección «Correcciones»: consultas con una entrada por lugar y día y `recordatorio`, JSON roto conservado, aviso si falla `localStorage`, contacto que no se descarta en silencio, Booking/Airbnb con nivel y coordenadas, «Ver publicación», tips sin Maps, `contactoValido`/`anotarConsulta` en `src/nucleo.js`.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Tests en rojo antes del codigo | los 11 tests nuevos de `ficha.test.js` y `lugares.test.js` (con un shim temporal que deja pasar las funciones que faltaban) | 11 fallas, cada una por su razon |
+  | Verde | `node --test "tests/js/*.test.js"` y `node tools/armar.js --check` | 470 tests, 469 pass, fail 0, 1 todo; armar en 0 |
+  | Clic real | `python tests/e2e/acciones.py` completo (390 y 1366, con y sin service worker) | 22 lineas por combinacion, fallos 0, errores 0, popups propios 0; sin borrar `ruta2027_consultas` a mano |
+  | No verificado | filas de `.result` (opciones calculadas) y `.rc-r` (ya reservado) de Planear; que el clic del medio abra la pestaña (en headless solo se verifica la anotacion); `botones.py` (falta `/tmp/prev/osrm.json`); mailto con cliente real; APK; CI | pendiente |
