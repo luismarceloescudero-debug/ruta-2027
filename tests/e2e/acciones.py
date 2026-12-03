@@ -42,7 +42,8 @@ DOCS = [A, B, C, D, E, T, V]
 # En fase de captura sobre document: guarda el href de todo enlace que no sea http/https en window.__externos y cancela
 # la navegacion con preventDefault() SIN stopPropagation, asi el handler de la app (que anota la consulta) sigue corriendo.
 GUARDIA = """(()=>{const g=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;let u;try{u=new URL(a.href)}catch(_){return}
-if(u.protocol!=='http:'&&u.protocol!=='https:'&&u.protocol!=='blob:'){(window.__externos=window.__externos||[]).push(a.href);e.preventDefault();}};
+const blobPropio=u.protocol==='blob:'&&a.hasAttribute('download')&&u.origin===location.origin;
+if(u.protocol!=='http:'&&u.protocol!=='https:'&&!blobPropio){(window.__externos=window.__externos||[]).push(a.href);e.preventDefault();}};
 document.addEventListener('click',g,true);document.addEventListener('auxclick',g,true);})();"""
 
 
@@ -77,14 +78,17 @@ class Corrida:
                                       permissions=["clipboard-read", "clipboard-write"])
         self.ctx.route("**/*", self.ruta)
         self.ctx.add_init_script(GUARDIA)
-        self.ctx.add_init_script("try{if(!sessionStorage.getItem('sembrado')){sessionStorage.setItem('sembrado','1');"
+        self.ctx.add_init_script("try{if(!sessionStorage.getItem('sembrado')){"
             "localStorage.setItem('ruta2027_theme','light');localStorage.setItem('ruta2027'," + json.dumps(json.dumps(DOCS)) + ");"
-            "localStorage.setItem('ruta2027_plan'," + json.dumps(json.dumps(PLAN)) + ");}}catch(_){}")
+            "localStorage.setItem('ruta2027_plan'," + json.dumps(json.dumps(PLAN)) + ");sessionStorage.setItem('sembrado','1');}}"
+            "catch(e){window.__siembraError=String(e&&e.message||e);}")
         self.pg = self.ctx.new_page()
         self.pg.on("pageerror", lambda e: self.errores.append("pageerror: " + str(e)[:160]))
         self.pg.on("console", lambda m: self.errores.append("console: " + m.text[:160]) if m.type == "error" and "Failed to load resource" not in m.text else None)
         self.ctx.on("page", self.nueva)
         self.pg.goto(f"http://{HOST}:{self.port}/"); self.pg.wait_for_selector("#view")
+        se = self.pg.evaluate("window.__siembraError||''")
+        if se: self.errores.append("siembra: " + se[:160])
         if self.sw:  # el service worker tiene que controlar la pagina de verdad
             self.pg.evaluate("navigator.serviceWorker.ready.then(()=>1)")
             self.pg.reload(); self.pg.wait_for_selector("#view")
@@ -277,6 +281,10 @@ class Corrida:
             self.ok_if("CoMaps u OsmAnd" in pg.inner_text("#sheet"), "15e ayuda: importalo en CoMaps u OsmAnd", f"{HOST}/ ficha del viaje", "")
             self.cerrar()
             pg.click('button[data-tab="lugares"]'); pg.wait_for_selector("button.row")
+            # 15f el GUARDIA sigue cancelando mailto: (enlace de prueba inyectado; nunca se abre el correo)
+            r = pg.evaluate("""()=>{const a=document.createElement('a');a.href='mailto:prueba@ejemplo.com';a.textContent='m';document.body.appendChild(a);
+              let dp=null;document.addEventListener('click',e=>{dp=e.defaultPrevented},false);a.click();a.remove();return {dp,ext:window.__externos||[]}}""")
+            self.ok_if(r["dp"] is True and any(x.startswith("mailto:") for x in r["ext"]), "15f GUARDIA cancela mailto:", "mailto cancelado (no se abre el correo)", str(r))
             # 13 las 5 pestañas sin errores
             antes = len(self.errores)
             for tab in ("planear", "lugares", "viajes", "tips", "cuentas"):
