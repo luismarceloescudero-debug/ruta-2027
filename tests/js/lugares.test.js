@@ -102,7 +102,7 @@ test("paradasHTML: cada parada abre Google Maps con provincia y país, y la noch
 });
 
 // M1a: «Ver reel» a la vista. Spec: docs/specs/m1a-reel-a-la-vista.md
-const M1 = cargar(["esc", "safeUrl", "reelUrl", "TIPOS", "ESTADOS", "COLOR", "rowHTML"]);
+const M1 = cargar(["esc", "safeUrl", "reelUrl", "reelEtq", "TIPOS", "ESTADOS", "COLOR", "rowHTML"]);
 const sinAnidar = (h) => !/<button[^>]*>(?:(?!<\/button>)[\s\S])*<a[\s>]/.test(h);
 
 test("M1a: reelUrl usa el link por safeUrl y reconstruye ig_<codigo> si falta", () => {
@@ -124,4 +124,10 @@ test("M1a: la fila con reel tiene «Ver reel» fuera del <button>, nunca un <a> 
 test("M1a: sin reel la fila no suma enlace y un link malo no se muestra", () => {
   assert.doesNotMatch(M1.rowHTML({ id: "p1", nombre: "X", tipo: "tip", estado: "quiero" }), /<a /);
   assert.doesNotMatch(M1.rowHTML({ id: "p1", nombre: "X", tipo: "tip", estado: "quiero", link: "javascript:alert(1)" }), /<a |javascript/);
+});
+
+test("M1a: la fila dice «Ver publicación» si el link es de una publicación /p/", () => {
+  const h = M1.rowHTML({ id: "p1", nombre: "X", tipo: "tip", estado: "quiero", link: "https://www.instagram.com/p/AbC/" });
+  assert.match(h, />Ver publicación<\/a>/);
+  assert.doesNotMatch(h, />Ver reel<\/a>/);
 });
