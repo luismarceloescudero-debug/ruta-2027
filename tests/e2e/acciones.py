@@ -34,6 +34,13 @@ T = {"kind": "place", "id": "ig_Tip999", "nombre": "Truco de millas", "tipo": "t
 DOCS = [A, B, C, D, E, T]
 
 
+# En fase de captura sobre document: guarda el href de todo enlace que no sea http/https en window.__externos y cancela
+# la navegacion con preventDefault() SIN stopPropagation, asi el handler de la app (que anota la consulta) sigue corriendo.
+GUARDIA = """(()=>{const g=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;let u;try{u=new URL(a.href)}catch(_){return}
+if(u.protocol!=='http:'&&u.protocol!=='https:'){(window.__externos=window.__externos||[]).push(a.href);e.preventDefault();}};
+document.addEventListener('click',g,true);document.addEventListener('auxclick',g,true);})();"""
+
+
 def puerto_libre():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
@@ -64,6 +71,7 @@ class Corrida:
         self.ctx = self.b.new_context(viewport=VPS[self.vp], service_workers="allow" if self.sw else "block",
                                       permissions=["clipboard-read", "clipboard-write"])
         self.ctx.route("**/*", self.ruta)
+        self.ctx.add_init_script(GUARDIA)
         self.ctx.add_init_script("if(!sessionStorage.getItem('sembrado')){sessionStorage.setItem('sembrado','1');"
             "localStorage.setItem('ruta2027_theme','light');localStorage.setItem('ruta2027'," + json.dumps(json.dumps(DOCS)) + ");"
             "localStorage.setItem('ruta2027_plan'," + json.dumps(json.dumps(PLAN)) + ");}")
@@ -181,9 +189,11 @@ class Corrida:
             self.cerrar()
             # 9 mailto con subject en otro lugar; mail + Gmail del mismo lugar no suman otra entrada
             self.abrir_ficha(D["id"])
-            href = pg.get_attribute('#sheet a[data-acc="mail"]', "href") or ""
+            pg.evaluate("window.__externos=[]")
             pg.locator('#sheet a[data-acc="mail"]').click(); pg.wait_for_timeout(300)
-            self.ok_if(href.startswith("mailto:posada@sol.com?subject=Consulta%20disponibilidad") and "&body=" in href, "9 Consultar por mail", "mailto:posada@sol.com?subject=...", href)
+            ext = pg.evaluate("window.__externos") or []  # lo que el clic habria mandado al sistema (cancelado por la guardia)
+            href = ext[-1] if ext else ""
+            self.ok_if(href.startswith("mailto:posada@sol.com?subject=Consulta%20disponibilidad") and "&body=" in href, "9 Consultar por mail (clic real, mailto capturado y cancelado)", "mailto:posada@sol.com?subject=...", href or "no se capturo ningun mailto")
             u = self.clic_externo(pg.locator('#sheet a[data-acc="gmail"]'))
             self.ok_if(u.startswith("https://mail.google.com/mail/?view=cm&fs=1&to=posada%40sol.com&su="), "9b Abrir en Gmail web", "mail.google.com/mail/?view=cm&fs=1&to=...", u)
             n = self.consultas()
