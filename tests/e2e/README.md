@@ -67,3 +67,7 @@
 - Comprueba monto, fecha (la del pago, no el vencimiento), comercio, rubro y litros; que **`/api/ia` nunca se llame** (la foto no sale del navegador); que la foto no quede en el viaje guardado; y que no haya violaciones de la política de seguridad.
 - Si algo falla imprime los pedidos a `/ocr/`, la consola y el texto crudo que leyó el OCR.
 
+
+## acciones.py (M1c)
+
+`python tests/e2e/acciones.py [--solo 390|1366] [--sw sw|sin-sw]`: clic real en la ficha del lugar, host `ruta.test`, con y sin service worker, `/ir` simulado con 302 y todo host externo abortado (y sin DNS). Una linea `OK <boton> -> <destino> [vp][sw]` por caso; sale con 1 si algo falla. Usa el headless nuevo (`channel="chromium"`) porque el viejo ignora el flag de origen seguro.
