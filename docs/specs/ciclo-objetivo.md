@@ -196,6 +196,7 @@ Cada fase recorre el ciclo de §2 en su worktree y su PR. **«Escribe `index.htm
 |---|---|---|---|---|---|---|
 | **M0** | El SW no atiende `/ir`, `/auth/`, `/api/`, `/version` ni `/_publicar`; `sw.test.js`; humo de Playwright con y sin SW en CI; `humo_vivo.mjs`; `/ir` en `verificar.json`; reintento de `verificar_vivo.py` (Arreglos F0) | — | `sw.js`, `tests/`, `tools/`, `tests.yml`, `publicar.yml`, `package.json` | No | M6 | Ficha de Playwright (R1) |
 | **M1a** | Reel a la vista en la fila y arriba de la ficha; link `ig_` reconstruido (F1 web) | M0 | `index.html` | **Sí** | M1b, M6, M4b | Visto bueno con capturas |
+| **M1c** | **Ficha del lugar con acciones** (pedido del dueño 3/12): tocar una fila abre una ficha con Reel/publicación, Google Maps y «Cómo llegar», Reservar (Booking/Airbnb con las fechas del plan, solo alojamientos), Consultar por WhatsApp y por mail (`armarConsulta`) con «Abrir en Gmail web» y «Copiar mensaje»; «Editar» pasa a botón secundario y el formulario suma Mail y WhatsApp validados. Absorbe «Pedir disponibilidad» de M3. Se hace sobre la rama de M1a (un solo PR, un solo visto bueno) | M1a | `index.html`, `tests/js/ficha.test.js`, `tests/e2e/acciones.py` | **Sí** | M1b, M6 | Visto bueno con capturas |
 | **M1b** | `destino()` devuelve `"app"` para Instagram, Maps y `wa.me` (F1 APK) | M0 | `movil/` | No | M1a | `EXPO_TOKEN`, APK nuevo, 5 toques |
 | **M2** | «Para tus fechas» solo con `P.ops` y sin búsquedas automáticas antes (F2) | M1a | `index.html` | **Sí** | M4b, M4c, M6 | Visto bueno |
 | **M3** | «Buscar precios en internet» y «Pedir disponibilidad» con `mailto:`/`wa.me` (F3) | M2 | `index.html` | **Sí** | M4b, M4c | Textos aprobados |
@@ -396,3 +397,11 @@ igual al repo; PR mergeado; verificar_vivo N/N; peor caso diario en pesos acepta
 - La licencia de las reglas del registro de Semgrep.
 - Qué versión de Playwright cumple hoy los 14 días.
 - Que `pwa.test.js` no cubra ya parte de `sw.test.js`: hay que leerlo en M0.
+
+## 9. Correcciones del 3/12/2026 (revision de Opus tras el pedido del dueño)
+
+- **«Probado de verdad» = clic real**, sin instalar nada: `tests/e2e/acciones.py` (Playwright de **Python**, ya instalado) en 390x844 y 1366x768, con host `ruta.test`, con y sin service worker, `/ir` simulado y toda salida externa abortada y anotada. Cada fase pega una linea por boton (`OK <boton> -> <host/ruta> [viewport][sw]`), 0 errores de consola, 0 popups al propio host. Ademas `tests/e2e/botones.py` (cuentas contra la tabla).
+- **M0b redefinida:** humo en Python, solo local, hasta que el dueño apruebe la ficha de Playwright de Node para la CI.
+- **M3 reducida:** solo renombrar a «Buscar precios en internet» y enlazar «Para tus fechas» con la ficha (el pedido de disponibilidad vive en M1c). El campo de contacto no existia en pantalla: M1c lo crea; el contacto nunca se deduce.
+- **Defaults elegidos (cambiables por el dueño):** se suma «Abrir en Gmail web» ademas de `mailto:`; no se agrega «Marcar como reservado» (no fue pedido).
+- **Mostrar el ciclo al dueño:** tabla fase / estado / etapa del ciclo / prueba, actualizada en cada entrega.
