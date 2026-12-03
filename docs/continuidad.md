@@ -649,3 +649,13 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | No verificado | filas `.result`/`.rc-r` de Planear, `botones.py` (falta `/tmp/prev/osrm.json`), `mailto:` con cliente real, APK, celular del dueño, **datos reales** (no hay en el repo; los 481 lugares estan en D1 con el codigo del dueño) | pendiente |
 
   **Sigue (en este orden, sin pedir confirmacion):** M4b (`gpxViaje`/`urlTramo`) → M2 («Para tus fechas» solo con presupuestos) → M4c → M3 reducida → M7 (oraculos y los 14 ROJO de `docs/auditoria/mapa-cifras.md`) → M4a mapa (decision del dueño) → M5 → M9 → M10 (sus viajes) → M12. **Idea del dueño anotada (DeepSeek):** pines de precio en el mapa y recargo de tarjeta configurable (decide el dueño la regla).
+
+- 4/12/2026 — **M4b (rama `fase/m4b-gpx`, PR sin mergear: lo revisa el dueño).** `gpxViaje` y `urlTramo` en `src/nucleo.js` (puras), botón «Iniciar viaje» + «Descargar GPX» en la ficha del viaje (solo si hay `ruta`). Spec: `docs/specs/m4b-gpx-tramos.md`.
+
+| Qué | Evidencia |
+|---|---|
+| Rojo antes del código | `node --test tests/js/gpx.test.js`: 7 fallos (`gpxViaje is not a function`, `urlTramo is not a function`) |
+| Verde | mismo archivo 7/7; suite completa 478 tests, 477 pass, fail 0 (1 todo previo); `node tools/armar.js --check` en 0 |
+| Clic real | `python tests/e2e/acciones.py`: casos 15a-15e OK en 390 y 1366, con y sin service worker; `RESUMEN: fallos=0 errores=0 popups_propios=0` |
+| Guardia | el GUARDIA cancela todo protocolo no http(s); se agregó `blob:` a lo permitido (la descarga del GPX es un Blob propio); mailto sigue cancelado |
+| No verificado | importar el GPX en CoMaps/OsmAnd reales; abrir Google Maps real (se aborta en el e2e); navegador integrado |

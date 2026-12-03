@@ -31,13 +31,18 @@ D = {"kind": "place", "id": "p_posada", "nombre": "Posada del Sol", "localidad":
 E = {"kind": "place", "id": "p_hostal2", "nombre": "Hostal Dos", "localidad": "Tilcara", "provincia": "Jujuy",
      "region": "Noroeste", "tipo": "alojamiento", "estado": "quiero", "contacto": {"wa": "5491155550000"}}
 T = {"kind": "place", "id": "ig_Tip999", "nombre": "Truco de millas", "tipo": "tip", "estado": "quiero", "cuenta": "vuelos.baratos", "region": "Buenos Aires"}
-DOCS = [A, B, C, D, E, T]
+def _pt(l, la, lo, t="paso"): return {"lugar": l, "lat": la, "lng": lo, "tipo": t}
+_IDA = [_pt("Mendoza", -32.89, -68.84, "salida"), _pt("San Luis", -33.3, -66.33), _pt("Merlo", -32.34, -65.01), _pt("Cordoba", -31.42, -64.18),
+        _pt("Santiago del Estero", -27.78, -64.26), _pt("Salta & Co <1>", -24.78, -65.41, "base")]
+V = {"kind": "trip", "id": "t_gpx", "nombre": "Norte & \"sol\" <3", "desde": "2027-03-24", "hasta": "2027-03-28", "region": "Noroeste",
+     "ruta": {"ida": _IDA, "vuelta": list(reversed(_IDA))}}
+DOCS = [A, B, C, D, E, T, V]
 
 
 # En fase de captura sobre document: guarda el href de todo enlace que no sea http/https en window.__externos y cancela
 # la navegacion con preventDefault() SIN stopPropagation, asi el handler de la app (que anota la consulta) sigue corriendo.
 GUARDIA = """(()=>{const g=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;let u;try{u=new URL(a.href)}catch(_){return}
-if(u.protocol!=='http:'&&u.protocol!=='https:'){(window.__externos=window.__externos||[]).push(a.href);e.preventDefault();}};
+if(u.protocol!=='http:'&&u.protocol!=='https:'&&u.protocol!=='blob:'){(window.__externos=window.__externos||[]).push(a.href);e.preventDefault();}};
 document.addEventListener('click',g,true);document.addEventListener('auxclick',g,true);})();"""
 
 
@@ -72,9 +77,9 @@ class Corrida:
                                       permissions=["clipboard-read", "clipboard-write"])
         self.ctx.route("**/*", self.ruta)
         self.ctx.add_init_script(GUARDIA)
-        self.ctx.add_init_script("if(!sessionStorage.getItem('sembrado')){sessionStorage.setItem('sembrado','1');"
+        self.ctx.add_init_script("try{if(!sessionStorage.getItem('sembrado')){sessionStorage.setItem('sembrado','1');"
             "localStorage.setItem('ruta2027_theme','light');localStorage.setItem('ruta2027'," + json.dumps(json.dumps(DOCS)) + ");"
-            "localStorage.setItem('ruta2027_plan'," + json.dumps(json.dumps(PLAN)) + ");}")
+            "localStorage.setItem('ruta2027_plan'," + json.dumps(json.dumps(PLAN)) + ");}}catch(_){}")
         self.pg = self.ctx.new_page()
         self.pg.on("pageerror", lambda e: self.errores.append("pageerror: " + str(e)[:160]))
         self.pg.on("console", lambda m: self.errores.append("console: " + m.text[:160]) if m.type == "error" and "Failed to load resource" not in m.text else None)
@@ -243,6 +248,34 @@ class Corrida:
                 self.cerrar()
             else:
                 self.ok_if(False, "14d fila de resultado de Planear abre la ficha", "sin filas", "no hay filas en Planear")
+            pg.click('button[data-tab="lugares"]'); pg.wait_for_selector("button.row")
+            # 15 Iniciar viaje y Descargar GPX (M4b): clic real; el href y el archivo se verifican, nada se envia
+            pg.click('button[data-tab="viajes"]'); pg.wait_for_selector('[data-trip="t_gpx"]')
+            pg.click('[data-trip="t_gpx"]'); pg.wait_for_selector("#ivGo")
+            href = pg.get_attribute("#ivGo", "href")
+            u = urlparse(href); q = parse_qs(u.query)
+            self.ok_if(u.scheme == "https" and u.hostname == "www.google.com" and u.path == "/maps/dir/" and q.get("dir_action") == ["navigate"]
+                       and q.get("travelmode") == ["driving"] and all(len(x.get("waypoints", [""])[0].split("|")) <= 3 for x in [q]),
+                       "15a Iniciar viaje: href de Google Maps (<=3 waypoints)", "www.google.com/maps/dir/", href)
+            tramos = [a.get_attribute("href") for a in pg.locator("#sheet a.ivTramo").all()]
+            self.ok_if(len(tramos) >= 2 and all(len(parse_qs(urlparse(t).query).get("waypoints", [""])[0].split("|")) <= 3 for t in tramos),
+                       "15b varios tramos, cada uno con <=3 waypoints", f"{len(tramos)} tramos", str(tramos)[:200])
+            ext = self.clic_externo(pg.locator("#ivGo"))
+            self.ok_if(ext.startswith("https://www.google.com/maps/dir/") and ext == href, "15c clic en Iniciar viaje abre el tramo 1 (popup abortado)", ext[:60], ext[:120])
+            with pg.expect_download() as d:
+                pg.click("#gpxBaja")
+            dl = d.value
+            txt = open(dl.path(), encoding="utf-8").read()
+            import xml.dom.minidom as md
+            try:
+                doc = md.parseString(txt.encode("utf-8")); bien = doc.documentElement.tagName == "gpx"
+                n_wpt = len(doc.getElementsByTagName("wpt")); n_rte = len(doc.getElementsByTagName("rte"))
+            except Exception as ex:
+                bien, n_wpt, n_rte = False, 0, 0
+            self.ok_if(bien and n_wpt == 6 and n_rte == 2 and dl.suggested_filename.endswith(".gpx") and "Salta &amp; Co &lt;1&gt;" in txt,
+                       "15d Descargar GPX: archivo .gpx XML valido y escapado", dl.suggested_filename, f"wpt={n_wpt} rte={n_rte}")
+            self.ok_if("CoMaps u OsmAnd" in pg.inner_text("#sheet"), "15e ayuda: importalo en CoMaps u OsmAnd", f"{HOST}/ ficha del viaje", "")
+            self.cerrar()
             pg.click('button[data-tab="lugares"]'); pg.wait_for_selector("button.row")
             # 13 las 5 pestañas sin errores
             antes = len(self.errores)
