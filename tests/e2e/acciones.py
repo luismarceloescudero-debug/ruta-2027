@@ -26,7 +26,12 @@ B = {"kind": "place", "id": "p_hostal", "nombre": "Hostal Sin Contacto", "locali
      "region": "Cuyo", "tipo": "alojamiento", "estado": "quiero", "link": "https://www.instagram.com/reel/Bbb222/"}
 C = {"kind": "place", "id": "p_comida", "nombre": "Parrilla del Centro", "localidad": "Mendoza", "provincia": "Mendoza",
      "region": "Cuyo", "tipo": "comida", "estado": "quiero"}
-DOCS = [A, B, C]
+D = {"kind": "place", "id": "p_posada", "nombre": "Posada del Sol", "localidad": "Villa Traful", "provincia": "Neuquen",
+     "region": "Patagonia", "tipo": "alojamiento", "estado": "quiero", "contacto": {"mail": "posada@sol.com", "wa": "5492944000111"}}
+E = {"kind": "place", "id": "p_hostal2", "nombre": "Hostal Dos", "localidad": "Tilcara", "provincia": "Jujuy",
+     "region": "Noroeste", "tipo": "alojamiento", "estado": "quiero", "contacto": {"wa": "5491155550000"}}
+T = {"kind": "place", "id": "ig_Tip999", "nombre": "Truco de millas", "tipo": "tip", "estado": "quiero", "cuenta": "vuelos.baratos", "region": "Buenos Aires"}
+DOCS = [A, B, C, D, E, T]
 
 
 def puerto_libre():
@@ -84,10 +89,13 @@ class Corrida:
             self.fallos.append(f"{boton} {self.etq} {extra}")
             self.lineas.append(f"FALLA {boton} -> {destino} {self.etq} {extra}")
 
-    def clic_externo(self, loc):
+    def consultas(self):
+        return json.loads(self.pg.evaluate("localStorage.getItem('ruta2027_consultas')||'[]'"))
+
+    def clic_externo(self, loc, **kw):
         """Hace clic y devuelve la ultima salida externa anotada (el popup se abre y su carga se aborta)."""
         self.salidas.clear(); self.ult_popup = None
-        loc.click()
+        loc.click(**kw)
         for _ in range(40):
             if self.salidas:
                 break
@@ -157,25 +165,36 @@ class Corrida:
             # 7 Airbnb
             u = self.clic_externo(pg.locator('#sheet a[data-acc="airbnb"]'))
             self.ok_if(u.startswith("https://www.airbnb.com.ar/") and "checkin=2027-03-24" in u, "7 Buscar en Airbnb (via /ir 302)", "www.airbnb.com.ar/s checkin=2027-03-24", u)
-            # 8 WhatsApp
+            # 8 WhatsApp: queda 1 entrada y al reabrir el boton ya no esta (no se borra nada a mano)
             u = self.clic_externo(pg.locator('#sheet a[data-acc="wa"]'))
             self.ok_if(u.startswith("https://wa.me/5492944123456?text="), "8 Consultar por WhatsApp", "wa.me/5492944123456?text=...", u)
-            pg.evaluate("localStorage.removeItem('ruta2027_consultas')")
+            n = self.consultas()
+            self.ok_if(len(n) == 1 and n[0]["lugar"] == "ig_Aaa111" and n[0]["estado"] == "enviada", "8a queda 1 entrada anotada (enviada)", "localStorage ruta2027_consultas", str(n))
             self.cerrar(); self.abrir_ficha(A["id"])
-            # 9 mailto con subject (el clic no navega: se verifica el enlace y que no abre popup propio)
-            href = pg.get_attribute('#sheet a[data-acc="mail"]', "href") or ""
-            self.ult_popup = None
-            pg.locator('#sheet a[data-acc="mail"]').click(); pg.wait_for_timeout(300)
-            self.ok_if(href.startswith("mailto:reservas@cabana.com?subject=Consulta%20disponibilidad") and "&body=" in href, "9 Consultar por mail", "mailto:reservas@cabana.com?subject=...", href)
-            pg.evaluate("localStorage.removeItem('ruta2027_consultas')")
-            self.cerrar(); self.abrir_ficha(A["id"])
-            u = self.clic_externo(pg.locator('#sheet a[data-acc="gmail"]'))
-            self.ok_if(u.startswith("https://mail.google.com/mail/?view=cm&fs=1&to=reservas%40cabana.com&su="), "9b Abrir en Gmail web", "mail.google.com/mail/?view=cm&fs=1&to=...", u)
-            # 11 Copiar mensaje = texto de armarConsulta
+            sin = pg.locator('#sheet [data-acc="wa"], #sheet [data-acc="mail"], #sheet [data-acc="gmail"]').count() == 0 and "Ya consultaste" in pg.inner_text("#sheet")
+            self.ok_if(sin, "8b al reabrir la ficha ya no esta el boton de consultar", f"{HOST}/ (aviso Ya consultaste)", pg.inner_text("#sheet")[-200:])
+            # 11 Copiar mensaje = texto de armarConsulta (sigue disponible aunque ya hayas consultado)
             esperado = pg.evaluate("armarConsulta(S.places.find(p=>p.id==='ig_Aaa111'),S.plan,'').texto")
             pg.locator('#sheet [data-acc="copiar"]').click(); pg.wait_for_timeout(200)
             copiado = pg.evaluate("navigator.clipboard.readText()")
             self.ok_if(copiado == esperado and "Cabana del Lago" in copiado, "11 Copiar mensaje", f"portapapeles ({len(copiado)} caracteres = armarConsulta)", copiado[:60])
+            self.cerrar()
+            # 9 mailto con subject en otro lugar; mail + Gmail del mismo lugar no suman otra entrada
+            self.abrir_ficha(D["id"])
+            href = pg.get_attribute('#sheet a[data-acc="mail"]', "href") or ""
+            pg.locator('#sheet a[data-acc="mail"]').click(); pg.wait_for_timeout(300)
+            self.ok_if(href.startswith("mailto:posada@sol.com?subject=Consulta%20disponibilidad") and "&body=" in href, "9 Consultar por mail", "mailto:posada@sol.com?subject=...", href)
+            u = self.clic_externo(pg.locator('#sheet a[data-acc="gmail"]'))
+            self.ok_if(u.startswith("https://mail.google.com/mail/?view=cm&fs=1&to=posada%40sol.com&su="), "9b Abrir en Gmail web", "mail.google.com/mail/?view=cm&fs=1&to=...", u)
+            n = self.consultas()
+            self.ok_if(len(n) == 2 and [e["lugar"] for e in n] == ["ig_Aaa111", "p_posada"], "9c mail + Gmail del mismo lugar = 1 entrada", "localStorage ruta2027_consultas (2 lugares)", str(n))
+            self.cerrar()
+            # 8c boton del medio tambien anota (auxclick)
+            self.abrir_ficha(E["id"])
+            u = pg.get_attribute('#sheet a[data-acc="wa"]', "href") or ""  # el clic del medio no navega en headless: se verifica el enlace y la anotacion
+            pg.locator('#sheet a[data-acc="wa"]').click(button="middle"); pg.wait_for_timeout(300)
+            n = self.consultas()
+            self.ok_if(u.startswith("https://wa.me/5491155550000?text=") and len(n) == 3 and n[-1]["lugar"] == "p_hostal2", "8c clic del medio en WhatsApp anota la consulta", "wa.me/5491155550000?text=... (3 entradas)", f"{u} {n}")
             self.cerrar()
             # 10 sin contacto: aviso y sin botones wa/mail
             self.abrir_ficha(B["id"])
@@ -191,6 +210,30 @@ class Corrida:
             href = pg.get_attribute('#sheet a[data-acc="wa"]', "href") if pg.locator('#sheet a[data-acc="wa"]').count() else ""
             self.ok_if((href or "").startswith("https://wa.me/5492656123456?text="), "12 Editar, guardar contacto y reabrir", "wa.me/5492656123456?text=... (en la ficha)", href or "")
             self.cerrar()
+            # 14 «Ver reel» en Tips y en «De tus guardados»; clic en una fila de Planear abre la ficha
+            pg.click('button[data-tab="tips"]'); pg.wait_for_selector("#view a.rowreel")
+            u = self.clic_externo(pg.locator("#view a.rowreel").first)
+            self.ok_if(u.startswith("https://www.instagram.com/reel/Tip999/"), "14a Ver reel en Tips", u.replace("https://", "")[:60], u)
+            pg.locator("#view button[data-place]").first.click(); pg.wait_for_selector("#sheet h2")
+            hay_maps = pg.locator('#sheet a[data-acc="maps"]').count()
+            self.ok_if(pg.inner_text("#sheet h2") == T["nombre"] and hay_maps == 0 and pg.locator("#pNombre").count() == 0, "14b fila de Tips abre la ficha, sin Google Maps (tip sin ubicacion)", f"{HOST}/ h2={T['nombre']}", f"maps={hay_maps}")
+            self.cerrar()
+            pg.click('button[data-tab="planear"]'); pg.wait_for_timeout(400)
+            guard = pg.locator("#view .rowbox:has(a.rowreel) a.rowreel")
+            if guard.count():
+                u = self.clic_externo(guard.first)
+                self.ok_if(u.startswith("https://www.instagram.com/"), "14c Ver reel en «De tus guardados» (Planear)", u.replace("https://", "")[:60], u)
+            else:
+                self.ok_if(False, "14c Ver reel en «De tus guardados» (Planear)", "sin filas con reel", "no hay filas en Planear")
+            filas = pg.locator("#view .result button.row[data-place], #view .rc-r[data-place], #view button.row[data-place]")
+            if filas.count():
+                nombre = filas.first.get_attribute("data-place") + " en " + filas.first.evaluate("e=>e.closest('.result')?'.result':e.closest('.rc-res,.rc-l,.c-rec')?'.c-rec':'otro contenedor'")
+                filas.first.click(); pg.wait_for_selector("#sheet h2")
+                self.ok_if(pg.locator("#fichaEditar").count() == 1 and pg.locator("#pNombre").count() == 0, "14d fila de resultado de Planear abre la ficha", f"{HOST}/ ficha de {nombre}", "")
+                self.cerrar()
+            else:
+                self.ok_if(False, "14d fila de resultado de Planear abre la ficha", "sin filas", "no hay filas en Planear")
+            pg.click('button[data-tab="lugares"]'); pg.wait_for_selector("button.row")
             # 13 las 5 pestañas sin errores
             antes = len(self.errores)
             for tab in ("planear", "lugares", "viajes", "tips", "cuentas"):
