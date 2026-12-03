@@ -60,6 +60,8 @@ jobs:
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ruta-2027-worker" | jq -r .value)
           subir() { curl -fsS -X POST "$SITIO/_publicar/$1" -H "Authorization: Bearer $token" \
             -H "content-type: application/octet-stream" --data-binary "@$1"; }
+          # Version visible en Cuentas: <sha7>@<fecha UTC>. El repo guarda el marcador __BUILD__.
+          sed -i "s#const BUILD=\"__BUILD__\"#const BUILD=\"${GITHUB_SHA::7}@$(date -u +%Y-%m-%dT%H:%M:%SZ)\"#" index.html
           curl -fsS -X POST "$SITIO/_publicar" -H "Authorization: Bearer $token" \
             -H "content-type: text/html" --data-binary @index.html
           for f in sw.js manifest.webmanifest; do test -f "$f" && subir "$f"; done
@@ -68,6 +70,8 @@ jobs:
           for f in $(find ocr -type f | sort); do subir "$f"; done
       - name: Comprobar que se ve
         run: curl -fsS "$SITIO/" | grep -q "Ruta 2027"
+      - name: Comprobar que la version quedo estampada (si queda el marcador __BUILD__, el sed fallo)
+        run: curl -fsS "$SITIO/" | grep -q 'const BUILD="[0-9a-f]\{7\}@'
       - name: Comprobar que los estaticos se sirven con su tipo (si no, el Worker en vivo esta viejo)
         run: |
           tipo() { curl -sI "$SITIO/$1" | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'; }
