@@ -12,7 +12,7 @@ const FONDO = "#0B1426";
 
 function abrirAfuera(url: string) {
   const d = destino(url, SITIO);
-  if (d === "sistema") Linking.openURL(url).catch(() => {});
+  if (d === "sistema" || d === "app") Linking.openURL(url).catch(() => {});
   else if (d === "navegador") WebBrowser.openBrowserAsync(url).catch(() => {});
 }
 
