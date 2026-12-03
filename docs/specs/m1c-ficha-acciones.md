@@ -36,3 +36,13 @@ Al tocar WhatsApp, mail o Gmail se anota la consulta (`ruta2027_consultas` en `l
 
 ## No se toca
 `movil/`, `worker/`, `sw.js`, `src/nucleo.js` (se usa `armarConsulta`/`puedeConsultar` tal cual).
+
+## Correcciones de la revisión de código (4/12)
+- Anotar consultas (`anotarConsulta`, en `src/nucleo.js`): una entrada por lugar y día (WhatsApp, mail y Gmail del mismo lugar son una; el tope de 10 cuenta lugares); si el lugar ya tenía una consulta, la nueva es `recordatorio` (con eso `puedeConsultar` la bloquea para siempre). Se anota con `click` (incluye Ctrl+clic y teclado) y `auxclick` (botón del medio); el clic derecho solo abre el menú y no cuenta.
+- `consultasLeer`: un JSON roto no se pisa; el crudo queda en `ruta2027_consultas_roto`. Si `localStorage` falla, la ficha muestra `almacen.avisoDeError(e)`.
+- `readPlace` conserva las claves de contacto que no son mail/wa; si lo escrito en Mail o WhatsApp no vale, «Guardar» avisa en vez de descartarlo en silencio (`contactoAviso`).
+- Booking y Airbnb de la ficha usan `plan.nivel` y las coordenadas (`coordsAloj`), como las opciones del plan.
+- `reelUrl` no inventa `/reel/` si el link guardado era `/p/` o `/tv/`; el botón dice «Ver reel» o «Ver publicación» según el link (`reelEtq`).
+- `contactoValido` y `anotarConsulta` viven en `src/nucleo.js` (`node tools/armar.js --check` en 0). El mensaje de tope usa `CONSULTA_TOPE_DIA`.
+- La ficha no muestra el precio (no tiene fecha ni origen ahí). Los tips sin localidad ni provincia no ofrecen Google Maps ni Cómo llegar.
+- La firma no tiene fuente en la app (no hay nombre de usuario cargado): `fichaHTML` la acepta pero `openFicha` no la pasa, y los tests ya no la usan.
