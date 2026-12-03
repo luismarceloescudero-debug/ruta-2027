@@ -308,7 +308,7 @@ function rangoFechasTxt(d,h){
   return `del ${x} de ${MESES_TXT[m-1]} de ${a} al ${x2} de ${MESES_TXT[m2-1]} de ${a2}`;
 }
 const limpiaLinea=s=>String(s==null?"":s).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g," ").replace(/\s{2,}/g," ").trim();
-const MAIL_RE=/^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const MAIL_RE=/^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 // Arma el asunto, el texto fijo y los enlaces mailto:/wa.me desde el contacto GUARDADO del lugar (nunca se deduce uno). null si faltan fechas o personas.
 function armarConsulta(lugar,plan,firma){
   const rango=rangoFechasTxt(plan&&plan.desde,plan&&plan.hasta),pers=Math.floor(+(plan&&(plan.personas||plan.pers)));
@@ -320,7 +320,7 @@ function armarConsulta(lugar,plan,firma){
   const texto=`Hola, ¿cómo están? Quería consultar disponibilidad en ${nombre||"su alojamiento"} ${rango} (o parte de esas fechas) para ${pers} ${pers===1?"persona":"personas"}. ¿Me podrían pasar la tarifa por noche, si incluye desayuno, el anticipo que piden y la política de cancelación? Muchas gracias.${pila?"\n"+pila:""}`;
   const c=(lugar&&lugar.contacto)||{},mailOk=MAIL_RE.test(String(c.mail||"").trim()),tel=String(c.wa||"").replace(/[\s().-]/g,"").replace(/^\+/,""),waOk=/^\d{8,15}$/.test(tel);
   return {asunto,texto,
-    mail:mailOk?`mailto:${String(c.mail).trim()}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`:"",
+    mail:mailOk?`mailto:${encodeURI(String(c.mail).trim())}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`:"",
     wa:waOk?`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`:""};
 }
 const contactoValido=(mail,wa)=>{const c={},m=String(mail||"").trim(),t=String(wa||"").replace(/[\s().-]/g,"").replace(/^\+/,"");if(MAIL_RE.test(m))c.mail=m;if(/^\d{8,15}$/.test(t))c.wa=t;return c;};
