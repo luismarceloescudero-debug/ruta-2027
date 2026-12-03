@@ -1,0 +1,126 @@
+// M1c: ficha del lugar con acciones. Spec: docs/specs/m1c-ficha-acciones.md
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { cargar } = require("./cargar.js");
+
+const NOMBRES = ["esc", "safeUrl", "reelUrl", "enc", "norm", "PAIS_RE", "lugarQ", "gmSearch", "AL_FILTRO", "llOk", "busquedaAloj", "irLink",
+  "armarConsulta", "puedeConsultar", "MAIL_RE", "contactoValido", "fichaHTML", "hoyISO", "iso", "TIPOS", "ESTADOS", "COLOR", "conPrecioFecha", "readPlace", "isoOk"];
+const campos = { pNombre: " Casa ", pLoc: "Merlo", pProv: "San Luis", pReg: "Cuyo", pTipo: "alojamiento", pEst: "quiero", pPrecio: "", pConf: "", pLink: "", pNota: "", pMail: "", pWa: "" };
+let valores = {};
+const $ = (s) => { const k = s.slice(1); return k in campos ? { value: k in valores ? valores[k] : campos[k], checked: false } : null; };
+const F = cargar(NOMBRES, { $, location: { protocol: "https:", hostname: "ruta.test" } });
+
+const PLAN = { salida: "Mendoza, Mendoza", desde: "2027-03-24", hasta: "2027-03-28", personas: 2 };
+const ALOJ = { id: "ig_Zz9", nombre: "Cabana del Lago", tipo: "alojamiento", localidad: "Merlo", provincia: "San Luis", estado: "quiero",
+  contacto: { wa: "+54 9 2611 234567", mail: "hola@cabana.com" } };
+const HOY = "2026-12-04";
+const ficha = (p, plan = PLAN, cs = []) => F.fichaHTML(p, plan, { cs, hoy: HOY, firma: "Marcelo" });
+const hrefs = (h) => [...h.matchAll(/<a [^>]*href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+const accion = (h, a) => { const m = h.match(new RegExp(`<a [^>]*data-acc="${a}"[^>]*href="([^"]*)"|<a [^>]*href="([^"]*)"[^>]*data-acc="${a}"`)); return m ? (m[1] || m[2]).replace(/&amp;/g, "&") : null; };
+const sinAnidar = (h) => !/<button[^>]*>(?:(?!<\/button>)[\s\S])*<a[\s>]/.test(h);
+
+test("ficha: el reel sale de reelUrl (link o ig_) y no aparece sin ninguno", () => {
+  assert.equal(accion(ficha(ALOJ), "reel"), "https://www.instagram.com/reel/Zz9/");
+  assert.equal(accion(ficha({ ...ALOJ, id: "p1", link: "https://www.instagram.com/p/AbC/" }), "reel"), "https://www.instagram.com/p/AbC/");
+  assert.equal(accion(ficha({ ...ALOJ, id: "p1" }), "reel"), null);
+});
+
+test("ficha: Google Maps y Como llegar (solo con salida en el plan)", () => {
+  const h = ficha(ALOJ);
+  assert.match(accion(h, "maps"), /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Cabana%20del%20Lago%2C%20Merlo%2C%20San%20Luis%2C%20Argentina$/);
+  const d = accion(h, "llegar");
+  assert.match(d, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&origin=Mendoza%2C%20Mendoza%2C%20Argentina&destination=Cabana/);
+  const sin = ficha(ALOJ, { ...PLAN, salida: "" });
+  assert.equal(accion(sin, "llegar"), null);
+  assert.match(sin, /cargá tu salida en Planear/);
+});
+
+test("ficha: Booking y Airbnb solo si es alojamiento y con las fechas del plan", () => {
+  const h = ficha(ALOJ);
+  const b = decodeURIComponent(accion(h, "booking").replace(/^\/ir\?u=/, ""));
+  assert.match(b, /^https:\/\/www\.booking\.com\/searchresults/);
+  assert.match(b, /checkin=2027-03-24&checkout=2027-03-28/);
+  assert.ok(accion(h, "booking").startsWith("/ir?u="), "pasa por /ir en el sitio publicado");
+  assert.match(decodeURIComponent(accion(h, "airbnb")), /airbnb\.com\.ar.*checkin=2027-03-24/);
+  const sf = ficha(ALOJ, { ...PLAN, desde: "", hasta: "" });
+  assert.equal(accion(sf, "booking"), null);
+  assert.equal(accion(sf, "airbnb"), null);
+  assert.match(sf, /Elegí fechas en Planear/);
+  const comida = ficha({ ...ALOJ, tipo: "comida" });
+  assert.equal(accion(comida, "booking"), null);
+  assert.doesNotMatch(comida, /Elegí fechas en Planear para reservar/);
+});
+
+test("ficha: wa.me y mailto son exactamente los de armarConsulta", () => {
+  const c = F.armarConsulta(ALOJ, PLAN, "Marcelo");
+  const h = ficha(ALOJ);
+  assert.equal(accion(h, "wa"), c.wa);
+  assert.equal(accion(h, "mail"), c.mail);
+  assert.match(c.wa, /^https:\/\/wa\.me\/5492611234567\?text=/);
+  assert.match(c.mail, /^mailto:hola@cabana\.com\?subject=/);
+});
+
+test("ficha: Gmail web con encodeURIComponent y Copiar mensaje con el texto de armarConsulta", () => {
+  const c = F.armarConsulta(ALOJ, PLAN, "Marcelo"), h = ficha(ALOJ);
+  assert.equal(accion(h, "gmail"), `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent("hola@cabana.com")}&su=${encodeURIComponent(c.asunto)}&body=${encodeURIComponent(c.texto)}`);
+  const m = h.match(/<button[^>]*data-acc="copiar"[^>]*data-txt="([^"]*)"/);
+  assert.ok(m, "hay boton Copiar mensaje");
+  assert.equal(m[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), c.texto);
+});
+
+test("ficha: sin contacto no hay wa.me ni mailto, y dice que falta", () => {
+  const h = ficha({ ...ALOJ, contacto: undefined });
+  assert.equal(accion(h, "wa"), null);
+  assert.equal(accion(h, "mail"), null);
+  assert.equal(accion(h, "gmail"), null);
+  assert.doesNotMatch(h, /wa\.me|mailto:/);
+  assert.match(h, /Falta el WhatsApp|Falta el mail/);
+  const solo = ficha({ ...ALOJ, contacto: { mail: "hola@cabana.com" } });
+  assert.equal(accion(solo, "wa"), null);
+  assert.ok(accion(solo, "mail"));
+});
+
+test("ficha: sin fechas no hay consulta y se avisa", () => {
+  const h = ficha(ALOJ, { ...PLAN, desde: "" });
+  assert.equal(accion(h, "wa"), null);
+  assert.equal(accion(h, "mail"), null);
+  assert.match(h, /Elegí fechas en Planear/);
+});
+
+test("ficha: tope diario y una consulta por negocio ocultan el boton y lo explican", () => {
+  const diez = Array.from({ length: 10 }, (_, i) => ({ lugar: "otro" + i, fecha: HOY, estado: "enviada" }));
+  const t = ficha(ALOJ, PLAN, diez);
+  assert.equal(accion(t, "wa"), null);
+  assert.match(t, /10 consultas por día/);
+  const y = ficha(ALOJ, PLAN, [{ lugar: "ig_Zz9", fecha: HOY, estado: "enviada" }]);
+  assert.equal(accion(y, "mail"), null);
+  assert.match(y, /Ya consultaste/);
+});
+
+test("ficha: javascript: no genera enlace; el nombre va escapado; nunca <a> dentro de <button>", () => {
+  const mal = { id: "p1", nombre: '<img src=x onerror=alert(1)>"', tipo: "alojamiento", link: "javascript:alert(1)",
+    contacto: { wa: "javascript:alert(1)", mail: "x@y.com\"><script>" } };
+  const h = ficha(mal);
+  assert.doesNotMatch(h, /javascript:/i);
+  assert.doesNotMatch(h, /<img|<script/);
+  assert.match(h, /&lt;img/);
+  assert.equal(accion(h, "reel"), null);
+  assert.ok(sinAnidar(h));
+  assert.ok(sinAnidar(ficha(ALOJ)));
+  assert.ok(hrefs(ficha(ALOJ)).every((u) => /^(https:\/\/|\/ir\?u=|mailto:)/.test(u)), hrefs(ficha(ALOJ)).join("\n"));
+});
+
+test("ficha: Editar es un boton secundario, no un enlace", () => {
+  const h = ficha(ALOJ);
+  assert.match(h, /<button class="btn" id="fichaEditar">Editar<\/button>/);
+});
+
+test("readPlace: guarda mail y WhatsApp validos y descarta los invalidos", () => {
+  valores = { pMail: " hola@cabana.com ", pWa: "+54 (9) 2611-234567" };
+  assert.deepEqual(JSON.parse(JSON.stringify(F.readPlace({ id: "p1" }).contacto)), { mail: "hola@cabana.com", wa: "5492611234567" });
+  valores = { pMail: "no es mail", pWa: "123" };
+  assert.equal(F.readPlace({ id: "p1", contacto: { mail: "viejo@x.com" } }).contacto, undefined);
+  valores = { pMail: "hola@cabana.com", pWa: "abc" };
+  assert.deepEqual(JSON.parse(JSON.stringify(F.readPlace({ id: "p1" }).contacto)), { mail: "hola@cabana.com" });
+  valores = {};
+});
