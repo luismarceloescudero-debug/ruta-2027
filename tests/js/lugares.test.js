@@ -100,3 +100,28 @@ test("paradasHTML: cada parada abre Google Maps con provincia y país, y la noch
   assert.match(h, /query=-37\.50000%2C-66\.10000/);
   assert.doesNotMatch(h, /query=Noche/);
 });
+
+// M1a: «Ver reel» a la vista. Spec: docs/specs/m1a-reel-a-la-vista.md
+const M1 = cargar(["esc", "safeUrl", "reelUrl", "TIPOS", "ESTADOS", "COLOR", "rowHTML"]);
+const sinAnidar = (h) => !/<button[^>]*>(?:(?!<\/button>)[\s\S])*<a[\s>]/.test(h);
+
+test("M1a: reelUrl usa el link por safeUrl y reconstruye ig_<codigo> si falta", () => {
+  assert.equal(M1.reelUrl({ id: "p1", link: "https://www.instagram.com/reel/AbC_1-x/" }), "https://www.instagram.com/reel/AbC_1-x/");
+  assert.equal(M1.reelUrl({ id: "ig_AbC_1-x", link: "" }), "https://www.instagram.com/reel/AbC_1-x/");
+  assert.equal(M1.reelUrl({ id: "ig_AbC", link: "http://instagram.com/reel/AbC/" }), "https://www.instagram.com/reel/AbC/");
+  assert.equal(M1.reelUrl({ id: "p1", link: "" }), "");
+  assert.equal(M1.reelUrl({ id: "p1", link: "javascript:alert(1)" }), "");
+  assert.equal(M1.reelUrl({ id: 'ig_a"><script>', link: "" }), "");
+});
+
+test("M1a: la fila con reel tiene «Ver reel» fuera del <button>, nunca un <a> dentro", () => {
+  const h = M1.rowHTML({ id: "ig_Zz9", nombre: "Cabana", tipo: "tip", estado: "quiero" });
+  assert.ok(sinAnidar(h), h);
+  assert.match(h, /<a [^>]*href="https:\/\/www\.instagram\.com\/reel\/Zz9\/"[^>]*rel="noopener noreferrer"[^>]*>Ver reel<\/a>/);
+  assert.match(h, /<button class="row" data-place="ig_Zz9"/);
+});
+
+test("M1a: sin reel la fila no suma enlace y un link malo no se muestra", () => {
+  assert.doesNotMatch(M1.rowHTML({ id: "p1", nombre: "X", tipo: "tip", estado: "quiero" }), /<a /);
+  assert.doesNotMatch(M1.rowHTML({ id: "p1", nombre: "X", tipo: "tip", estado: "quiero", link: "javascript:alert(1)" }), /<a |javascript/);
+});
