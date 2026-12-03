@@ -573,3 +573,16 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Boton | Chromium, cruce boton/calendario | 26.828 y 19.441 px² → 0; celular igual |
 
   **No verificado:** `tests/e2e/login.mjs` (falta `playwright` de Node en esta PC; lo corre quien lo instale con pedido del dueño). Que el ID real del dueño siga en `IA_USUARIOS` no se pudo ver sin su codigo: si al guardar en la nube ve «no habilitado», agregar su ID (Cuentas › Tus dispositivos) al secreto, o entrar con GitHub.
+
+- 3/12/2026 — **Instagram: segunda carga de colecciones** (export del 30/11, `saved/saved_collections.json`; el zip NO va al repo). Se leyeron las 23 colecciones y se compararon por codigo del reel con los `ig_<codigo>` que ya estaban en D1 (cuenta del dueño, hash `0328ff48…`). Solo las de viaje: Escapadas, Para viajar, Excursiones y Restobar (449 reels). Pelis, Tech Tips, Shopping, Comidas y demas siguen sin importarse (no son del viaje).
+  - Nuevos cargados en D1: **8** (Fray Luis Bar, Hábitat Parque, Rabo de Nubes, Río Soñado, Pozones del Caleufú, El Casco, Arco House, Dorplaya); los que no dicen donde quedan van con `confirmar:true`. No se cargaron 3 que no son de viaje (una receta, un robot aspirador y links de Amazon). Total ahora: 481 `ig_*` (94 «a confirmar»).
+  - Actualizados: **5** cambios de coleccion (3 salieron de «Comidas» y quedaron en «Restobar»; 2 ahora estan tambien en «Restobar»).
+  - **35** reels de D1 ya no estan en esas colecciones del zip (el dueño los saco o los movio): NO se borraron (importar suma y actualiza, no borra).
+  - DeepSeek (`deepseek_markdown_20261130_5e6012.md`, prototipo HTML con Leaflet): no se usa codigo. Datos inventados (URLs de Booking y claves de imagen con forma falsa, un telefono `56955555555`), tipos de cambio fijos y Leaflet contradice el mapa sin librerias de la app. Ideas anotadas: (a) pines de precio sobre el mapa al fijar un alojamiento; (b) interruptor «pagar con tarjeta» con recargo configurable y con fecha (la regla impositiva cambia: decide el dueño, sin el 60 % fijo del prototipo). Lo demas (horas maximas por dia, combustible, calendario, WhatsApp/mail, conversor) ya existe.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Zip leido completo | Python, 206 archivos, texto corregido de latin-1 a UTF-8 | 1.773 items, 449 de viaje |
+  | Comparacion con D1 | codigos del zip contra `ig_*` de D1 | 11 nuevos, 35 sin match, 5 cambios de coleccion |
+  | Carga | `INSERT ... ON CONFLICT DO NOTHING` y `json_set` en D1 | 481 `ig_*`; las 3 colecciones revisadas por consulta |
+  | No verificado | la app mostrando los 8 nuevos en pantalla | pendiente de abrir la app con el codigo del dueño |
