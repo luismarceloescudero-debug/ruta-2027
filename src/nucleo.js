@@ -385,4 +385,34 @@ const c6=v=>(+v).toFixed(6);
 const gpxViaje=v=>{const r=(v&&v.ruta)||{},pts=a=>(Array.isArray(a)?a:[]).filter(ptRuta),ll=p=>`lat="${c6(p.lat)}" lon="${c6(p.lng)}"`,wp=p=>`<wpt ${ll(p)}><name>${xmlEsc(p.lugar)}</name></wpt>`,rt=(n,a)=>a.length?`<rte><name>${xmlEsc(n)}</name>${a.map(p=>`<rtept ${ll(p)}><name>${xmlEsc(p.lugar)}</name></rtept>`).join("")}</rte>`:"",ida=pts(r.ida),vta=pts(r.vuelta),vis=new Set(ida.map(ll)),extra=vta.filter(p=>!vis.has(ll(p))&&vis.add(ll(p))),nom=(v&&v.nombre)||"Viaje";return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ruta 2027" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${xmlEsc(nom)}</name></metadata>${[...ida,...extra].map(wp).join("")}${rt(nom+" (ida)",ida)}${rt(nom+" (vuelta)",vta)}</gpx>\n`;};
 const urlTramo=ps=>{const a=(Array.isArray(ps)?ps:[]).filter(ptRuta).map(p=>(+c6(p.lat))+","+(+c6(p.lng))),out=[];for(let i=0;i<a.length-1;i+=4){const t=a.slice(i,i+5),w=t.slice(1,-1);out.push("https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent(t[0])+"&destination="+encodeURIComponent(t[t.length-1])+(w.length?"&waypoints="+encodeURIComponent(w.join("|")):"")+"&travelmode=driving&dir_action=navigate");}return out;};
 const nombreArchivoGpx=n=>String(n==null?"":n).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w\s-]/g,"").trim().replace(/\s+/g,"-").toLowerCase()||"viaje";
-if(typeof module!=="undefined")module.exports={xmlEsc,coordOk,ptRuta,c6,gpxViaje,urlTramo,nombreArchivoGpx,leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+// M4c: estaciones de servicio de un extracto unico de OpenStreetMap (datos/estaciones-patagonia.json, ODbL). Puras: sin S, DOM ni red.
+const ESTACIONES_ATRIB="Estaciones según OpenStreetMap (© colaboradores, licencia ODbL): pueden estar cerradas o desactualizadas; revisá antes de confiar.";
+const estLlOk=p=>Array.isArray(p)&&coordOk(p[0],90)&&coordOk(p[1],180);
+function estKmAcum(geom){const g=(Array.isArray(geom)?geom:[]).filter(estLlOk).map(p=>[+p[0],+p[1]]),c=[0];for(let i=1;i<g.length;i++)c.push(c[i-1]+hav(g[i-1],g[i]));return {g,c};}
+function estacionesCerca(geom,estaciones,kmMax){
+  const {g,c}=estKmAcum(geom),lim=kmMax==null?2:+kmMax;
+  if(g.length<2||!Array.isArray(estaciones)||!(lim>=0))return [];
+  const out=[];
+  for(const e of estaciones){
+    if(!estLlOk(e))continue;
+    const la=+e[0],lo=+e[1],k=Math.cos(la*Math.PI/180)*111.195;let mejor=null;
+    for(let i=1;i<g.length;i++){
+      const ax=(g[i-1][1]-lo)*k,ay=(g[i-1][0]-la)*111.195,bx=(g[i][1]-lo)*k,by=(g[i][0]-la)*111.195,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;
+      const t=L>0?Math.min(1,Math.max(0,-(ax*dx+ay*dy)/L)):0,d=Math.hypot(ax+dx*t,ay+dy*t);
+      if(!mejor||d<mejor.d)mejor={d,km:c[i-1]+t*(c[i]-c[i-1])};
+    }
+    if(mejor&&mejor.d<=lim)out.push({lat:la,lng:lo,nombre:String(e[2]==null?"":e[2]),km:Math.round(mejor.km*10)/10,dist:Math.round(mejor.d*100)/100});
+  }
+  return out.sort((a,b)=>a.km-b.km);
+}
+function huecosSinEstacion(geom,cercanas,maxKm){
+  const {g,c}=estKmAcum(geom),tot=c[c.length-1]||0,lim=maxKm==null?250:+maxKm;
+  if(g.length<2||!(tot>0))return [];
+  const marcas=[0,...(Array.isArray(cercanas)?cercanas:[]).map(x=>+(x&&x.km)).filter(v=>isFinite(v)&&v>0&&v<tot).sort((a,b)=>a-b),tot],out=[];
+  for(let i=1;i<marcas.length;i++){
+    const a=marcas[i-1],b=marcas[i];
+    if(b-a>lim)out.push({kmDesde:Math.round(a*10)/10,kmHasta:Math.round(b*10)/10,km:Math.round((b-a)*10)/10,desde:puntoEnFrac(g,a/tot),hasta:puntoEnFrac(g,b/tot)});
+  }
+  return out;
+}
+if(typeof module!=="undefined")module.exports={estacionesCerca,huecosSinEstacion,ESTACIONES_ATRIB,estLlOk,estKmAcum,xmlEsc,coordOk,ptRuta,c6,gpxViaje,urlTramo,nombreArchivoGpx,leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
