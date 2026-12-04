@@ -61,6 +61,19 @@ test("huecosSinEstacion: la ruta entera sin estaciones es un hueco; una ruta cor
   assert.deepEqual(huecosSinEstacion(null, [], 250), []);
 });
 
+test("un punto [0,0] colado en la geometria se ignora y un maxKm invalido usa 250", () => {
+  const sucia = [[-33, -68], [0, 0], [-37, -68], [-41, -68]];
+  assert.deepEqual(estacionesCerca(sucia, [E[1]], 2).map(x => x.nombre), ["B justo en la ruta"]);
+  assert.equal(huecosSinEstacion(sucia, [], "abc").length, 1);
+  assert.deepEqual(huecosSinEstacion(geom, [], NaN).length, 1);
+});
+
+test("la geometria es de UNA direccion: la vuelta se calcula con su propia geometria", () => {
+  const vuelta = [...geom].reverse();
+  const ida = estacionesCerca(geom, E, 2), vta = estacionesCerca(vuelta, E, 2);
+  assert.ok(Math.abs(ida[0].km + vta[vta.length - 1].km - 890) < 12, "A: km de ida + km de vuelta ~ largo total");
+});
+
 test("la atribucion de OpenStreetMap existe y dice que hay que revisar", () => {
   assert.match(ESTACIONES_ATRIB, /OpenStreetMap/);
   assert.match(ESTACIONES_ATRIB, /revis/i);

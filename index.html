@@ -1247,7 +1247,7 @@ const urlTramo=ps=>{const a=(Array.isArray(ps)?ps:[]).filter(ptRuta).map(p=>(+c6
 const nombreArchivoGpx=n=>String(n==null?"":n).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w\s-]/g,"").trim().replace(/\s+/g,"-").toLowerCase()||"viaje";
 // M4c: estaciones de servicio de un extracto unico de OpenStreetMap (datos/estaciones-patagonia.json, ODbL). Puras: sin S, DOM ni red.
 const ESTACIONES_ATRIB="Estaciones según OpenStreetMap (© colaboradores, licencia ODbL): pueden estar cerradas o desactualizadas; revisá antes de confiar.";
-const estLlOk=p=>Array.isArray(p)&&coordOk(p[0],90)&&coordOk(p[1],180);
+const estLlOk=p=>Array.isArray(p)&&coordOk(p[0],90)&&coordOk(p[1],180)&&!(+p[0]===0&&+p[1]===0);
 function estKmAcum(geom){const g=(Array.isArray(geom)?geom:[]).filter(estLlOk).map(p=>[+p[0],+p[1]]),c=[0];for(let i=1;i<g.length;i++)c.push(c[i-1]+hav(g[i-1],g[i]));return {g,c};}
 function estacionesCerca(geom,estaciones,kmMax){
   const {g,c}=estKmAcum(geom),lim=kmMax==null?2:+kmMax;
@@ -1266,7 +1266,7 @@ function estacionesCerca(geom,estaciones,kmMax){
   return out.sort((a,b)=>a.km-b.km);
 }
 function huecosSinEstacion(geom,cercanas,maxKm){
-  const {g,c}=estKmAcum(geom),tot=c[c.length-1]||0,lim=maxKm==null?250:+maxKm;
+  const {g,c}=estKmAcum(geom),tot=c[c.length-1]||0,lim=isFinite(+maxKm)&&maxKm!==null&&+maxKm>0?+maxKm:250;
   if(g.length<2||!(tot>0))return [];
   const marcas=[0,...(Array.isArray(cercanas)?cercanas:[]).map(x=>+(x&&x.km)).filter(v=>isFinite(v)&&v>0&&v<tot).sort((a,b)=>a-b),tot],out=[];
   for(let i=1;i<marcas.length;i++){

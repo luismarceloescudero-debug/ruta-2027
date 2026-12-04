@@ -12,6 +12,7 @@ Origen: `docs/specs/arreglos-4-12-plan.md` (Fase 4, parte c) y `docs/specs/ciclo
 ## Cuentas puras (`src/nucleo.js`)
 - `estacionesCerca(geom, estaciones, kmMax=2)`: de las estaciones `[lat,lng,nombre]`, las que están a ≤ `kmMax` km de la polilínea `geom` (`[[lat,lng],...]`), con `{lat,lng,nombre,km (posición a lo largo de la ruta),dist (km al camino)}` ordenadas por `km`. Entradas inválidas (NaN, sin coordenadas) se ignoran.
 - `huecosSinEstacion(geom, cercanas, maxKm=250)`: tramos consecutivos (incluidos el inicio y el final de la ruta) más largos que `maxKm` sin estación: `{kmDesde,kmHasta,km,desde:[lat,lng],hasta:[lat,lng]}`.
+- La `geom` es de **una** dirección (ida o vuelta por separado): una estación recibe un solo `km`, el de su punto más cercano. Un punto `[0,0]` en `geom` se descarta.
 - `ESTACIONES_ATRIB`: leyenda de atribución.
 
 ## Criterio de éxito (medible)
