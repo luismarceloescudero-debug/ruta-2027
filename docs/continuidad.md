@@ -788,3 +788,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Los tests pueden fallar | cambiar a mano `1,25` por `1,3` en `ruta()` | 2 tests en rojo; se restauro |
   | Suite | `node --test "tests/js/*.test.js"`; `armar.js --check` | 529 pass, 0 fail; coincide |
   | No hecho | revision con agente (cambio de 1 linea de produccion + tests); no hay cambio visible salvo la nota de ruta en la ficha | — |
+
+- 4/12/2026 (noche) — **M4a en curso (rama `fase/m4a-mapa`): mapa propio con Leaflet 1.9.4.** `vendor/leaflet/` (copia fija de npm, `--ignore-scripts`, BSD-2-Clause, ver `ORIGEN.txt`); en `index.html` el bloque «M4a» (`lfCargar`, `lfDibujar`, `lfMontar`): ida llena amarilla, vuelta punteada celeste, paradas, alojamientos, estaciones de OSM (`datos/estaciones-patagonia.json`) y tramos de mas de 250 km sin estacion en rojo; si Leaflet no carga queda el iframe de Google. `capasMapa` (puro) en `src/nucleo.js`. Worker: lista cerrada `MAPA_ARCHIVOS` en `worker/sitio.js` (cambia la huella: el job `worker` de `publicar.yml` redeploya al mergear). La CSP no se abrio: las teselas pasan por `img-src https:` y el script es del propio sitio. `publicar.yml` sube `vendor/leaflet` y `datos/`; `verificar.json` suma 6 chequeos.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Unitarios | `node --test "tests/js/*.test.js"` | 541 pass, 0 fail (nuevos: `mapa-capas`, `mapa-vista`, `mapa-worker`) |
+  | Clic real | `python tests/e2e/mapa.py` (390 y 1366) | fallos=0; el e2e encontro un bug (tramos rojos no se dibujaban con solo paradas), arreglado |
+  | Pendiente | `botones.py` celular y compu, revision `code-reviewer` y `security-auditor`, CI, merge, redeploy, `verificar_vivo`, ver el mapa con OSRM y teselas reales en vivo | no verificado todavia |
+  - **No rehacer:** las estaciones «cerca de la ruta» se calculan sobre la linea de las paradas hasta que llega la geometria de OSRM (se pide una vez por variante); con OSRM real da mejor.
