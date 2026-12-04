@@ -2,7 +2,7 @@
 """Verifica un sitio EN VIVO contra una lista de chequeos (JSON) y deja evidencia. Solo libreria estandar.
 Uso: python tools/verificar_vivo.py verificar.json [--evidencia evidencia]
 Cada chequeo: {"nombre", "ruta", "metodo"?, "estado"?, "sin_redirigir"? (true: no sigue redirecciones; el estado es el del 302), "tipo_contiene"?, "cuerpo_contiene"?,
-               "cabecera_contiene": {"nombre-cabecera": "texto"}, "json_igual": {"campo": "valor"}}
+               "cabecera_contiene": {"nombre-cabecera": "texto"}, "cabecera_no_contiene": {"nombre-cabecera": "texto"}, "json_igual": {"campo": "valor"}}
 Un valor "@sha256:ruta/al/archivo" se reemplaza por el sha256 (hex) de ese archivo con saltos LF; con un comodin
 ("@sha256:worker/*.js") es la huella de todos esos archivos juntos (tools/huella_worker.py), asi la CI detecta un Worker
 desplegado con codigo viejo. Sale con codigo 1 si algo falla.
@@ -68,6 +68,9 @@ def verificar(base, ch):
     for nombre, esperado in (ch.get("cabecera_contiene") or {}).items():
         if esperado not in cab.get(nombre.lower(), ""):
             fallas.append(f"cabecera {nombre} no contiene '{esperado}'")
+    for nombre, prohibido in (ch.get("cabecera_no_contiene") or {}).items():
+        if prohibido in cab.get(nombre.lower(), ""):
+            fallas.append(f"cabecera {nombre} contiene '{prohibido}' y no deberia")
     if "json_igual" in ch:
         try:
             j = json.loads(texto)
