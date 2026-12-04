@@ -30,7 +30,8 @@ y `docs/specs/ciclo-objetivo.md` (fila M9 y fila de Seguridad de la tabla de pru
    **web** de Expo (`movil/src/Web.web.tsx`, solo para desarrollo) ya no muestra el sitio en vivo; el APK usa WebView y no cambia.
 3. **`oauth_estados`:** con 500 estados vivos ya no responde 429. Descarta los que vencen primero y deja entrar.
    Antes, 17 redes distintas (30 ingresos por red y por día) bloqueaban el login de todos durante 10 minutos.
-   Ahora, para tirar el ingreso de alguien hay que crear 500 estados en el minuto que tarda en volver de GitHub.
+   Ahora, para tirar el ingreso de alguien hay que crear 500 estados en el minuto que tarda en volver de GitHub (con IPv6
+   cada /64 cuenta como una red, así que es posible pero unas 14 veces más caro que antes; el dueño igual entra con su código).
 4. **El viejo `index.html:1719` (hoy `webBuscar`, camino de Firecrawl dentro de Claude):** los enlaces pasan por `safeUrl()`
    como en el camino del Worker. Antes se guardaba `String(x.url)` crudo (por ejemplo `https://intranet/admin` o con comillas).
 5. **CI:** job «Seguridad (npm audit y Semgrep)» en `tests.yml`. `npm audit --audit-level=high`. Semgrep CE 1.186.0
@@ -55,7 +56,7 @@ otra licencia).
 | E4 | Inyección de instrucciones | **Hecho:** `inyeccion.test.js` (6 casos). Los enlaces del buscador salen del resultado y no del texto; contactos solo del guardado; el veredicto sale de los números; el detalle de la IA se sanea; todo texto va por `esc()`. | — |
 | E5 | Redirecciones y SSRF | **Revisado:** `/ir` con lista cerrada (sin cambios). Todos los `fetch` del Worker van a hosts fijos, menos dos: `ref.js` (lista fija de fuentes oficiales) y el chequeo diario «enlaces» de `salud.js`, que hace `HEAD` a hasta 15 enlaces https que devolvió el **buscador** (no el usuario directamente) en los últimos 3 días. Riesgo bajo (sale de Cloudflare, sin cuerpo). Semgrep vigila desde ahora que ningún `fetch` use datos del pedido, con dos límites: sigue los datos solo dentro de una misma función (Semgrep CE) y reconoce el pedido solo si se llama `req` o `url`, como en todo el Worker. | `data:` en el APK: no verificado en el WebView (no hay APK nuevo en M9). |
 | E6 | CSP y cabeceras | **Hecho** `nosniff` y `frame-ancestors`. `img-src https:` sigue amplio a propósito: lo usan las teselas del mapa; acotarlo a `tile.openstreetmap.org` es una idea abierta de M4a. | Calificación de Mozilla Observatory: **no verificada** (es una web externa; la puede correr el dueño en observatory.mozilla.org). |
-| E7 | Cadena de suministro | **Hecho:** `npm audit` 0 (también en la CI desde ahora). Los 5 workflows tienen `permissions: contents: read`; solo `publicar.yml` suma `id-token: write` y corre solo en `push` a `main`. Las acciones están fijadas por SHA. Los PR desde forks no reciben secretos (regla de GitHub para `pull_request`). Dependabot ya abre PR (el 70 sigue abierto). | **Dueño:** el token de Cloudflare vence el 20/11/2027 (anotarlo en el calendario). El APK lo firma EAS con la keystore guardada en Expo: si se pierde la cuenta de Expo, se pierde la firma. |
+| E7 | Cadena de suministro | **Hecho:** `npm audit` 0 (también en la CI desde ahora). Los 5 workflows tienen `permissions: contents: read`; solo `publicar.yml` suma `id-token: write` y corre en `push` a `main` o a mano (`workflow_dispatch`); el Worker igual exige la ref `main`. Las acciones están fijadas por SHA. Los PR desde forks no reciben secretos (regla de GitHub para `pull_request`). Dependabot ya abre PR (el 70 sigue abierto). | **Dueño:** el token de Cloudflare vence el 20/11/2027 (anotarlo en el calendario). El APK lo firma EAS con la keystore guardada en Expo: si se pierde la cuenta de Expo, se pierde la firma. |
 | E8 | Gasto y abuso | Ver «Peor caso diario» abajo. | **Dueño:** aceptar el número y configurar la alerta de facturación de Cloudflare (si el plan es pago). |
 | E9 | Privacidad en registros | `auditoria` guarda consulta, destino y enlaces 90 días; `salud` 60; `ia_uso` 30 (con el `u`, que es un hash, y la IP solo como hash). Ningún código ni token en claro. `wrangler.toml` no prende `[observability]`. | Pasar estas retenciones a la política de privacidad (M11, documentos para el abogado). |
 | E10 | Respaldos y borrado | Hoy el usuario puede exportar (respaldo JSON) y borrar documento por documento. **No existe** «borrar mi cuenta entera» (todos los documentos, vínculo de GitHub y sesiones). | Pendiente: ruta `DELETE /api/cuenta` con su test. No se hizo en M9 para no abrir un cambio de datos sin spec propio. |
@@ -76,6 +77,14 @@ Solo los códigos de `IA_USUARIOS` (o la sesión de GitHub vinculada a uno de el
 **Lo decide el dueño:** si acepta ese peor caso. No verificado: el precio actual de DeepSeek y cuántos códigos hay en `IA_USUARIOS`.
 
 ## Fuera de M9 (abierto)
+
+De la revisión de `security-auditor` (nada bloqueaba el merge):
+- **Media, ya existía:** `usoHoy` escribe en D1 antes de rechazar; muchos `GET /auth/github/login` podrían gastar las
+  100.000 escrituras diarias del plan gratis de D1. Arreglo: el limitador de pedidos de Workers antes de tocar D1.
+- **Baja:** el tope `auth:` podría agrupar IPv6 por /48 en vez de /64.
+- **Baja:** `pip install semgrep==1.186.0` fija Semgrep pero no sus dependencias; pasar a un archivo con hashes
+  (`--require-hashes`). El job no tiene secretos ni permisos de escritura.
+- **Info:** las respuestas de texto fijo de `sitio.js` («enlace no permitido», «no autorizado») no llevan `nosniff`; no reflejan nada del usuario.
 
 - Filas corruptas de D1 que `datosListar` saltea sin aviso; candidatos de IA duplicados al reintentar; reintento de
   `verificar_vivo.py` ante un timeout suelto (ya reintenta 3 veces).
