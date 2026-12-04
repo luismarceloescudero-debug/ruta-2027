@@ -28,14 +28,21 @@ export function primerJSON(t) {
   return null;
 }
 
-// Cupo diario: solo gasta el que el modelo CONTESTO. Un pedido rechazado por el tope o una falla del modelo (500, 429, sin JSON, timeout)
-// se devuelve: sin esto los reintentos de la app gastaban el cupo y el contador llegaba a 44 de 30 (reporte del dueño, punto 4).
-const devolverUso = (env, u) => env.DB.prepare("UPDATE ia_uso SET n = MAX(n - 1, 0) WHERE u = ? AND dia = ?").bind(u, new Date().toISOString().slice(0, 10)).run().catch(() => {});
+// Cupo diario: gasta el que el modelo PROCESO. Se devuelve el pedido rechazado por el tope y el que el proveedor rechazo sin generar
+// (429, sin saldo, error 5xx) o una excepcion nuestra. NO se devuelve el timeout ni el JSON roto: ahi el modelo ya gasto tokens que se pagan.
+// Sin esto los reintentos de la app gastaban el cupo y el contador llegaba a 44 de 30 (reporte del dueño, punto 4).
+const NO_COBRA = ["ia_error", "rate_limited", "ia_sin_saldo", "sin_imagenes"];
+const devolverUso = (env, u, dia) => env.DB.prepare("UPDATE ia_uso SET n = MAX(n - 1, 0) WHERE u = ? AND dia = ?").bind(u, dia).run().catch(() => {});
 
 export async function apiIA(req, env, u) {
-  const est = { cobrado: false };
-  const r = await apiIA0(req, env, u, est);
-  if (est.cobrado && r.status !== 200) await devolverUso(env, u);
+  const est = { cobrado: false, dia: new Date().toISOString().slice(0, 10) }; // el dia del cobro: si cruza medianoche UTC se devuelve al mismo dia
+  let r;
+  try { r = await apiIA0(req, env, u, est); }
+  catch (e) { if (est.cobrado) await devolverUso(env, u, est.dia); throw e; }
+  if (est.cobrado && r.status !== 200) {
+    const j = await r.clone().json().catch(() => ({}));
+    if (NO_COBRA.includes(j && j.code)) await devolverUso(env, u, est.dia);
+  }
   return r;
 }
 
@@ -51,7 +58,7 @@ async function apiIA0(req, env, u, est) {
   const usaAI = !!env.AI && !usaClaude && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
   const visionDS = imgs.length > 0 && !usaClaude && !usaAI && !!env.DEEPSEEK_API_KEY;
   if (imgs.length && !usaClaude && !usaAI && !visionDS) return resp({ code: "sin_imagenes" }, 422);
-  if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) { await devolverUso(env, u); return topeResp("ia", tope(env.IA_TOPE_DIA, TOPE_DIA)); }
+  if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) { await devolverUso(env, u, est.dia); return topeResp("ia", tope(env.IA_TOPE_DIA, TOPE_DIA)); }
   est.cobrado = true;
   let r, leer;
   const signal = AbortSignal.timeout(ESPERA_IA);
