@@ -15,8 +15,7 @@ de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» q
 | 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | hecho en PR de la rama `fix/armar-cupo` (ver «4/12 punto 4»): causa medida, tests en rojo, e2e `reporte.py --caso armar` y `armar_lento` |
 | 5 | Sale «Llegaste al tope de consultas de hoy. Probá mañana.» Sospecha sin comprobar: las busquedas automaticas de «Para tus fechas» gastan el cupo; el mensaje debe decir cual tope es y cuando se renueva | hecho en PR 104 (tope de IA 30/dia; el mensaje ya dice cual y cuando) |
 
-**Despues, en este orden:** pruebas con los lugares reales (solo lectura), `botones.py` y las filas de Planear; luego
-M4c → M3 reducida → M7 → M4a (mapa, recomendar Leaflet) → M5 → M9 → M10 → M12.
+**Estado al 4/12 (tarde, orquestador):** pruebas con lugares de forma real, `botones.py` y filas de Planear = **hechos** (PR 107); M4c = **hecha** (PR 107 y 108; solo datos y cuentas, sin pantalla). **Sigue, en este orden:** M3 reducida (renombrar «Actualizar precios» a «Buscar precios en internet» con la ayuda del plan Fase 3, y enlazar «Para tus fechas» con la ficha; toca `index.html`) → M7 (14 ROJO de `docs/auditoria/mapa-cifras.md`: tests de la cifra que se ve) → M4a (mapa Leaflet 1.9.4 en `vendor/`, CSP en `worker/sitio.js`, redeploy y huella ANTES del merge; usa `estacionesCerca` y `huecosSinEstacion`) → M5 → M9 → M10 (**BLOQUEADO POR EL DUEÑO**: necesita sus viajes reales) → M12. Motivo del corte: contexto al 54 % y uso semanal al 74 % (regla: pasar a modo mixto/gratis).
 
 **Esperan al dueño:** probar el APK del 3/12 (ver reel, ficha, Iniciar viaje, GPX); ficha de Playwright (M0b); regla del
 recargo de tarjeta; cual ID de D1 queda. **PC:** worktree trabado `agent-a7c269a098a406b2c` a la Papelera.
