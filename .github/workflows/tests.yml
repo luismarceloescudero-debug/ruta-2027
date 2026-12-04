@@ -45,7 +45,9 @@ jobs:
       - name: Semgrep CE (version fija)
         run: python3 -m pip install --user "semgrep==${SEMGREP}"
       - name: Las reglas detectan sus casos de prueba
-        run: semgrep scan --test --metrics=off --disable-version-check --config .semgrep/reglas.yml .semgrep/pruebas
+        run: |
+          semgrep scan --json --metrics=off --disable-version-check --config .semgrep/reglas.yml .semgrep/pruebas > "$RUNNER_TEMP/casos.json"
+          python3 tools/semgrep_casos.py "$RUNNER_TEMP/casos.json" .semgrep/pruebas
       - name: Semgrep sobre el Worker, el nucleo y el script de index.html (0 hallazgos)
         run: |
           node -e 'const s=require("fs").readFileSync("index.html","utf8");const m=[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);process.stdout.write(m.join(";"))' > "$RUNNER_TEMP/app.js"
