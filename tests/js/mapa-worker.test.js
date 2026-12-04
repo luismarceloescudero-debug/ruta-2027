@@ -9,8 +9,8 @@ const { pathToFileURL } = require("node:url");
 const raiz = path.join(__dirname, "..", "..");
 const cargar = () => import(pathToFileURL(path.join(raiz, "worker", "worker.js")));
 const cargarW = () => cargar().then((m) => m.default);
-const listar = (d) => fs.readdirSync(path.join(raiz, d), { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
-  .map((e) => path.relative(raiz, path.join(e.parentPath || e.path, e.name)).split(path.sep).join("/"));
+const listar = (d) => fs.readdirSync(path.join(raiz, d), { withFileTypes: true })
+  .flatMap((e) => (e.isDirectory() ? listar(d + "/" + e.name) : [d + "/" + e.name]));
 
 test("estaticoValido acepta exactamente los archivos de vendor/leaflet y el extracto de estaciones", async () => {
   const { estaticoValido } = await cargar();
