@@ -428,6 +428,14 @@ test("tope IA: la busqueda automatica de precios nunca gasta cupo de IA (solo «
   await run(ctx, "recRefrescar(__dest,{forzar:true})");
   assert.ok(ctx.__llamadas.some((c) => c.url.endsWith("/api/ia")), "el boton «Actualizar precios» si puede usar la IA");
 });
+test("tope IA: la busqueda automatica que no encuentra precio no muestra el aviso «No encontré precios»", async () => {
+  const { ctx } = conRed(LUJAN(), web([]));
+  run(ctx, "S.plan.ops=[{titulo:'t',destino:'d',fechas:'f',resumen:'r',moneda:'ARS',total:1,entra:true,lugares:[],costos:[],alojamientos:[],ruta:{ida:[],vuelta:[]},_t:0},null,null]");
+  await run(ctx, "recAuto(__dest)");
+  assert.equal(run(ctx, "S.rec.msg"), "");
+  await run(ctx, "recRefrescar(__dest,{forzar:true})");
+  assert.match(run(ctx, "S.rec.msg"), /No encontré/, "el boton manual si avisa");
+});
 test("15o/15i. el tope de 12 por dia cuenta web + IA juntas", async () => {
   const { ctx } = conRed(LUJAN(), redIA({ monto: 82500, moneda: "ARS", dominio: "hotelx.com.ar" }));
   run(ctx, "S.rec.uso={d:hoyISO(),n:11}");
