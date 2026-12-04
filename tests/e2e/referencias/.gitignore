@@ -1,0 +1,3 @@
+# El .gitignore de la raiz ignora *.png (para que no se llene de capturas).
+# Estas 20 SON parte del repo: son la referencia contra la que compara la regresion visual.
+!*.png
