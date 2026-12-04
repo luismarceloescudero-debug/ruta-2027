@@ -760,3 +760,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Recorrido | `python tests/e2e/botones.py --solo celular` y `--solo compu` (cada uno entero, sin tocar archivos mientras corre) | celular 416 clics y compu 724 clics, SIN FALLAS (los dos). Una corrida mientras yo regeneraba `index.html` dio falsos cortes: no tocar archivos durante la corrida |
   | No hecho | revision con agentes (PR solo de tests; el rojo con el clic roto prueba que detectan) | — |
 
+- 4/12/2026 (tarde) — **M4c hecha: estaciones de servicio (OSM) y huecos de mas de 250 km** (`docs/specs/m4c-estaciones.md`). `datos/estaciones-patagonia.json` (1646 estaciones, 50 KB, UNA consulta a Overpass el 4/12/2026, ODbL con atribucion) y cuentas puras `estacionesCerca` / `huecosSinEstacion` / `ESTACIONES_ATRIB` en `src/nucleo.js`. **Todavia no se ven en pantalla**: las usa M4a (mapa). La `geom` es de una sola direccion. Las estaciones del extracto pueden estar cerradas: la leyenda dice «revisá antes de confiar».
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes del codigo | `tests/js/estaciones.test.js` sin las funciones | 8 de 8 en rojo |
+  | Suite | `node --test "tests/js/*.test.js"` | 513 pass, 0 fail; `node tools/armar.js --check` ok |
+  | Revision (1 agente `code-reviewer`) | cuentas, bordes, rendimiento (1646 x 1000 puntos = 106 ms) | 4 hallazgos (0,0 en geom, maxKm invalido, ida y vuelta, cobertura): arreglados o documentados |
+  | No verificado | que el extracto cubra todo el corredor; nada visual (no hay cambio visible) | — |
+
