@@ -13,12 +13,13 @@ import os
 import sys
 
 # (auditoria de Lighthouse, como se llama en el resumen, unidad)
+# El peso de index.html no esta aca: la auditoria `resource-summary:document:size` no existe en el
+# informe (solo `resource-summary` con details.items), asi que se mide en tests/js/peso.test.js.
 METRICAS = [
     ("largest-contentful-paint", "LCP", "ms"),
     ("first-contentful-paint", "FCP", "ms"),
     ("total-blocking-time", "TBT", "ms"),
     ("cumulative-layout-shift", "CLS", ""),
-    ("resource-summary:document:size", "Peso del documento", "B"),
 ]
 
 
@@ -57,7 +58,10 @@ def main(carpeta):
                 celdas.append(f"{valor:.3f}")
         print(f"| {i} | " + " | ".join(celdas) + " |")
     print()
-    print("Umbrales y decision en `docs/specs/lighthouse-ci.md`.")
+    print()
+    print("La primera corrida es siempre la mas lenta (Chrome arranca de cero): por eso son 5 y "
+          "la asercion usa la mediana. Peso de `index.html`: `tests/js/peso.test.js`. "
+          "Umbrales y decision en `docs/specs/lighthouse-ci.md`.")
     return 0
 
 
