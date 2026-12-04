@@ -10,8 +10,8 @@ from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OSRM_JSON = os.environ.get("OSRM_JSON", "/tmp/prev/osrm.json")
-CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
+OSRM_JSON = os.environ.get("OSRM_JSON", os.path.join(os.path.dirname(__file__), "fixtures", "osrm.json"))  # respuestas reales guardadas en el repo
+CHROME = os.environ.get("CHROME")  # si no hay, el Chromium de Playwright (igual que acciones.py)
 VPS = {"celular": {"width": 390, "height": 844}, "compu": {"width": 1440, "height": 900}}
 MALOS = ["undefined", "NaN", "null", "Infinity", "[object", "Noche de paso (cerca"]
 
@@ -176,6 +176,8 @@ class Ctx:
         self.ctx.route("https://nominatim.openstreetmap.org/**", self.h_nom)
         self.ctx.route("https://maps.google.com/**", lambda r: r.fulfill(status=200, body="<body></body>", headers={"content-type": "text/html"}))
         self.ctx.route(re.compile(rf"http://127\.0\.0\.1:{port}/api/.*"), self.h_api)
+        # el servidor de prueba no es el Worker: /auth/sesion devolveria 404 y ensuciaria la consola; se simula «sin sesion»
+        self.ctx.route(re.compile(rf"http://127\.0\.0\.1:{port}/auth/.*"), lambda r: r.fulfill(status=200, headers={"content-type": "application/json"}, body='{"ok":false}'))
         # tipografías de Google: respuesta vacía (sin red no cargan; la app usa su tipografía de respaldo)
         self.ctx.route(re.compile(r"https://fonts\.(googleapis|gstatic)\.com/.*"), lambda r: r.fulfill(status=200, body="", headers={"content-type": "text/css"}))
         self.pg = self.ctx.new_page()
@@ -675,6 +677,7 @@ def esc_recarga(b, port, vp):
 
 
 def leer_md(md):
+    md = md.replace(chr(13) + chr(10), chr(10))  # el portapapeles de Windows devuelve CRLF
     ops = []
     for blk in re.split(r"\n## ", md)[1:]:
         if blk.startswith("Resultados de búsqueda") or blk.startswith("Datos del viaje"):
@@ -714,6 +717,8 @@ def esc_botones(b, port, vp):
     ops = leer_md(md)
     if len(ops) != 3:
         falla("exportar", f"el texto copiado tiene {len(ops)} opciones (esperaba 3)", T.etiqueta, T.trail, "alta")
+    if os.environ.get("DEPURAR"):
+        print("MD:", md[:1800], flush=True)
     for i, o in enumerate(ops[:3]):
         if o["total"] != num(cards[i]):
             falla("exportar-total", f"opción {i}: el texto exportado dice total {o['total']} y la tarjeta {cards[i]}", T.etiqueta, T.trail, "alta")
@@ -946,7 +951,7 @@ def esc_ia(b, port, vp):
             if modo in ("429", "tope"):
                 if "Buscando servicios" in body:
                     falla("ver-estaciones", "queda «Buscando servicios en ruta…» colgado", T.etiqueta, T.trail, "alta")
-                if not any(t in body for t in ("ocupado", "No pude traer", "tope de consultas")):
+                if not any(t in body for t in ("ocupad", "No pude traer", "tope de consultas")):
                     falla("ver-estaciones", f"sin aviso cuando la IA falla ({modo}): «{s['status']}»", T.etiqueta, T.trail)
                 elif modo == "tope" and "tope" not in body.lower():
                     falla("ver-estaciones-aviso", "con tope diario el aviso es genérico («No pude traer los servicios en ruta»), no dice que llegó al tope", T.etiqueta, T.trail, "baja")
@@ -976,6 +981,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", action="store_true", help="no acelerar la espera de 1,1 s entre consultas de nombres")
     ap.add_argument("--solo", choices=list(VPS))
+    ap.add_argument("--paso", help="corre solo el escenario con ese nombre (botones, ia, niveles...)")
     ap.add_argument("--rapido", action="store_true", help="omite recarga y modo con IA (más corto)")
     a = ap.parse_args()
     port = puerto_libre()
@@ -984,7 +990,7 @@ def main():
     t0 = time.time()
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+            b = p.chromium.launch(args=["--no-sandbox"], **({"executable_path": CHROME} if CHROME else {"channel": "chromium"}))
             for vp in ([a.solo] if a.solo else list(VPS)):
                 print(f"== {vp} ==", flush=True)
                 pasos = [("combinaciones", lambda: esc_combinaciones(b, port, vp, a.real)),
@@ -999,6 +1005,8 @@ def main():
                               ("ars-aprox", lambda: esc_combinaciones(b, port, vp, a.real, plan_prueba("ARS", "aprox", 2, 1100000), " ARS aprox 1.1M", True)),
                               ("ars-max-justo", lambda: esc_combinaciones(b, port, vp, a.real, plan_prueba("ARS", "max", 2, 1350000), " ARS max 1.35M", True))]
                 for nom, f in pasos:
+                    if a.paso and a.paso != nom:
+                        continue
                     t1 = time.time()
                     try:
                         f()

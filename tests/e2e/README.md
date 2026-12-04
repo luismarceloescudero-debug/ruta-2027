@@ -5,7 +5,7 @@
 - Sirve el repo con `python3 -m http.server` en un puerto libre y abre `index.html` en Chrome (`/usr/bin/google-chrome`,
   o `CHROME=...`). No modifica la app.
 - Sin red real: OSRM, Nominatim, maps.google.com, tipografías y `/api/*` se simulan con `context.route`.
-  OSRM usa `/tmp/prev/osrm.json` (respuestas reales Mendoza a Villa Traful, `OSRM_JSON=...` para otra ruta). Para otros
+  OSRM usa `tests/e2e/fixtures/osrm.json` (respuestas reales Mendoza a Villa Traful, se regenera con `fixtures/generar_osrm.py`, `OSRM_JSON=...` para otra ruta). Para otros
   pares de pasos u otras rutas se escala la respuesta real más parecida tramo a tramo (aproximación, no ruteo real).
   Nominatim devuelve «Ciudad <lat>».
 - `--real` no acelera la espera de 1,1 s entre consultas de nombres (por defecto se reduce solo ese rango de `setTimeout`).
