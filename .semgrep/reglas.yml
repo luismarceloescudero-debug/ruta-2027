@@ -1,0 +1,49 @@
+# Reglas propias de Ruta 2027 para Semgrep CE (M9). Fijas en el repo: la CI NO baja reglas del registro de Semgrep
+# ni manda nada (--metrics=off). Cada regla tiene su caso en .semgrep/pruebas/ (semgrep --test lo comprueba).
+# El HTML sin esc() y los enlaces sin safeUrl() los cubren los tests de node (esc-vistas, xss, inyeccion, seguridad-m9).
+rules:
+  - id: r27-eval
+    languages: [javascript]
+    severity: ERROR
+    message: Texto ejecutado como codigo (eval, new Function o un string en setTimeout). La CSP lo prohibe y no hace falta.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)
+
+  - id: r27-html-crudo
+    languages: [javascript]
+    severity: ERROR
+    message: HTML armado por fuera del camino revisado (document.write, insertAdjacentHTML u outerHTML). Usar innerHTML con esc().
+    pattern-either:
+      - pattern: document.write(...)
+      - pattern: document.writeln(...)
+      - pattern: $E.insertAdjacentHTML(...)
+      - pattern: $E.outerHTML = $X
+
+  - id: r27-worker-fetch-del-usuario
+    languages: [javascript]
+    severity: ERROR
+    message: El Worker haria fetch a una direccion que sale del pedido del usuario (SSRF). Usar una lista cerrada de hosts.
+    paths:
+      include: ["worker/"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.json()
+      - pattern: $REQ.text()
+      - pattern: $REQ.formData()
+      - pattern: $REQ.headers.get(...)
+      - pattern: $U.searchParams.get(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: fetch($X, ...)
+          - focus-metavariable: $X
+
+  - id: r27-worker-azar-debil
+    languages: [javascript]
+    severity: ERROR
+    message: Math.random no sirve para tokens ni estados. En el Worker usar crypto.getRandomValues.
+    paths:
+      include: ["worker/"]
+    pattern: Math.random()

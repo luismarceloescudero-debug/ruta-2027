@@ -10,11 +10,13 @@ permissions:
 #   Playwright de Python 1.64.1 (navegadores chromium, firefox y webkit)
 #   axe-core 4.14.1 (auditoria de accesibilidad; se instala aparte y se pasa por la variable AXE)
 #   @lhci/cli 0.16.1 (Lighthouse CI; el Chrome lo trae el runner)
+#   Semgrep CE 1.186.0 (18/11/2026; LGPL-2.1; solo las reglas propias de .semgrep/reglas.yml, sin registro ni metricas)
 # Regla del proyecto: nada de versiones con menos de 14 dias (docs/specs/ciclo-objetivo.md §8).
 env:
   PLAYWRIGHT_PY: "1.64.1"
   AXE_CORE: "4.14.1"
   LHCI_CLI: "0.16.1"
+  SEMGREP: "1.186.0"
 
 jobs:
   tests:
@@ -28,6 +30,26 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Tests de JS
         run: node --test "tests/js/*.test.js"
+
+  # --- M9: seguridad. npm audit falla con vulnerabilidades altas o criticas; Semgrep con reglas fijadas en el repo.
+  seguridad:
+    name: Seguridad (npm audit y Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: npm audit (falla con altas o criticas)
+        run: npm audit --audit-level=high
+      - name: Semgrep CE (version fija)
+        run: python3 -m pip install --user "semgrep==${SEMGREP}"
+      - name: Las reglas detectan sus casos de prueba
+        run: semgrep scan --test --metrics=off --disable-version-check --config .semgrep/reglas.yml .semgrep/pruebas
+      - name: Semgrep sobre el Worker, el nucleo y el script de index.html (0 hallazgos)
+        run: |
+          node -e 'const s=require("fs").readFileSync("index.html","utf8");const m=[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);process.stdout.write(m.join(";"))' > "$RUNNER_TEMP/app.js"
+          semgrep scan --error --metrics=off --disable-version-check --config .semgrep/reglas.yml worker src "$RUNNER_TEMP/app.js"
 
   # --- M5: red completa. Todo lo de abajo corre en Linux a proposito (las referencias visuales solo valen ahi).
   e2e-app:
