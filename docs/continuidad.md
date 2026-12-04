@@ -748,3 +748,14 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | No verificado | Worker en vivo (lo redeploya la CI al mergear; mirar `/version`), tiempo real del modelo | ver PR |
 
 - 4/12/2026 (tarde) — **TRASPASO tras el punto 4 (PR 105 mergeado, `verificar_vivo` 20/20, Worker en vivo).** Hechos los 5 puntos del reporte. **Sigue, en otra sesion y en este orden:** `tests/e2e/real.py` con lugares reales (SELECT por el conector de Cloudflare a un archivo gitignored; ids `ig_*`, 481 lugares del codigo a70a0949…; **ojo: no imprimir listas enteras de `docs` en el chat, consultar solo conteos**), arreglar `tests/e2e/botones.py` (falta `/tmp/prev/osrm.json`), e2e de `.result`, `.rc-r` y «Preguntale a tus guardados» (base: `tests/e2e/reporte.py`, que ya tiene `IAFalsa` y `docs=`), luego M4c → M3 reducida → M7 → M4a → M5 → M9 → M10 (BLOQUEADO POR EL DUEÑO) → M12. Motivo del corte: uso semanal al 71 % (regla: >= 60 % pasar a modo mixto/gratis).
+
+- 4/12/2026 (tarde) — **Tarea 1 del orquestador: e2e con lugares de forma real, `botones.py` arreglado.**
+  - `tests/e2e/real.py` (390 y 1366, clic real, GUARDIA activo): 481 lugares con la FORMA medida en D1 por SELECT de solo lectura (962 filas `ig_` = 2 usuarios x 481; 100 % con link de reel, sin contacto ni coordenadas, 34 % sin provincia, 20 % `confirmar`). **Los nombres son inventados**: sacar los reales por el conector habria metido ~200 KB de datos personales en la conversacion; lo que se prueba es la escala y la forma, no los nombres. **No verificado con los nombres reales literales.** Casos: `ficha` (4 filas + «Ver reel» + buscador), `result` (filas de la tarjeta de Planear), `rcr` («Ya reservado en estas fechas») y `ask` («Preguntale a tus guardados», con IA falsa y un id inventado que se descarta).
+  - `botones.py`: ahora usa `tests/e2e/fixtures/osrm.json` (4 respuestas reales del OSRM publico, se regenera con `fixtures/generar_osrm.py`), el Chromium de Playwright (sin `/usr/bin/google-chrome`), lee el portapapeles de Windows (CRLF), acepta el aviso «La IA está ocupada» (cambio del PR 104) y simula `/auth/*` (daba 404 en consola). Nuevo `--paso <nombre>` para correr un solo escenario.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes | `real.py` contra un `index.html` sin los clics en filas | 12 FALLA (se vuelve verde al restaurarlo) |
+  | Clic real | `python tests/e2e/real.py` | fallos 0 en 390 y 1366 |
+  | Recorrido | `python tests/e2e/botones.py` (celular y compu) | ver el PR |
+
