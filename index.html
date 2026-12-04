@@ -297,7 +297,7 @@ details.params summary{cursor:pointer;font-weight:700;min-height:44px;display:fl
 
 .plan-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px}
 .plan-top h2{margin:0;font-size:1.375rem;font-stretch:115%}
-.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0 12px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:8px;margin:16px 0 12px}
 .cmpcard{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;font-size:0.7812rem;color:var(--muted);line-height:1.3;min-width:0}
 .cmpcard b{font-family:Archivo,sans-serif;font-stretch:105%;font-size:0.9375rem;color:var(--ink);overflow-wrap:anywhere}
 .cmpcard .lvl{font-weight:700;color:var(--ink);font-size:0.8438rem}
@@ -430,6 +430,8 @@ dialog{border-radius:20px}
 /* Texto largo (códigos, IDs, enlaces) nunca ensancha la página */
 html,body{overflow-x:clip}
 .card,.card p,.card li,.hint,.card h2,.card h3{overflow-wrap:anywhere;min-width:0}
+/* Cifras: nunca se parten por la mitad (el «10» con el 1 sobre el 0); si no entran, la grilla reacomoda columnas */
+.kpis b,.cmpcard b,.cmpsel b,.stats b,.costs td,.badge,.pill,.pchip span,.day,.chip b,.why b{overflow-wrap:normal;word-break:normal;hyphens:none;font-variant-numeric:tabular-nums}
 .idlargo{display:block;margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--paper);color:var(--ink);font:0.8125rem/1.4 ui-monospace,Consolas,monospace;word-break:break-all;user-select:all}
 .costs tr.adj td{color:var(--ruta)}
 .mchips{flex-wrap:wrap;overflow-x:visible}
