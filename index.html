@@ -1621,7 +1621,7 @@ async function recBuscarUno(d,o){
     items=(r.resultados||[]).map(x=>({url:safeUrl(x&&x.url),title:recTxt(x&&x.titulo).slice(0,120),desc:recTxt(x&&x.resumen).slice(0,300)})).filter(x=>x.url);
   }catch(e){return {err:e&&e.code||"network"};}
   let hit=recExtraer(items,d.pais);
-  if(!hit&&items.length&&!(o&&o.sinIA)){ // la busqueda automatica nunca gasta cupo de IA: solo «Actualizar precios»
+  if(!hit&&items.length&&!(o&&o.sinIA)){ // la busqueda automatica nunca gasta cupo de IA: solo «Buscar precios en internet»
     if(recUso()>=REC_TOPE)return {tope:true};
     recGastar();try{hit=await recIAExtraer(items,d);}catch(e){return {err:e&&e.code||"network"};}
   }
@@ -1729,7 +1729,7 @@ function recHTML(R){
   else if(R.sugerido)cuerpo+=`<div class="rc-nada"><b>Monto sugerido: ${mm(R.sugerido.ars)}</b><p class="rc-m">Es lo más barato entre tus destinos (${esc(R.sugerido.nombre)}). Todavía no cargaste un monto.</p><button class="btn" data-rec-monto="${Math.round(R.sugerido.ars)}">Usar este monto</button></div>`;
   cuerpo+=R.destinos.length?`<div class="rc-grid">${R.destinos.map(dest).join("")}</div>`:`<p class="hint">${esc(R.porQue||"Por ahora no hay propuestas.")}</p>`;
   if(R.reservados.length)cuerpo+=`<div class="rc-res"><b>Ya reservado en estas fechas</b>${R.reservados.map(x=>`<button class="rc-r" data-place="${esc(x.id)}">${esc(x.nombre)}${x.localidad?` <small>${esc(x.localidad)}</small>`:""}</button>`).join("")}</div>`;
-  const acc=R.destinos.length?(recPuede()?`<div class="rc-act"><button class="btn ghost" id="recAct"${S.rec.cargando?" disabled":""}>${S.rec.cargando?"Actualizando precios…":"Actualizar precios"}</button><span class="hint" aria-live="polite">${esc(S.rec.msg||"")}</span></div>`:`<p class="hint">Para ver precios publicados recientes creá tu código en Cuentas; mientras tanto se usan los que guardaste.</p>`):"";
+  const acc=R.destinos.length?(recPuede()?`<div class="rc-act"><button class="btn ghost" id="recAct"${S.rec.cargando?" disabled":""}>${S.rec.cargando?"Buscando precios…":"Buscar precios en internet"}</button><span class="hint" aria-live="polite">${esc(S.rec.msg||"")}</span><p class="hint">Busca el precio por noche publicado en la web para estos 3 destinos. No consulta a nadie ni reserva.</p></div>`:`<p class="hint">Para ver precios publicados recientes creá tu código en Cuentas; mientras tanto se usan los que guardaste.</p>`):"";
   return cab+`<p class="sub">Lo que ya guardaste y entra en tus fechas y tu plata.</p>${nota}${cuerpo}${acc}<p class="hint">Son precios publicados que vimos: orientativos, no una cotización. El precio exacto lo ves en el link con tus fechas. Entra solo si entra el máximo del rango; tal vez, si entra lo más probable pero no el máximo.</p></section>`;
 }
 // M2: «Para tus fechas» (y sus botones y busquedas) solo existe cuando ya hay presupuestos armados.
