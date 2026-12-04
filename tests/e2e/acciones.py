@@ -18,7 +18,10 @@ HOST = "ruta.test"
 VPS = {"390": {"width": 390, "height": 844}, "1366": {"width": 1366, "height": 768}}
 
 PLAN = {"salida": "Mendoza, Mendoza", "desde": "2027-03-24", "hasta": "2027-03-28", "monto": "800000", "moneda": "ARS",
-        "modo": "max", "personas": 2, "transporte": "auto", "horas": 7, "nivel": 1, "paises": ["Argentina"], "zonas": [], "excl": []}
+        "modo": "max", "personas": 2, "transporte": "auto", "horas": 7, "nivel": 1, "paises": ["Argentina"], "zonas": [], "excl": [],
+        # M2: «Para tus fechas» (y sus filas) solo aparece con presupuestos armados
+        "ops": [{"titulo": "Opcion", "destino": "Mendoza", "fechas": "24 al 28", "resumen": "r", "moneda": "ARS", "total": 1000, "entra": True,
+                 "lugares": [], "costos": [], "alojamientos": [], "ruta": {"ida": [], "vuelta": []}, "_t": 0}, None, None]}
 A = {"kind": "place", "id": "ig_Aaa111", "nombre": "Cabana del Lago", "localidad": "San Martin de los Andes", "provincia": "Neuquen",
      "region": "Patagonia", "tipo": "alojamiento", "estado": "quiero", "link": "", "precio": "$150.000 la noche",
      "contacto": {"wa": "5492944123456", "mail": "reservas@cabana.com"}}
