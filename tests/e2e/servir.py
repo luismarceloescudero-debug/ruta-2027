@@ -44,8 +44,15 @@ class Comprimido(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(datos)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(datos)
+
+    def end_headers(self):
+        # Sin esto, la segunda y la tercera corrida de Lighthouse reciben 304 y miden una visita
+        # repetida en vez de la primera: daba 2843, 2254 y 1154 ms de LCP en el mismo commit.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
     def log_message(self, formato, *args):  # el run de la CI no necesita una linea por pedido
         pass
