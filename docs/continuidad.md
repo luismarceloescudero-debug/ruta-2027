@@ -857,7 +857,7 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Suite completa | `node --test "tests/js/*.test.js"` | 560 pass, 0 fail, 1 todo |
   | npm audit | local y en la CI | 0 vulnerabilidades |
   | Semgrep | job «Seguridad» | 8 de 8 casos detectados; 0 hallazgos en `worker/`, `src/` y el script de `index.html` (hubo 1 falso positivo, la regla se ajusto) |
-  | Clic real | e2e de la CI (`acciones.py`, `reporte.py`, humo 3 motores, axe, visual, Lighthouse) | verde; `reporte.py --caso armar` («4 llamadas justas») fallo UNA vez y paso al repetir con el mismo codigo: inestable |
+  | Clic real | e2e de la CI (`acciones.py`, `reporte.py`, humo 3 motores, axe, visual, Lighthouse) | verde; `reporte.py --caso armar` («4 llamadas justas») fallaba 3 de 7 corridas por el ORDEN de llegada de 3 llamadas en paralelo (no por M9): el 429 de Confort ahora llega 1,5 s despues; mismas aserciones, local 6,2 s y OK |
   | Revision | `code-reviewer` y luego `security-auditor`, de a uno | sin bloqueos; 5 cosas chicas del primero arregladas; lo del segundo queda anotado en el informe |
   | En vivo (antes del merge) | `verificar_vivo.py` contra el sitio viejo | 25/28: fallan justo los 2 chequeos nuevos de M9 y la huella (esperado hasta el deploy) |
 
