@@ -9,7 +9,7 @@ de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» q
 
 | # | Pedido | Estado |
 |---|---|---|
-| 1 | «Para tus fechas» no debe mostrar tarjetas: hoy muestra «Ver 3 presupuestos», «Actualizar precios» y «Armar otras 3 opciones», que van solo despues de armar presupuestos; es mucha informacion y confunde | pendiente |
+| 1 | «Para tus fechas» no debe mostrar tarjetas: hoy muestra «Ver 3 presupuestos», «Actualizar precios» y «Armar otras 3 opciones», que van solo despues de armar presupuestos; es mucha informacion y confunde | hecho en PR 101 (M2): la tarjeta y sus botones solo con presupuestos armados; sin busquedas antes |
 | 2 | En el celular el numero 10 se parte: el 1 queda arriba del 0 | pendiente (pedir captura si hace falta) |
 | 3 | Modo oscuro: alternar colores entre tarjetas para que no se vea todo uniforme; paleta de colores similares, quizas alternando con otras para mas contraste | pendiente |
 | 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | pendiente |
@@ -694,3 +694,13 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | No verificado | importar el GPX en CoMaps/OsmAnd reales; Google Maps real; capturas de «Iniciar viaje»; celular | pendiente |
 
   **Siguiente sesion (prompt):** «Proyecto Ruta 2027. Lee CLAUDE.md, las ultimas 3 entradas de docs/continuidad.md, docs/specs/ciclo-objetivo.md y docs/specs/ciclo-de-repos.md. Segui el ciclo sin pedir confirmacion (el dueño delego el criterio de "listo": tests + clic real con guardia mailto + revisores de a uno + CI verde + verificar_vivo N/N, merge --rebase). Orden: M2 → M4c → M3 reducida → M7 → M4a (mapa; recomendar Leaflet) → M5 → M9 → M10 → M12. Antes de cada fase mirá get_usage (5 h ≥ 70 % o contexto ≥ 60 %: no lanzar nada y agendar).» Worktree de agente viejo `agent-a7c269a098a406b2c` quedo trabado: a la Papelera cuando se libere.
+
+- 4/12/2026 — **M2 / reporte punto 1 (PR 101, rama `fix/m2-para-tus-fechas`).** `recListo()` en `index.html`: «Para tus fechas», «Actualizar precios», «Armar otras 3 opciones» y la busqueda automatica (`recAuto`) solo existen con presupuestos armados. «Ver 3 presupuestos» se queda (es la unica forma de armarlos). `tests/e2e/reporte.py` es el e2e nuevo del reporte del dueño (reusa el GUARDIA de `acciones.py`); la siembra de `acciones.py` ahora arma presupuestos porque las filas de Planear viven en esa tarjeta.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes del codigo | `node --test tests/js/recomendar.test.js` y `reporte.py` contra el `index.html` viejo | M2a y M2c fallaban; e2e: «no hay tarjeta» FALLA |
+  | Suite | `node --test "tests/js/*.test.js"` | 487 tests, 486 pass, fail 0, 1 todo (MAPE dorado); `armar.js --check` en 0 |
+  | Clic real | `python tests/e2e/reporte.py` y `python tests/e2e/acciones.py` (390/1366, con y sin SW, guardia mailto) | fallos 0; errores de consola 0; popups propios 0 |
+  | Revision | autorrevision (cambio de 3 lineas); sin agente | no hay agente: cambio trivial |
+  | No verificado | celular real; con datos reales (ver pruebas reales mas abajo) | pendiente |
