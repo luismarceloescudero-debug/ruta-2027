@@ -1,0 +1,28 @@
+{
+  "_comentario": "Lighthouse CI de Ruta 2027 (M5). Presupuesto y decisiones en docs/specs/lighthouse-ci.md. La version de @lhci/cli y de Chrome las fija el workflow .github/workflows/tests.yml; aca no se instala nada.",
+  "ci": {
+    "collect": {
+      "url": ["http://127.0.0.1:8080/index.html"],
+      "numberOfRuns": 3,
+      "settings": {
+        "onlyCategories": ["performance", "accessibility", "best-practices"],
+        "skipAudits": ["canonical", "is-crawlable", "robots-txt", "works-offline", "offline-start-url", "service-worker"],
+        "throttlingMethod": "simulate"
+      }
+    },
+    "assert": {
+      "assertions": {
+        "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+        "total-blocking-time": ["warn", { "maxNumericValue": 300 }],
+        "first-contentful-paint": ["warn", { "maxNumericValue": 2000 }],
+        "resource-summary:document:size": ["error", { "maxNumericValue": 327185 }],
+        "errors-in-console": ["warn", { "maxNumericValue": 0 }]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": "./evidencia/lighthouse"
+    }
+  }
+}
