@@ -25,3 +25,19 @@ test("el hook SessionStart esta registrado en .claude/settings.json y apunta a t
   const h = JSON.stringify(j.hooks && j.hooks.SessionStart);
   assert.match(h, /tools\/pedidos\.js/);
 });
+
+// Pedido del dueño (4/12 noche): la rama de cada sesion tiene que estar al dia con origin/main desde cualquier acceso
+// (nube, Android, Windows). Una sesion arrancada con un encargo viejo no debe rehacer lo que ya esta en main.
+const { estadoRama } = require("../../tools/pedidos.js");
+test("estadoRama: al dia, atrasada y limpia, atrasada con cambios, y con commits propios", () => {
+  assert.equal(estadoRama({ behind: 0, ahead: 0, limpio: true, ff: true }).accion, "nada");
+  assert.equal(estadoRama({ behind: 5, ahead: 0, limpio: true, ff: true }).accion, "ff");
+  const a = estadoRama({ behind: 5, ahead: 0, limpio: false, ff: true });
+  assert.equal(a.accion, "avisar"); assert.match(a.texto, /5/);
+  const b = estadoRama({ behind: 3, ahead: 2, limpio: true, ff: false });
+  assert.equal(b.accion, "avisar"); assert.match(b.texto, /rebase/i);
+});
+test("el resumen recuerda contrastar el encargo con «Pedidos abiertos» antes de trabajar", () => {
+  assert.match(resumen({ md: MD, rama: "RAMA X" }), /RAMA X/);
+  assert.match(resumen({ md: MD }), /ya (esta|está) hech/i);
+});
