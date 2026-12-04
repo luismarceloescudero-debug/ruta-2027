@@ -19,7 +19,7 @@ OP_MIN = {"titulo": "Opcion", "destino": "Mendoza", "fechas": "24 al 28", "resum
 class Caso:
     def __init__(self, b, port, vp, plan=None, clave=True):
         self.b, self.port, self.vp = b, port, vp
-        self.plan = dict(PLAN, ops=None, **(plan or {}))
+        self.plan = {**PLAN, "ops": None, **(plan or {})}
         self.api, self.errores, self.fallos, self.lineas = [], [], [], []
         self.ctx = b.new_context(viewport=VPS[vp], service_workers="block")
         self.ctx.route("**/*", self._ruta)
@@ -72,7 +72,39 @@ def caso_m2(b, port, vp):
     return c
 
 
-CASOS = {"m2": caso_m2}
+def opr(i):
+    return {"titulo": "Opcion %d" % i, "destino": "San Martin de los Andes, Neuquen", "fechas": "20 al 30 de marzo", "resumen": "Diez noches en la Patagonia",
+            "moneda": "ARS", "total": 1250000 + i * 400000, "entra": i < 2, "lugares": [],
+            "costos": [{"concepto": "Nafta", "monto": 100000}, {"concepto": "Alojamiento 10 noches", "monto": 900000}],
+            "alojamientos": [{"rol": "base", "nombre": "Cabana del Lago", "localidad": "SMA", "noches": 10, "precio_noche": 90000}],
+            "ruta": {"ida": [{"lugar": "Mendoza", "tipo": "salida"}, {"lugar": "San Rafael", "tipo": "paso", "horas": 3, "km": 230}, {"lugar": "SMA", "tipo": "base", "horas": 10}], "vuelta": []}, "_t": 0}
+
+
+# Recorre el texto de la pagina: toda cifra de 2 o mas digitos tiene que quedar en una sola linea (nada de «1» sobre «0»).
+JS_CIFRAS = r"""()=>{const out=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+while(n=w.nextNode()){const t=n.nodeValue,re=/\d{2,}(?:[.,]\d{3})*/g;let m;while(m=re.exec(t)){const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);
+const tops=new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top)));
+if(tops.size>1){const e=n.parentElement;out.push((e.className||e.tagName)+': '+t.trim().slice(0,40));}}}return out;}"""
+
+
+def caso_cifras(b, port, vp):
+    """Punto 2: ninguna cifra se parte en dos lineas, con la letra normal y agrandada (125 % y 150 %), en todas las pestañas."""
+    c = Caso(b, port, vp, plan={"ops": [opr(i) for i in range(3)], "desde": "2027-03-20", "hasta": "2027-03-30"})
+    c.abrir()
+    for fs in ("16px", "20px", "24px"):
+        c.pg.add_style_tag(content="html{font-size:%s !important}" % fs)
+        malas = []
+        for tab in ("planear", "lugares", "viajes", "tips", "cuentas"):
+            c.pg.click(f'button[data-tab="{tab}"]'); c.pg.wait_for_timeout(250)
+            malas += [tab + " " + x for x in c.pg.evaluate(JS_CIFRAS)]
+        c.ok(not malas, f"cifras enteras con letra de {fs}", str(malas[:4]))
+        c.ok(c.pg.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1"), f"sin scroll horizontal con letra de {fs}")
+    c.ok(not c.errores, "cifras sin errores de consola", str(c.errores))
+    c.ctx.close()
+    return c
+
+
+CASOS = {"m2": caso_m2, "cifras": caso_cifras}
 
 
 def main():
