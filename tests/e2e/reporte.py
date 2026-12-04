@@ -172,7 +172,9 @@ def caso_armar(b, port, vp):
     (tope de IA, cuando se renueva) y las llamadas son las justas y en paralelo (con demora de 3 s por llamada, todo tarda ~2 pasadas, no 4)."""
     destinos = {"Económico": "Mendoza, Mendoza", "Equilibrado": "Salta, Salta", "Confort": "Bariloche, Rio Negro"}
     def guion(nivel, k):
-        if nivel == "Confort": return 429, {"code": "tope_diario", "tope": "ia", "limite": 30, "renueva": "2026-12-05T00:00:00.000Z"}
+        # Confort llega 1,5 s despues de la 1.a de Equilibrado: si su 429 llegaba antes, la app (bien) ya no rehacia Equilibrado
+        # y el conteo daba 3. El orden de llegada era al azar (3 llamadas de 3 s en paralelo); asi el escenario es siempre el mismo.
+        if nivel == "Confort": time.sleep(1.5); return 429, {"code": "tope_diario", "tope": "ia", "limite": 30, "renueva": "2026-12-05T00:00:00.000Z"}
         if nivel == "Equilibrado" and k == 2: return 429, {"code": "tope_diario", "tope": "ia", "limite": 30, "renueva": "2026-12-05T00:00:00.000Z"}
         total = 5000000 if nivel == "Equilibrado" else 500000  # Equilibrado 1.ª pasada supera el tope de 800000: se rehace
         return 200, {"result": {**opr(0), "titulo": "Opcion " + nivel, "destino": destinos[nivel], "total": total, "costos": [{"concepto": "Todo", "monto": total}],

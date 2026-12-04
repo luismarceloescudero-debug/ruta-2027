@@ -88,5 +88,5 @@ De la revisión de `security-auditor` (nada bloqueaba el merge):
 
 - Filas corruptas de D1 que `datosListar` saltea sin aviso; candidatos de IA duplicados al reintentar; reintento de
   `verificar_vivo.py` ante un timeout suelto (ya reintenta 3 veces).
-- e2e `reporte.py --caso armar` («4 llamadas justas»): falló una vez en la CI de este PR y pasó en las otras corridas
-  con el mismo código; queda anotado como inestable.
+- e2e `reporte.py --caso armar` («4 llamadas justas»): fallaba al azar (3 de 7 corridas) según qué respuesta llegaba
+  primero. Se arregló en este PR haciendo que la respuesta de Confort llegue 1,5 s después; las aserciones no cambian.
