@@ -11,3 +11,4 @@ privado/
 
 .claude/settings.local.json
 __pycache__/
+!vendor/leaflet/images/*.png
