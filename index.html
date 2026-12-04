@@ -45,6 +45,15 @@
   --shadow:0 1px 2px rgba(0,0,0,.25),0 8px 22px rgba(0,0,0,.25); --on-lake:#0F1A30;
   color-scheme:dark;
 }
+/* Modo oscuro: las tarjetas alternan tonos parecidos y cada cuatro una de mas contraste con el fondo (todas cumplen AA con el texto) */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) #view .card:nth-child(4n+2){--card:#213558;--card2:#283E66}
+  :root:not([data-theme="light"]) #view .card:nth-child(4n+3){--card:#1A2B4A;--card2:#22365A}
+  :root:not([data-theme="light"]) #view .card:nth-child(4n+4){--card:#283D6B;--card2:#213762}
+}
+:root[data-theme="dark"] #view .card:nth-child(4n+2){--card:#213558;--card2:#283E66}
+:root[data-theme="dark"] #view .card:nth-child(4n+3){--card:#1A2B4A;--card2:#22365A}
+:root[data-theme="dark"] #view .card:nth-child(4n+4){--card:#283D6B;--card2:#213762}
 *,*::before,*::after{box-sizing:inherit}
 html{scroll-padding-top:env(safe-area-inset-top,0px);font-size:clamp(16px,14px + .45vw,20px)}
 body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 "Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
