@@ -28,7 +28,18 @@ export function primerJSON(t) {
   return null;
 }
 
+// Cupo diario: solo gasta el que el modelo CONTESTO. Un pedido rechazado por el tope o una falla del modelo (500, 429, sin JSON, timeout)
+// se devuelve: sin esto los reintentos de la app gastaban el cupo y el contador llegaba a 44 de 30 (reporte del dueño, punto 4).
+const devolverUso = (env, u) => env.DB.prepare("UPDATE ia_uso SET n = MAX(n - 1, 0) WHERE u = ? AND dia = ?").bind(u, new Date().toISOString().slice(0, 10)).run().catch(() => {});
+
 export async function apiIA(req, env, u) {
+  const est = { cobrado: false };
+  const r = await apiIA0(req, env, u, est);
+  if (est.cobrado && r.status !== 200) await devolverUso(env, u);
+  return r;
+}
+
+async function apiIA0(req, env, u, est) {
   if (!hayIA(env)) return resp({ code: "sin_ia" }, 503);
   if (!permitidos(env).has(u)) return resp({ code: "ia_no_autorizada" }, 403);
   let b; try { b = await req.json(); } catch { return resp({ code: "invalido" }, 400); }
@@ -40,7 +51,8 @@ export async function apiIA(req, env, u) {
   const usaAI = !!env.AI && !usaClaude && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
   const visionDS = imgs.length > 0 && !usaClaude && !usaAI && !!env.DEEPSEEK_API_KEY;
   if (imgs.length && !usaClaude && !usaAI && !visionDS) return resp({ code: "sin_imagenes" }, 422);
-  if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return topeResp("ia", tope(env.IA_TOPE_DIA, TOPE_DIA));
+  if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) { await devolverUso(env, u); return topeResp("ia", tope(env.IA_TOPE_DIA, TOPE_DIA)); }
+  est.cobrado = true;
   let r, leer;
   const signal = AbortSignal.timeout(ESPERA_IA);
   try {

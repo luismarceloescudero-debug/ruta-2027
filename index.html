@@ -2244,24 +2244,27 @@ async function runLevel(i,prompt){
   const P=S.plan;
   P.lv=P.lv||[false,false,false];P.lvErr=P.lvErr||[];
   P.lv[i]=true;P.lvErr[i]="";render();
-  let pr=prompt;
+  let pr=prompt,previa=null; // previa = primera propuesta valida pero a rehacer: si la 2.ª pasada falla, queda esta (antes la opcion quedaba vacia)
   for(let intento=0;intento<2;intento++){
     try{
-      const r=await S.sample.json(pr,{modelTier:"default",cache:false,reintentos:intento===0?2:0});
+      const r=await S.sample.json(pr,{modelTier:"default",cache:false,reintentos:intento===0?1:0}); // cada reintento puede esperar hasta 150 s en el Worker
       if(!r||typeof r!=="object"||!r.titulo)throw {code:"invalid_json"};
       const o=cleanOp(r,i);
       const over=P.modo==="max"&&Number(o.total)>Number(P.monto);
       const dup=!P.foco&&(P.ops||[]).some((x,j)=>x&&j!==i&&norm(baseLoc(x))===norm(baseLoc(o)));
       const zonaMala=(P.excl||[]).some(z=>z.startsWith("l:")?norm(baseLoc(o)).includes(norm(z.slice(2))):z.startsWith("p:")?norm(baseProv(o))===norm(z.slice(2)):false);
-      if((over||dup||zonaMala)&&intento===0){
+      if((over||dup||zonaMala)&&intento===0&&!P.topeIA){ // con el tope de IA ya alcanzado no se gasta otra consulta
+        previa=o;
         pr=prompt+`\nTu propuesta anterior (${o.destino}, total ${o.total}) ${over?`supera el tope de ${P.monto}`:dup?"repite la base de otra opción":"cae en una zona descartada"}. Rehacela: ${over?"tiene que costar menos que el tope":"elegí otra localidad base"}.`;
         continue;
       }
       o._t=Date.now();P.ops[i]=o;setTimeout(()=>reelsBuscar(o),0);break;
     }catch(e){
       const c=e&&e.code;
+      if(c==="tope_diario")P.topeIA=true;
       P.lvErr[i]=msgIA(c,"armar presupuestos","No salió esta opción.");
-      if(P.ops[i])P.err=P.lvErr[i]+" Queda la opción anterior.";
+      if(previa){previa._t=Date.now();P.ops[i]=previa;setTimeout(()=>reelsBuscar(previa),0);P.err=P.lvErr[i]+" Quedó la primera propuesta, sin ajustar.";}
+      else if(P.ops[i])P.err=P.lvErr[i]+" Queda la opción anterior.";
       break;
     }
   }
@@ -2269,7 +2272,7 @@ async function runLevel(i,prompt){
 }
 async function genLevel(i,focus){
   const P=S.plan;if(P.lv&&P.lv[i])return;
-  P.ops=P.ops||[null,null,null];
+  P.topeIA=false;P.ops=P.ops||[null,null,null];
   const prompt=levelPrompt(i);
   if(focus)P.nivel=i;
   await runLevel(i,prompt);
@@ -2279,7 +2282,7 @@ async function armar(){
   if(!P.monto){P.err="Poné cuánto querés gastar.";render();return;}
   if(!P.desde||!P.hasta){P.err="Elegí las fechas: un finde largo o dos días del calendario.";render();return;}
   if(!hayBase()){P.err="Con esos filtros y zonas descartadas no quedan lugares. Volvé a incluir alguna zona.";render();return;}
-  P.err="";
+  P.err="";P.topeIA=false;
   const prompts=[0,1,2].map(levelPrompt);
   P.ops=[null,null,null];P.nivel=0;
   setTimeout(()=>{const el=document.querySelector('.cmp');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},60);
