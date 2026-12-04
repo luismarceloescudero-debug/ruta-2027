@@ -549,7 +549,7 @@ function msgIA(c,que,por){
     const d=typeof ULT_TOPE!=="undefined"&&ULT_TOPE&&typeof ULT_TOPE==="object"?ULT_TOPE:null;
     const N={ia:"consultas a la IA",web:"búsquedas en internet",ruta:"cálculos de ruta"};
     let hora="21:00";try{if(d&&d.renueva)hora=new Date(d.renueva).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"America/Argentina/Buenos_Aires"})||hora;}catch{}
-    const que2=d&&N[d.tope],lim=d&&+d.limite>0?` (${+d.limite} por día)`:"";
+    const que2=d&&Object.prototype.hasOwnProperty.call(N,d.tope)?N[d.tope]:"",lim=d&&+d.limite>0?` (${+d.limite} por día)`:"";
     return `Llegaste al tope de ${que2||"consultas"} de hoy${que2?lim:""}. Se renueva a las ${hora} (hora de Argentina).`;
   }
   if(c==="ia_timeout"||c==="timeout")return "La IA tardó demasiado en contestar. Probá de nuevo en un rato.";
@@ -565,7 +565,7 @@ async function apiFetch(m,ruta,body,clave){
   const k=clave||claveGuardada();
   const r=await fetch(ruta,{method:m,credentials:"same-origin",signal:AbortSignal.timeout?AbortSignal.timeout(ruta==="/api/ia"?170000:30000):undefined,headers:{...(k?{authorization:"Clave "+k}:{}),"x-r27":"1",...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"network"};});
   let j=null;try{j=await r.json();}catch{}
-  if(j&&j.code==="tope_diario")ULT_TOPE={tope:j.tope,limite:j.limite,renueva:j.renueva};
+  if(j&&j.code==="tope_diario")ULT_TOPE=j.tope?{tope:j.tope,limite:j.limite,renueva:j.renueva}:null; // un 429 sin detalle (login) no hereda el de otro tope
   if(!r.ok||j===null)throw {code:(j&&j.code)||"network"};
   return j;
 }
@@ -1609,7 +1609,7 @@ async function recRefrescar(destinos,o){
     if(x.tope){fallo=`Llegaste al tope de actualizaciones de precios de hoy (${REC_TOPE} por día, se cuentan en este dispositivo y se renuevan a medianoche de tu hora). Quedan los precios guardados.`;break;}
     if(x.err){fallo=x.err==="tope_diario"?msgIA("tope_diario")+" Quedan los precios guardados.":"No pude actualizar los precios ahora: quedan los guardados.";if(x.err==="tope_diario"||x.err==="ia_no_autorizada"||x.err==="ia_sin_saldo"||x.err==="sin_buscador")break;continue;}
     if(x.hit){S.rec.vivos[d.clave]={ars:x.hit.ars,persona:!!x.hit.persona,ts:Date.now(),dom:x.hit.dom,url:x.hit.url,ia:!!x.hit.ia};}
-    else if(!fallo)fallo="No encontré precios publicados de alguno: quedan los guardados.";
+    else if(!fallo&&!o.auto)fallo="No encontré precios publicados de alguno: quedan los guardados."; // la busqueda automatica no muestra avisos de «no encontré»
     recGuardar();recPintar();
   }
   S.rec.cargando=false;S.rec.msg=fallo;recGuardar();recPintar();return {consultas:recUso()};
