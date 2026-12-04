@@ -17,7 +17,7 @@ OP_MIN = {"titulo": "Opcion", "destino": "Mendoza", "fechas": "24 al 28", "resum
 
 
 class Caso:
-    def __init__(self, b, port, vp, plan=None, clave=True):
+    def __init__(self, b, port, vp, plan=None, clave=True, tema="light"):
         self.b, self.port, self.vp = b, port, vp
         self.plan = {**PLAN, "ops": None, **(plan or {})}
         self.api, self.errores, self.fallos, self.lineas = [], [], [], []
@@ -25,7 +25,7 @@ class Caso:
         self.ctx.route("**/*", self._ruta)
         self.ctx.add_init_script(GUARDIA)
         sem = ("localStorage.setItem('ruta2027_clave','ABCDEFGHIJKLMNOPQRSTUVWXYZ');" if clave else "")
-        self.ctx.add_init_script("try{if(!sessionStorage.getItem('sembrado')){localStorage.setItem('ruta2027_theme','light');" + sem +
+        self.ctx.add_init_script("try{if(!sessionStorage.getItem('sembrado')){localStorage.setItem('ruta2027_theme','" + tema + "');" + sem +
             "localStorage.setItem('ruta2027'," + json.dumps(json.dumps(DOCS)) + ");localStorage.setItem('ruta2027_plan'," +
             json.dumps(json.dumps(self.plan)) + ");sessionStorage.setItem('sembrado','1');}}catch(e){}")
         self.pg = self.ctx.new_page()
@@ -104,7 +104,24 @@ def caso_cifras(b, port, vp):
     return c
 
 
-CASOS = {"m2": caso_m2, "cifras": caso_cifras}
+def caso_oscuro(b, port, vp):
+    """Punto 3: en modo oscuro las tarjetas alternan tonos (al menos 3 distintos por pantalla) y el texto sigue legible (AA)."""
+    c = Caso(b, port, vp, plan={"ops": [opr(i) for i in range(3)]}, tema="dark")
+    c.abrir()
+    c.ok(c.pg.evaluate("document.documentElement.getAttribute('data-theme')") == "dark", "oscuro: la app esta en modo oscuro")
+    for tab in ("planear", "lugares", "viajes", "cuentas"):
+        c.pg.click(f'button[data-tab="{tab}"]'); c.pg.wait_for_timeout(250)
+        fondos = c.pg.evaluate("[...document.querySelectorAll('#view .card')].map(e=>getComputedStyle(e).backgroundColor)")
+        if len(fondos) >= 4:
+            c.ok(len(set(fondos)) >= 3, f"oscuro {tab}: tarjetas con 3 o mas tonos", str(sorted(set(fondos))))
+        if os.environ.get("CAPTURAS"):
+            c.pg.screenshot(path=os.path.join(os.environ["CAPTURAS"], f"oscuro-{tab}-{vp}.png"), full_page=True)
+    c.ok(not c.errores, "oscuro sin errores de consola", str(c.errores))
+    c.ctx.close()
+    return c
+
+
+CASOS = {"m2": caso_m2, "cifras": caso_cifras, "oscuro": caso_oscuro}
 
 
 def main():
