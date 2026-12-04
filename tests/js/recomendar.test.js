@@ -480,11 +480,39 @@ test("15p. CSS de la tarjeta: sin px en font-size, sin texto blanco fijo, sin co
     assert.doesNotMatch(cuerpo, /(^|[;\s])(color|background|border-color)\s*:[^;]*#[0-9a-f]{3,8}\b/i, `${sel.trim()} trae un color fijo nuevo (usar tokens)`);
   }
 });
-test("la tarjeta va dentro de Planear, despues del ranking y antes del boton 'Ver 3 presupuestos'", () => {
+const OP_MIN = "S.plan.ops=[{titulo:'t',destino:'Mendoza',fechas:'f',resumen:'r',moneda:'ARS',total:1000,entra:true,lugares:[],costos:[],alojamientos:[],ruta:{ida:[],vuelta:[]},_t:0},null,null]";
+test("la tarjeta va dentro de Planear (con presupuestos armados), despues del ranking y antes del boton 'Armar otras 3 opciones'", () => {
   const ctx = prep([ALOJ("$100.000 la noche")]);
+  run(ctx, OP_MIN);
   const h = String(run(ctx, "viewPlanear()"));
   const i = h.indexOf('id="rec"'), j = h.indexOf('id="armar"'), k = h.indexOf("¿Cuándo?");
   assert.ok(i > k && i < j, "orden: fechas, tarjeta, boton");
+});
+// M2 (pedido del dueño 3/12): antes de armar presupuestos no se ve «Para tus fechas» ni sus botones, y no hay busquedas solas.
+test("M2a. sin presupuestos armados no hay tarjeta «Para tus fechas», ni «Actualizar precios», ni «Armar otras 3 opciones»", () => {
+  for (const ops of ["null", "[null,null,null]"]) {
+    const ctx = prep([ALOJ("$100.000 la noche")]);
+    run(ctx, "S.plan.ops=" + ops);
+    const h = String(run(ctx, "viewPlanear()"));
+    assert.doesNotMatch(h, /id="rec"/, "ops=" + ops);
+    assert.doesNotMatch(h, /Para tus fechas|Actualizar precios|Armar otras 3 opciones/, "ops=" + ops);
+    assert.match(h, /Ver 3 presupuestos/, "el boton para armarlos tiene que seguir");
+  }
+});
+test("M2b. con presupuestos armados la tarjeta aparece, con «Actualizar precios» y «Armar otras 3 opciones»", () => {
+  const ctx = prep([ALOJ("$100.000 la noche")]);
+  run(ctx, OP_MIN);
+  const h = String(run(ctx, "viewPlanear()"));
+  assert.match(h, /Para tus fechas/);
+  assert.match(h, /Armar otras 3 opciones/);
+});
+test("M2c. sin presupuestos armados ninguna busqueda automatica: 0 llamadas a /api/web e /api/ia", async () => {
+  const { ctx } = conRed(LUJAN(), web([OFICIAL]));
+  run(ctx, "S.plan.ops=null;S.rec.autoHecho=false");
+  run(ctx, "viewPlanear();recBind()");
+  await run(ctx, "Promise.resolve()");
+  assert.equal(run(ctx, "S.rec.autoHecho"), false, "no se marca como hecha");
+  assert.equal(ctx.__llamadas.length, 0);
 });
 test("sin fechas la tarjeta no aparece en Planear", () => {
   const ctx = prep([ALOJ("$100.000 la noche")], { ...PLAN(), desde: "", hasta: "" });

@@ -1683,8 +1683,10 @@ function recHTML(R){
   const acc=R.destinos.length?(recPuede()?`<div class="rc-act"><button class="btn ghost" id="recAct"${S.rec.cargando?" disabled":""}>${S.rec.cargando?"Actualizando precios…":"Actualizar precios"}</button><span class="hint" aria-live="polite">${esc(S.rec.msg||"")}</span></div>`:`<p class="hint">Para ver precios publicados recientes creá tu código en Cuentas; mientras tanto se usan los que guardaste.</p>`):"";
   return cab+`<p class="sub">Lo que ya guardaste y entra en tus fechas y tu plata.</p>${nota}${cuerpo}${acc}<p class="hint">Son precios publicados que vimos: orientativos, no una cotización. El precio exacto lo ves en el link con tus fechas. Entra solo si entra el máximo del rango; tal vez, si entra lo más probable pero no el máximo.</p></section>`;
 }
+// M2: «Para tus fechas» (y sus botones y busquedas) solo existe cuando ya hay presupuestos armados.
+const recListo=()=>!!(S.plan.ops&&S.plan.ops.some(Boolean));
 function recVista(){
-  const P=S.plan;if(S.mode==="loading"||!P.desde||!P.hasta)return "";
+  const P=S.plan;if(S.mode==="loading"||!P.desde||!P.hasta||!recListo()){S.rec.ult=null;return "";}
   try{const R=recomendar(S.places,P,S.geo.map,Date.now(),S.rec.vivos,S.ref);S.rec.ult=R;return recHTML(R);}
   catch{return `<section class="card c-rec" id="rec"><h2>Para tus fechas</h2><p class="hint">No pude armar las recomendaciones con tus datos.</p></section>`;}
 }
@@ -1694,7 +1696,7 @@ function recBind(){
   document.querySelectorAll("[data-peaje-ok]").forEach(b=>b.onclick=()=>{const k=b.dataset.peajeOk,el=[...document.querySelectorAll("[data-peaje]")].find(x=>x.dataset.peaje===k);if(el)recPeaje(k,el.value);});
   const a=$("#recAct");if(a)a.onclick=()=>{if(S.rec.ult)recRefrescar(S.rec.ult.destinos,{forzar:true});};
   const u=S.rec.ult;
-  if(!S.rec.autoHecho&&u&&u.destinos&&u.destinos.length&&recPuede()){S.rec.autoHecho=true;setTimeout(()=>recAuto(u.destinos),0);}
+  if(recListo()&&!S.rec.autoHecho&&u&&u.destinos&&u.destinos.length&&recPuede()){S.rec.autoHecho=true;setTimeout(()=>recAuto(u.destinos),0);}
 }
 
 /* ---------- Alertas de ruta, clima y temporada ---------- */
@@ -2048,7 +2050,7 @@ function viewPlanear(){
   ${rankHTML()}
   ${recVista()}
   ${P.foco?`<div class="focus"><span class="meta">Base fijada para las 3 opciones:</span><button class="xchip" id="focoX" aria-label="Quitar base fijada ${esc(P.foco)}">${esc(P.foco)} ✕</button></div>`:""}
-  <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(P.ops?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
+  <button class="btn primary go" id="armar"${!S.sample||busy?" disabled":""}>${busy?"Armando presupuestos…":(recListo()?"Armar otras 3 opciones":"Ver 3 presupuestos")}</button>
   ${!S.sample?`<p class="hint">${haySesion()?"Activá la IA para tu código en Cuentas.":"Para armar presupuestos creá tu código en Cuentas y activá la IA para ese código."}</p>`:""}
   <div class="status" id="pSt" aria-live="polite">${esc(P.err||"")}</div></div>
   <div class="plan-out">${P.ops?opsHTML():`<div class="plan-empty"><h2 class="wide">Tus 3 presupuestos van acá</h2><p>Poné cuánto querés gastar y cuándo, y tocá <b>Ver 3 presupuestos</b>. Los vas a poder comparar lado a lado, exportar y guardar como viaje.</p></div>`}</div></div>`;
