@@ -1,5 +1,26 @@
 # Continuidad — Ruta 2027
 
+## Pedidos abiertos (lo primero que se lee; regla en `CLAUDE.md`, «Una sola cuenta, varios dispositivos»)
+
+Estado verificado el 4/12/2026 en GitHub: despues del PR 99 (3/12 17:45 UTC) no hubo ramas, PR ni commits. La sesion
+de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» que nunca se inicio.
+
+**Reporte del dueño, 3/12/2026 18:45 UTC (desde la sesion de la PC):**
+
+| # | Pedido | Estado |
+|---|---|---|
+| 1 | «Para tus fechas» no debe mostrar tarjetas: hoy muestra «Ver 3 presupuestos», «Actualizar precios» y «Armar otras 3 opciones», que van solo despues de armar presupuestos; es mucha informacion y confunde | pendiente |
+| 2 | En el celular el numero 10 se parte: el 1 queda arriba del 0 | pendiente (pedir captura si hace falta) |
+| 3 | Modo oscuro: alternar colores entre tarjetas para que no se vea todo uniforme; paleta de colores similares, quizas alternando con otras para mas contraste | pendiente |
+| 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | pendiente |
+| 5 | Sale «Llegaste al tope de consultas de hoy. Probá mañana.» Sospecha sin comprobar: las busquedas automaticas de «Para tus fechas» gastan el cupo; el mensaje debe decir cual tope es y cuando se renueva | pendiente |
+
+**Despues, en este orden:** pruebas con los lugares reales (solo lectura), `botones.py` y las filas de Planear; luego
+M4c → M3 reducida → M7 → M4a (mapa, recomendar Leaflet) → M5 → M9 → M10 → M12.
+
+**Esperan al dueño:** probar el APK del 3/12 (ver reel, ficha, Iniciar viaje, GPX); ficha de Playwright (M0b); regla del
+recargo de tarjeta; cual ID de D1 queda. **PC:** worktree trabado `agent-a7c269a098a406b2c` a la Papelera.
+
 ## Estado al 16/11/2026
 
 **Fase 0 hecha** (repo y red de seguridad):
