@@ -425,14 +425,14 @@ function capasMapa(d){
   if(ida.length>=2)lineas.push({id:"ida",nombre:"Ida",color:MAPA_COL.ida,dash:"",pts:ida});
   if(vuelta.length>=2)lineas.push({id:"vuelta",nombre:"Vuelta",color:MAPA_COL.vuelta,dash:"8 10",pts:vuelta});
   const ll=x=>x&&estLlOk([x.lat,x.lng]);
-  const paradas=(Array.isArray(d.paradas)?d.paradas:[]).filter(x=>x&&x.lugar&&ll(x)).map(x=>({lugar:String(x.lugar),tipo:String(x.tipo||""),lat:+x.lat,lng:+x.lng,horas:+x.horas||0}));
+  const vp=new Set(),paradas=(Array.isArray(d.paradas)?d.paradas:[]).filter(x=>x&&x.lugar&&ll(x)).map(x=>({lugar:String(x.lugar),tipo:String(x.tipo||""),lat:+x.lat,lng:+x.lng,horas:+x.horas||0})).filter(x=>{const k=x.lugar+"|"+x.lat+"|"+x.lng;if(vp.has(k))return false;vp.add(k);return true;});
   const alojs=(Array.isArray(d.alojs)?d.alojs:[]).filter(ll).map(x=>({nombre:String(x.nombre||"Alojamiento"),rol:String(x.rol||""),noches:+x.noches||0,precio:+x.precio||0,lat:+x.lat,lng:+x.lng}));
   const estaciones=[];let huecos=[],resumen="";
   const ex=Array.isArray(d.estaciones)?d.estaciones:null;
   if(ex&&ex.length&&ida.length>=2){
     const vistas=new Set();
     for(const l of lineas)for(const e of estacionesCerca(l.pts,ex,2)){const k=e.lat+","+e.lng;if(!vistas.has(k)){vistas.add(k);estaciones.push(e);}}
-    huecos=huecosSinEstacion(ida,estacionesCerca(ida,ex,2),250);
+    huecos=lineas.flatMap(l=>huecosSinEstacion(l.pts,estacionesCerca(l.pts,ex,2),250).map(h=>({...h,linea:l.id})));
     resumen=`${estaciones.length} ${estaciones.length===1?"estación":"estaciones"} a menos de 2 km de la ruta`+(huecos.length?`; ${huecos.length===1?"un tramo":huecos.length+" tramos"} de más de 250 km sin estación (en rojo en el mapa).`:"; ningún tramo de más de 250 km sin estación.");
   }
   return {lineas,paradas,alojs,estaciones,huecos,resumenEstaciones:resumen,atribucion:MAPA_ATRIB};

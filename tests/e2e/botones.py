@@ -780,7 +780,7 @@ def esc_botones(b, port, vp):
         T.click(".trip", "abrir el viaje", False)
         T.pg.wait_for_timeout(500)
         d = T.pg.evaluate(r"""()=>{const s=document.querySelector('#sheet');const t=e=>e?e.innerText.replace(/\s+/g,' ').trim():'';
-          return {open:document.querySelector('#dlg').open,text:s.innerText,chips:s.querySelectorAll('.mchip').length,iframes:[...s.querySelectorAll('iframe')].map(i=>i.getAttribute('src')),
+          return {open:document.querySelector('#dlg').open,text:s.innerText,chips:s.querySelectorAll('.mchip').length,iframes:[...s.querySelectorAll('iframe')].map(i=>i.getAttribute('src')),lf:s.querySelectorAll('.lf-mapa.leaflet-container').length,
           checks:[...s.querySelectorAll('.check')].map(t),stops:s.querySelectorAll('.stops .stop').length,aloj:[...s.querySelectorAll('.aloj .aloj-h .meta')].map(t),
           itin:(s.querySelector('#itin')||{}).innerText||'',mapas:s.querySelectorAll('.mapa').length,links:[...s.querySelectorAll('a')].map(a=>a.getAttribute('href'))}}""")
         if not d["open"]:
@@ -790,8 +790,9 @@ def esc_botones(b, port, vp):
                 falla("viaje-chips", f"el viaje guardado muestra {d['chips']} chips de ruta (no debería)", T.etiqueta, T.trail, "alta")
             if not any(c.startswith("Ruta elegida:") for c in d["checks"]):
                 falla("viaje-nota", "el viaje guardado no muestra la nota de ruta elegida", T.etiqueta, T.trail, "alta")
-            if not d["iframes"] or not all(u and "maps.google.com" in u and "undefined" not in u and "NaN" not in u for u in d["iframes"]):
-                falla("viaje-mapa", f"mapa del viaje sin iframe válido: {d['iframes']}", T.etiqueta, T.trail, "alta")
+            # M4a: el mapa propio (Leaflet) reemplaza al iframe de Google; si Leaflet no carga queda el iframe, que tiene que ser valido.
+            if not d["lf"] and (not d["iframes"] or not all(u and "maps.google.com" in u and "undefined" not in u and "NaN" not in u for u in d["iframes"])):
+                falla("viaje-mapa", f"mapa del viaje sin mapa propio ni iframe válido: lf={d['lf']} iframes={d['iframes']}", T.etiqueta, T.trail, "alta")
             if d["stops"] < 2:
                 falla("viaje-ruta", "el viaje no lista las paradas de la ruta", T.etiqueta, T.trail, "alta")
             nn = sum(int(m) for a in d["aloj"] for m in re.findall(r"(\d+) noches?", a))
