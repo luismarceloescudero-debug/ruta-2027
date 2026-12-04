@@ -15,19 +15,24 @@ const cargarWorker = () => import(pathToFileURL(path.join(__dirname, "..", "..",
 const pedir = (w, env) => w.fetch(new Request("https://x.test/api/ia", { method: "POST", headers: { authorization: "Clave " + CLAVE, "content-type": "application/json" }, body: JSON.stringify({ prompt: "x" }) }), env);
 const usado = (db) => db.db.prepare("SELECT n FROM ia_uso").get()?.n ?? 0;
 
-test("Worker: lo que el modelo no pudo contestar (500, 429, sin JSON) no gasta cupo", async () => {
+test("Worker: lo que el proveedor rechazo sin generar (500, 429) no gasta cupo; el JSON roto y el timeout SI (ya gasto tokens)", async () => {
   const w = await cargarWorker(), u = await hashDe(CLAVE), db = d1(), f = globalThis.fetch;
   const env = { DEEPSEEK_API_KEY: "k", IA_USUARIOS: u, IA_TOPE_DIA: "30", DB: db };
   try {
-    for (const resp of [() => new Response("", { status: 500 }), () => new Response("", { status: 429 }),
-      () => new Response(JSON.stringify({ choices: [{ message: { content: "sin json" } }] }))]) {
+    for (const resp of [() => new Response("", { status: 500 }), () => new Response("", { status: 429 })]) {
       globalThis.fetch = async () => resp();
       assert.notEqual((await pedir(w, env)).status, 200);
     }
-    assert.equal(usado(db), 0, "tres fallas del modelo gastaron cupo");
+    assert.equal(usado(db), 0, "dos rechazos del proveedor gastaron cupo");
+    globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "sin json" } }] }));
+    assert.equal((await pedir(w, env)).status, 502);
+    assert.equal(usado(db), 1, "el JSON roto ya gasto tokens: cuenta");
+    globalThis.fetch = async () => { const e = new Error("t"); e.name = "TimeoutError"; throw e; };
+    assert.equal((await pedir(w, env)).status, 504);
+    assert.equal(usado(db), 2, "el timeout cuenta (el modelo puede seguir generando)");
     globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }));
     assert.equal((await pedir(w, env)).status, 200);
-    assert.equal(usado(db), 1, "una respuesta buena gasta una");
+    assert.equal(usado(db), 3, "una respuesta buena gasta una");
   } finally { globalThis.fetch = f; }
 });
 
@@ -41,6 +46,14 @@ test("Worker: los pedidos rechazados por el tope no siguen sumando (el contador 
     assert.deepEqual(estados, [200, 200, 429, 429, 429, 429]);
     assert.equal(usado(db), 2);
   } finally { globalThis.fetch = f; }
+});
+
+test("Worker: una excepcion nuestra (AI.run revienta) devuelve el cupo", async () => {
+  const w = await cargarWorker(), u = await hashDe(CLAVE), db = d1();
+  const env = { AI: { run: async () => { throw new TypeError("boom"); } }, IA_USUARIOS: u, DB: db };
+  const r = await pedir(w, env);
+  assert.notEqual(r.status, 200);
+  assert.equal(usado(db), 0);
 });
 
 // ---- cliente: runLevel ----
