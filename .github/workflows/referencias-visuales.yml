@@ -4,6 +4,13 @@ name: Referencias visuales
 # proposito. En Windows no se pueden generar: el dibujo de las tipografias es distinto.
 on:
   workflow_dispatch:
+  # Tambien se corre sola cuando cambia la receta de las capturas o este mismo archivo: la CI deja
+  # las 20 referencias nuevas como artefacto para revisarlas y commitearlas. No escribe en el repo.
+  push:
+    paths:
+      - ".github/workflows/referencias-visuales.yml"
+      - "tests/e2e/visual.py"
+      - "tests/e2e/png.py"
 permissions:
   contents: read
 env:
