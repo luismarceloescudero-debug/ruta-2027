@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "startup|resume|clear", "hooks": [ { "type": "command", "command": "node tools/pedidos.js", "timeout": 30 } ] }
+    ]
+  }
+}
