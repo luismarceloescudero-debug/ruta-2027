@@ -43,3 +43,13 @@ test("la CSP de la pagina: script propio, teselas de OpenStreetMap por img-src, 
   assert.doesNotMatch(dir("connect-src"), /tile\.openstreetmap|\*/);
   assert.match(dir("frame-src"), /maps\.google\.com/, "el iframe de Google queda de respaldo");
 });
+
+test("integridad: vendor/leaflet/leaflet.js es byte a byte el de Leaflet 1.9.4 (sha256 de ORIGEN.txt); cambiarlo obliga a cambiar el hash a proposito", () => {
+  const crypto = require("node:crypto");
+  const origen = fs.readFileSync(path.join(raiz, "vendor/leaflet/ORIGEN.txt"), "utf8");
+  const esperado = /sha256 de leaflet\.js: ([0-9a-f]{64})/.exec(origen);
+  assert.ok(esperado, "ORIGEN.txt tiene que traer el sha256 de leaflet.js");
+  const real = crypto.createHash("sha256").update(fs.readFileSync(path.join(raiz, "vendor/leaflet/leaflet.js"))).digest("hex");
+  assert.equal(real, esperado[1]);
+  assert.match(fs.readFileSync(path.join(raiz, "vendor/leaflet/leaflet.js"), "utf8").slice(0, 200), /Leaflet 1\.9\.4/);
+});

@@ -797,3 +797,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Clic real | `python tests/e2e/mapa.py` (390 y 1366) | fallos=0; el e2e encontro un bug (tramos rojos no se dibujaban con solo paradas), arreglado |
   | Pendiente | `botones.py` celular y compu, revision `code-reviewer` y `security-auditor`, CI, merge, redeploy, `verificar_vivo`, ver el mapa con OSRM y teselas reales en vivo | no verificado todavia |
   - **No rehacer:** las estaciones «cerca de la ruta» se calculan sobre la linea de las paradas hasta que llega la geometria de OSRM (se pide una vez por variante); con OSRM real da mejor.
+
+- 4/12/2026 (noche) — **M4a lista para mergear (PR 113): revisiones hechas.** `code-reviewer` (uno): arreglado lo importante (mapas Leaflet que quedaban en memoria en cada render, zoom y encuadre que se perdian al redibujar, estaciones y tramos rojos solo con la ruta por caminos y no sobre la recta de las paradas, huecos por linea y no solo la ida, sin iframe de Google en el primer pintado, cache propia `M.lfG` para no tocar `M.osrm`, `role="region"` en vez de `application`). `security-auditor` (uno): 0 altos ni medios; agregado un test del sha256 de `leaflet.js` contra `ORIGEN.txt`. **Queda para decidir:** acotar `img-src` a `tile.openstreetmap.org` (hoy `https:`; hay que ver que otras imagenes remotas usa la app) y avisar en la ayuda que OSRM y las teselas de OSM reciben la zona del viaje y la IP. `botones.py` ahora acepta el mapa propio o el iframe valido en la ficha del viaje.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Suite | `node --test "tests/js/*.test.js"` | 544 pass, 0 fail |
+  | Clic real | `mapa.py` (con y sin OSRM), `botones.py` celular 416 y compu 724 clics, `real.py`, `reporte.py` | todo sin fallas |
+  | Revision | `code-reviewer` y `security-auditor`, de a uno | sin hallazgos altos pendientes |
+  | No verificado | mapa en vivo con OSRM y teselas reales; `verificar_vivo` tras el deploy | se anota abajo despues del merge |
