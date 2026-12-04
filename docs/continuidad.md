@@ -768,4 +768,4 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Suite | `node --test "tests/js/*.test.js"` | 513 pass, 0 fail; `node tools/armar.js --check` ok |
   | Revision (1 agente `code-reviewer`) | cuentas, bordes, rendimiento (1646 x 1000 puntos = 106 ms) | 4 hallazgos (0,0 en geom, maxKm invalido, ida y vuelta, cobertura): arreglados o documentados |
   | No verificado | que el extracto cubra todo el corredor; nada visual (no hay cambio visible) | — |
-
+  - Nota de proceso: por un `git add -A` la primera version de M4c (sin los arreglos de la revision) entro a `main` con el PR 107 (CI verde); este PR trae los arreglos y la documentacion. Sin efecto visible: nadie usa todavia esas funciones.
