@@ -251,12 +251,13 @@ test("/api/datos PUT: tope diario de escrituras por IP, aunque se inventen codig
   assert.ok(![...env.DB.uso.keys()].some((k) => k.includes("1.2.3.4")), "la IP no se guarda en claro");
 });
 
-test("la pagina solo se deja meter en un iframe del mismo sitio o de localhost", async () => {
+test("la pagina solo se deja meter en un iframe del mismo sitio (M9: ya no de localhost)", async () => {
   const w = await cargarWorker();
   const env = { SITIO: { get: async () => "<html></html>" } };
   const r = await w.fetch(new Request("https://x.test/"), env);
   const csp = r.headers.get("content-security-policy") || "";
-  assert.match(csp, /frame-ancestors 'self' http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/);
+  assert.match(csp, /frame-ancestors 'self'(;|$)/);
+  assert.doesNotMatch(csp, /localhost|127\.0\.0\.1/);
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /base-uri 'none'/);
 });

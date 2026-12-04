@@ -564,7 +564,7 @@ test("F2 login: redirige a GitHub con client_id, redirect_uri fijo, state, PKCE 
 });
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
 
-test("T30 (login): host no canonico redirige al canonico; cross-site se rechaza; mas de 500 estados vivos = 429", F2, async () => {
+test("T30 (login): host no canonico redirige al canonico; cross-site se rechaza; con 500 estados vivos el login sigue y la tabla no pasa de 500 (M9)", F2, async () => {
   const w = await cargarWorker(), env = envGH();
   const r = await w.fetch(new Request("https://otro.test/auth/github/login", { headers: { "sec-fetch-site": "none" } }), env);
   assert.equal(r.status, 302);
@@ -574,7 +574,8 @@ test("T30 (login): host no canonico redirige al canonico; cross-site se rechaza;
   assert.equal(x.status, 403);
   assert.equal(x.headers.get("set-cookie"), null);
   for (let n = 0; n < 500; n++) await env.DB.prepare("INSERT INTO oauth_estados (sh, verif, nh, vence) VALUES (?, 'v', 'n', ?)").bind("s" + n, Date.now() + 60e3).run();
-  assert.equal((await iniciar(w, env)).r.status, 429);
+  assert.equal((await iniciar(w, env)).r.status, 302, "llenar la tabla ya no bloquea el ingreso");
+  assert.ok((await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_estados").first()).n <= 500, "la tabla sigue acotada");
 });
 
 test("T29/T6 (callback): cancelado borra el nonce; GitHub 5xx = github_caido; la sesion nace pendiente sin vinculo y completa con vinculo", F2, async () => {

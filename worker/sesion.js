@@ -123,8 +123,9 @@ async function githubLogin(req, env, url, r) {
   if ((await usoHoy(env, "auth:" + (await sha("ruta2027-auth:" + redDe(req))))) > tope(env.AUTH_TOPE_DIA, AUTH_TOPE)) return r({ code: "tope_diario" }, 429);
   const ahora = Date.now();
   await env.DB.prepare("DELETE FROM oauth_estados WHERE vence < ?").bind(ahora).run();
-  const vivos = await env.DB.prepare("SELECT COUNT(*) AS n FROM oauth_estados").first();
-  if (vivos && vivos.n >= ESTADOS_MAX) return r({ code: "tope_global" }, 429);
+  // M9: con la tabla llena ya no se rechaza (llenarla desde varias redes bloqueaba el ingreso del dueño): se descartan los que
+  // vencen primero hasta dejar lugar. La tabla sigue acotada a ESTADOS_MAX y cada red sigue con su tope diario (AUTH_TOPE).
+  await env.DB.prepare("DELETE FROM oauth_estados WHERE sh IN (SELECT sh FROM oauth_estados ORDER BY vence ASC LIMIT max(0, (SELECT COUNT(*) FROM oauth_estados) - ?))").bind(ESTADOS_MAX - 1).run();
   const state = aleatorio(), verifier = aleatorio(), nonce = aleatorio();
   await env.DB.prepare("INSERT INTO oauth_estados (sh, verif, nh, vence) VALUES (?, ?, ?, ?)").bind(await sha(state), verifier, await sha(nonce), ahora + ESTADO_VIDA).run();
   const reto = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));

@@ -49,8 +49,8 @@ const CABECERAS = {
 
 // CSP completa. Los scripts inline de la pagina (son propios, no hay handlers en atributos) se permiten por hash,
 // calculado sobre el HTML que se sirve: asi un script inyectado no corre, y no hay que tocar nada al editar la app.
-// Estilos inline si (la app usa style=""). Ningun otro sitio puede meter la app en un iframe; si el mismo sitio
-// (/movil/) y localhost (vista previa de Expo).
+// Estilos inline si (la app usa style=""). Ningun otro sitio puede meter la app en un iframe, ni localhost (M9: cualquier
+// pagina local podia enmarcarla); solo el mismo sitio. La vista web de Expo (movil/) se prueba contra una copia local.
 export async function cspPara(html) {
   const hashes = [];
   for (const m of String(html).matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -72,7 +72,7 @@ export async function cspPara(html) {
     "form-action 'self'",
     "object-src 'none'",
     "base-uri 'none'",
-    "frame-ancestors 'self' http://localhost:* http://127.0.0.1:*",
+    "frame-ancestors 'self'",
   ].join("; ");
 }
 
