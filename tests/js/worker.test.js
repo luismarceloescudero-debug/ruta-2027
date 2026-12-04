@@ -149,7 +149,13 @@ test("/api/ia: tope diario por codigo y errores del modelo", async () => {
     assert.equal((await pedir(w, env, "/api/ia", { body: { prompt: "b" } })).status, 200);
     const tope = await pedir(w, env, "/api/ia", { body: { prompt: "c" } });
     assert.equal(tope.status, 429);
-    assert.equal((await tope.json()).code, "tope_diario");
+    const cT = await tope.json();
+    assert.equal(cT.code, "tope_diario");
+    // el cliente tiene que poder decir CUAL tope es y cuando se renueva (reporte del dueño 3/12, punto 5)
+    assert.equal(cT.tope, "ia"); assert.equal(cT.limite, 2);
+    const renueva = Date.parse(cT.renueva), ahora = Date.now();
+    assert.ok(renueva > ahora && renueva - ahora <= 86400e3 + 1000, "renueva = proxima medianoche UTC: " + cT.renueva);
+    assert.equal(new Date(renueva).toISOString().slice(11), "00:00:00.000Z");
     for (const [m, st, code] of [["429", 429, "rate_limited"], ["500", 502, "ia_error"], ["texto", 502, "invalid_json"]]) {
       modo = m; const r = await pedir(w, { ...env, IA_TOPE_DIA: "99", DB: dbFalsa() }, "/api/ia", { body: { prompt: "z" } });
       assert.equal(r.status, st, m); const cuerpo = await r.json(); assert.equal(cuerpo.code, code, m);
