@@ -1836,7 +1836,7 @@ async function webBuscar(key,query,opts){
     const r=await S.mcp.callTool(FC,"firecrawl_search",{query,limit:(opts&&opts.limit)||4,sources:["web"],domainTools:false,objective:(opts&&opts.obj)||"Planificar una escapada: encontrar reseñas y reels de un destino",...(opts&&opts.ex?{excludeDomains:opts.ex}:{})});
     const pl=r&&r.payload&&typeof r.payload==="object"?r.payload:{};
     const web=(pl.data&&Array.isArray(pl.data.web)?pl.data.web:Array.isArray(pl.web)?pl.web:[]).filter(x=>x&&/^https:\/\//.test(x.url||""));
-    S.web[key]={items:web.slice(0,(opts&&opts.limit)||4).map(x=>({url:String(x.url),title:String(x.title||x.url).slice(0,120),desc:String(x.description||"").slice(0,240)}))};
+    S.web[key]={items:web.filter(x=>safeUrl(x.url)).slice(0,(opts&&opts.limit)||4).map(x=>({url:safeUrl(x.url),title:String(x.title||x.url).slice(0,120),desc:String(x.description||"").slice(0,240)}))};
   }catch(e){S.web[key]={err:mcpErrTxt(e,FC,"buscar en la web")};}
   render();if(dlg.open&&S._sheetRefresh)S._sheetRefresh();
 }
