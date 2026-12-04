@@ -777,3 +777,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Suite | `node --test "tests/js/*.test.js"`; `node tools/armar.js --check` | 515 pass, 0 fail; coincide |
   | Clic real | `python tests/e2e/real.py` (390 y 1366) y `reporte.py` | fallos=0 en las dos |
   | No hecho | revision con agente (cambio de texto de un boton); capturas para el dueño | — |
+
+- 4/12/2026 (noche) — **M7 hecha: las 14 cifras ROJO se prueban como se ven** (`tests/js/cifras-rojo.test.js`, detalle en `docs/auditoria/mapa-cifras.md`). Las 13 cuentas estaban bien; la fila 49 era un defecto: al guardar un viaje se perdia `rutaInfo` y la ficha no decia si los km y horas eran «reales» o «aproximados». Arreglado en `saveProp` (no se guarda una ruta que todavia esta calculando ni una con error). Queda pendiente (decision de textos, no de cuentas): poner «estimado» o un rango junto a esas cifras.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes | test de `rutaInfo` sin el arreglo | 1 de 14 en rojo; las otras 13 verdes (la cuenta ya estaba bien) |
+  | Los tests pueden fallar | cambiar a mano `1,25` por `1,3` en `ruta()` | 2 tests en rojo; se restauro |
+  | Suite | `node --test "tests/js/*.test.js"`; `armar.js --check` | 529 pass, 0 fail; coincide |
+  | No hecho | revision con agente (cambio de 1 linea de produccion + tests); no hay cambio visible salvo la nota de ruta en la ficha | — |

@@ -11,6 +11,10 @@ Documento de solo lectura: no cambia codigo, tests ni `index.html`. Sin claves n
 - **Test:** archivo de `tests/js` que nombra la funcion que calcula la cifra. Ojo: se busco por nombre de funcion (`grep -w`), no se leyo cada asercion; que un test nombre la funcion no prueba que cubra la cifra tal como se muestra.
 - **Marca:** la ultima columna lleva la marca en mayuscula solo en las filas donde la cifra es una estimacion o un calculo y se muestra sin rango y sin etiqueta de origen o de estimacion en su fila o bloque. Lo que no esta marcado puede igual tener un hueco: esta escrito en Notas.
 
+## M7 (4/12/2026): las 14 filas ROJO ya tienen test de la cifra que se ve
+
+`tests/js/cifras-rojo.test.js` (14 tests) arma la vista real y compara cada cifra con un oraculo escrito aparte (haversine propio, sumas a mano): filas 9, 10, 11, 17, 18 (`rankHTML`), 24, 25, 26 (`viewPlanear`), 29, 30, 33 (`opsHTML`), 45 (`precioHTML`), 49 (`rutaHTML` y `saveProp`) y 51 (`gastosHTML`). Hallazgo: la fila 49 era un defecto real (`saveProp` no copiaba `rutaInfo`; arreglado). **La marca ROJO de la tabla sigue**: significa «sin rango ni etiqueta en pantalla», y eso es una decision de textos, no de cuentas; las cuentas estan verificadas.
+
 ## Tabla
 
 | # | Pantalla | Cifra visible | Funcion (archivo:linea) | Entradas | Origen | Rango o etiqueta que se muestra | Test | Marca |
