@@ -32,6 +32,8 @@ Humo en Chromium, Firefox y WebKit (108 casos), regresion visual de 5 pestanas x
 **Actualizacion 4/12 (noche) — M9 MERGEADA (PR 116) y en vivo; M12 escrita: el ciclo M0-M12 queda CERRADO en lo que depende de Claude.**
 Estado final y lista de lo que queda en manos del dueño: ver la entrada «M12» al final de este archivo.
 
+**PEDIDO ABIERTO (4/12, cierre M12, origen: sesion de cierre): VISTO BUENO FINAL DEL DUEÑO.** Decidir si la version en vivo (`main` d94482f) es «version lista para probar». Evidencia fresca del 4/12: 560 pass / 0 fail / 1 todo; `armar.js --check` 0; CI de `main` (Tests y Publicar) en success; `verificar_vivo` 28/28; huella del Worker en vivo = repo (`8e9421c8…0a66`). Revision final de `code-reviewer` y `security-auditor`: sin bugs ni vulnerabilidades explotables. Estado: **esperando al dueño**.
+
 **Esperan al dueño:** probar el APK del 3/12 (ver reel, ficha, Iniciar viaje, GPX); ficha de Playwright (M0b); regla del
 recargo de tarjeta; cual ID de D1 queda. **PC:** worktree trabado `agent-a7c269a098a406b2c` a la Papelera.
 
@@ -917,3 +919,4 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   hashes de las dependencias de Semgrep); Dependabot PR 70 (fast-check 4.11.0).
   **Remote Control:** esta corrida programada no lo pudo prender (pide aprobacion de una persona).
 
+- 4/12/2026 (noche) — **M12, revision final (sesion de cierre).** `code-reviewer`: aprueba; 1 comentario viejo de `.semgrep/reglas.yml` corregido. `security-auditor`: 0 criticas/altas/medias; 4 bajas para una fase futura de endurecimiento: (1) faltan HSTS, `X-Frame-Options` y `Permissions-Policy` en `worker/sitio.js`; (2) CSP con `style-src 'unsafe-inline'` e `img-src https:` (acotar a `tile.openstreetmap.org`); (3) `npx --yes wrangler@4.165.0` en `publicar.yml` sin lockfile (pasar a `package.json` + `npm ci`); (4) con ~17 redes /64 se puede desalojar el `oauth_estados` pendiente (solo causa un reintento de login). Notas del revisor: la regla SSRF solo mira `req.*`/`url.searchParams`; `verificar.json` repite `content-security-policy` con dos mayusculas; la CI usa `npm audit --audit-level=high` y M12 uso `--omit=optional`. Proponer como fase M13 «endurecimiento menor» si el dueño la quiere. **Visto bueno final: pedido abierto arriba.**
