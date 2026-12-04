@@ -6,7 +6,8 @@ los datos simulados y los viewports. Toda salida a otro host se aborta; /api/* d
 Cada caso imprime `OK <caso> [390|1366]` o `FALLA ...`. Codigo 1 si falla algo o hay errores de consola.
 Uso:  python tests/e2e/reporte.py [--solo 390|1366] [--caso m2]
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, json, os, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(__file__))
@@ -17,8 +18,8 @@ OP_MIN = {"titulo": "Opcion", "destino": "Mendoza", "fechas": "24 al 28", "resum
 
 
 class Caso:
-    def __init__(self, b, port, vp, plan=None, clave=True, tema="light"):
-        self.b, self.port, self.vp = b, port, vp
+    def __init__(self, b, port, vp, plan=None, clave=True, tema="light", docs=None):
+        self.b, self.port, self.vp, self.docs_api = b, port, vp, docs
         self.plan = {**PLAN, "ops": None, **(plan or {})}
         self.api, self.errores, self.fallos, self.lineas = [], [], [], []
         self.ctx = b.new_context(viewport=VPS[vp], service_workers="block")
@@ -26,7 +27,7 @@ class Caso:
         self.ctx.add_init_script(GUARDIA)
         sem = ("localStorage.setItem('ruta2027_clave','ABCDEFGHIJKLMNOPQRSTUVWXYZ');" if clave else "")
         self.ctx.add_init_script("try{if(!sessionStorage.getItem('sembrado')){localStorage.setItem('ruta2027_theme','" + tema + "');" + sem +
-            "localStorage.setItem('ruta2027'," + json.dumps(json.dumps(DOCS)) + ");localStorage.setItem('ruta2027_plan'," +
+            "localStorage.setItem('ruta2027'," + json.dumps(json.dumps(docs or DOCS)) + ");localStorage.setItem('ruta2027_plan'," +
             json.dumps(json.dumps(self.plan)) + ");sessionStorage.setItem('sembrado','1');}}catch(e){}")
         self.pg = self.ctx.new_page()
         self.pg.on("pageerror", lambda e: self.errores.append("pageerror: " + str(e)[:160]))
@@ -40,6 +41,10 @@ class Caso:
             self.api.append(u.path)
             if u.path == "/api/estado":
                 return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ia": True, "id": "x"}))
+            if u.path == "/api/datos" and self.docs_api and route.request.method == "GET":
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps({"docs": self.docs_api}))
+            if u.path == "/api/ia" and getattr(self, "ia_url", None):
+                return route.continue_(url=self.ia_url)  # el servidor de IA de mentira (con demora real y cuenta de llamadas)
             if u.path == "/api/ia" and getattr(self, "ia_tope", None):
                 return route.fulfill(status=429, content_type="application/json", body=json.dumps(self.ia_tope))
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"resultados": [], "cache": False}))
@@ -140,7 +145,89 @@ def caso_tope(b, port, vp):
     return c
 
 
-CASOS = {"m2": caso_m2, "cifras": caso_cifras, "oscuro": caso_oscuro, "tope": caso_tope}
+class IAFalsa:
+    """Servidor local que hace de /api/ia: demora cada respuesta `demora` s y guarda que nivel pidio cada llamada."""
+    def __init__(self, guion, demora):
+        self.llamadas, self.pesos, self.guion, self.demora = [], [], guion, demora
+        yo = self
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_POST(self):
+                cuerpo = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+                nivel = next((n for n in ("Económico", "Equilibrado", "Confort") if f'escapada "{n}"' in cuerpo.get("prompt", "")), "?")
+                yo.pesos.append(len(self.headers.get("content-length", "0")) and int(self.headers.get("content-length", 0)))
+                yo.llamadas.append(nivel); k = yo.llamadas.count(nivel)
+                time.sleep(yo.demora)
+                st, js = yo.guion(nivel, k)
+                self.send_response(st); self.send_header("content-type", "application/json"); self.end_headers(); self.wfile.write(json.dumps(js).encode())
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://{HOST}:{self.srv.server_port}/api/ia"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def cerrar(self): self.srv.shutdown()
+
+
+def caso_armar(b, port, vp):
+    """Punto 4: Armar presupuesto con el tope de IA a mitad de camino. Ninguna opcion valida se pierde, la que no salio dice POR QUE
+    (tope de IA, cuando se renueva) y las llamadas son las justas y en paralelo (con demora de 3 s por llamada, todo tarda ~2 pasadas, no 4)."""
+    destinos = {"Económico": "Mendoza, Mendoza", "Equilibrado": "Salta, Salta", "Confort": "Bariloche, Rio Negro"}
+    def guion(nivel, k):
+        if nivel == "Confort": return 429, {"code": "tope_diario", "tope": "ia", "limite": 30, "renueva": "2026-12-05T00:00:00.000Z"}
+        if nivel == "Equilibrado" and k == 2: return 429, {"code": "tope_diario", "tope": "ia", "limite": 30, "renueva": "2026-12-05T00:00:00.000Z"}
+        total = 5000000 if nivel == "Equilibrado" else 500000  # Equilibrado 1.ª pasada supera el tope de 800000: se rehace
+        return 200, {"result": {**opr(0), "titulo": "Opcion " + nivel, "destino": destinos[nivel], "total": total, "costos": [{"concepto": "Todo", "monto": total}],
+                                "alojamientos": [{"rol": "Base", "nombre": "X", "localidad": destinos[nivel], "noches": 3}]}}
+    ia = IAFalsa(guion, 3.0)
+    c = Caso(b, port, vp, plan={"monto": "800000", "modo": "max"}); c.ia_url = ia.url
+    c.abrir(); c.pg.wait_for_timeout(300)
+    t0 = time.time(); c.pg.click("#armar")
+    c.pg.wait_for_function("!document.querySelector('.cmpcard.loading')", timeout=40000)
+    seg = time.time() - t0
+    if os.environ.get("DEPURAR"): print("DEBUG", c.api, c.errores, c.pg.inner_text("#view")[:400])
+    cartas = c.pg.locator(".cmpcard"); txt = [cartas.nth(i).inner_text() for i in range(3)]
+    c.ok("Sin opción" not in txt[0] and "Sin opción" not in txt[1], "armar: Economico y Equilibrado quedan con opcion (la 1.ª propuesta no se pierde)", str(txt))
+    c.ok("Sin opción" in txt[2], "armar: Confort sin opcion lo dice")
+    c.pg.click('.cmpcard[data-card="2"] .cmpsel'); c.pg.wait_for_timeout(300)
+    res = c.pg.inner_text("#view")
+    c.ok("tope de consultas a la IA" in res and "30 por día" in res and "21:00" in res, "armar: la opcion vacia explica el tope de IA y cuando se renueva")
+    c.ok(sorted(ia.llamadas) == ["Confort", "Económico", "Equilibrado", "Equilibrado"], "armar: 4 llamadas justas (sin reintentos de mas)", str(ia.llamadas))
+    c.ok(seg < 3.0 * 2 + 3.5, f"armar: en paralelo ({seg:.1f} s con 3 s por llamada; 4 en fila serian 12 s)")
+    c.pg.reload(); c.pg.wait_for_selector("#view"); c.pg.click('button[data-tab="planear"]'); c.pg.wait_for_timeout(400)
+    c.ok("Sin opción" in c.pg.locator('.cmpcard[data-card="2"]').inner_text() and c.pg.locator('.cmpcard[data-card="1"]:not(:has-text("Sin opción"))').count() == 1,
+         "armar: al recargar, la opcion que salio sigue y la vacia ofrece reintentar")
+    c.ok(not c.errores, "armar sin errores de consola", str(c.errores))
+    ia.cerrar(); c.ctx.close()
+    return c
+
+
+def caso_armar_lento(b, port, vp):
+    """Punto 4 (lentitud): 481 lugares (el tamaño real del catalogo del dueño: ~37 KB por consulta) con red 3G lenta. Los 3 niveles salen
+    en paralelo: el tiempo total es el de UNA consulta mas la subida de los 3 catalogos, no la suma."""
+    lugares = [{**DOCS[0], "id": f"ig_L{i:04d}", "nombre": f"Lugar numero {i} de la lista", "localidad": f"Localidad {i % 90}", "provincia": ("Mendoza", "Salta", "Neuquen", "Jujuy")[i % 4]} for i in range(481)]
+    def guion(nivel, k):
+        d = {"Económico": "Uspallata, Mendoza", "Equilibrado": "Cafayate, Salta", "Confort": "Villa La Angostura, Neuquen"}[nivel]
+        return 200, {"result": {**opr(0), "titulo": nivel, "destino": d, "total": 500000, "costos": [{"concepto": "Todo", "monto": 500000}],
+                                "alojamientos": [{"rol": "Base", "nombre": "X", "localidad": d, "noches": 3}]}}
+    ia = IAFalsa(guion, 1.0)
+    c = Caso(b, port, vp, plan={"monto": "800000", "modo": "max"}, docs=lugares); c.ia_url = ia.url
+    c.abrir(); c.pg.wait_for_timeout(300)
+    cdp = c.ctx.new_cdp_session(c.pg); cdp.send("Network.enable")
+    cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 400, "downloadThroughput": 400 * 1024 // 8, "uploadThroughput": 400 * 1024 // 8})
+    if os.environ.get("DEPURAR"): print("DEBUG places", c.pg.evaluate("[S.places.length, baseList().length, JSON.stringify(Object.keys(localStorage))]"))
+    t0 = time.time(); c.pg.click("#armar")
+    c.pg.wait_for_function("!document.querySelector('.cmpcard.loading')", timeout=60000)
+    seg = time.time() - t0
+    n = c.pg.locator(".cmpcard:not(:has-text('Sin opción'))").count()
+    print(f"MEDIDA armar_lento [{vp}]: {seg:.1f} s con 3G lenta, 1 s de IA por llamada, consultas de {[round(x/1024) for x in ia.pesos]} KB", flush=True)
+    c.ok(n == 3, "armar lento: las 3 opciones salen", str(ia.llamadas))
+    c.ok(len(ia.llamadas) == 3, "armar lento: 3 llamadas, ninguna repetida", str(ia.llamadas))
+    c.ok(seg < 25, f"armar lento: {seg:.1f} s con red 3G lenta (tope 25 s sin contar la espera real del modelo)")
+    c.ok(not c.errores, "armar lento sin errores de consola", str(c.errores))
+    ia.cerrar(); c.ctx.close()
+    return c
+
+
+CASOS = {"m2": caso_m2, "cifras": caso_cifras, "oscuro": caso_oscuro, "tope": caso_tope, "armar": caso_armar, "armar_lento": caso_armar_lento}
 
 
 def main():
