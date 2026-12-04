@@ -2625,7 +2625,7 @@ async function saveProp(){
   const cur=r.moneda||P.moneda;
   const costos=(r.costos||[]).map(c=>`${c.concepto}: ${money(c.monto,cur)}`).join("\n");
   const t={id:newId("t"),kind:"trip",createdAt:Date.now(),nombre:r.titulo,nivel:r.nivel||NIVELES[P.nivel][0],desde:P.desde,hasta:P.hasta,region:"",presupuesto:money(P.monto,P.moneda),total:money(r.total,cur),salida:P.salida,lugares:r.lugares||[],
-    checklist:(r.reservas||[]).map(x=>({t:x,ok:false})),alojamientos:r.alojamientos||[],ruta:r.ruta||null,detalle:sanearDetalle(r.detalle),personas:P.personas||2,destino:r.destino||"",notaRuta:r.notaRuta||"",precios:+r.total?[{f:hoyISO(),total:Math.round(+r.total),cur,nota:"estimado al guardar"}]:[],
+    checklist:(r.reservas||[]).map(x=>({t:x,ok:false})),alojamientos:r.alojamientos||[],ruta:r.ruta||null,rutaInfo:(r.rutaInfo&&r.rutaInfo.ida&&!r.rutaInfo.error&&r.rutaInfo.calc!=="cargando")?clon(r.rutaInfo):null,detalle:sanearDetalle(r.detalle),personas:P.personas||2,destino:r.destino||"",notaRuta:r.notaRuta||"",precios:+r.total?[{f:hoyISO(),total:Math.round(+r.total),cur,nota:"estimado al guardar"}]:[],
     itinerario:`${r.notaRuta?r.notaRuta+"\n\n":""}${r.resumen||""}\n\n${r.itinerario||""}\n\nCostos estimados (${r.nivel||""})\n${costos}\nTotal: ${money(r.total,cur)}${r.ahorro?"\n\nPara ahorrar: "+r.ahorro:""}`};
   try{await saveItem(t);S.tab="viajes";render();window.scrollTo(0,0);}
   catch{P.err="No se pudo guardar el viaje. Probá de nuevo.";render();}
