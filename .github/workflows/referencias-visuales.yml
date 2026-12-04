@@ -1,0 +1,29 @@
+name: Referencias visuales
+# Genera las referencias de la regresion visual EN LINUX y las deja como artefacto para commitear.
+# Se corre a mano (Actions -> Referencias visuales -> Run workflow) cada vez que cambie un diseno a
+# proposito. En Windows no se pueden generar: el dibujo de las tipografias es distinto.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT_PY: "1.64.1"
+
+jobs:
+  generar:
+    name: Generar referencias (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Playwright de Python (version fija)
+        run: |
+          python3 -m pip install --user "playwright==${PLAYWRIGHT_PY}"
+          python3 -m playwright install --with-deps chromium
+      - name: 5 pestanas x 2 anchos x claro/oscuro
+        run: python3 tests/e2e/visual.py --generar
+      - name: Dejar las 20 referencias
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: referencias-visuales
+          path: tests/e2e/referencias
+          if-no-files-found: error
