@@ -109,6 +109,9 @@ Playwright de Python **1.64.1**, axe-core **4.14.1**, `@lhci/cli` **0.16.1**.
   (`.github/workflows/referencias-visuales.yml`), bajar el artefacto `referencias-visuales` y commitear los PNG
   tal cual en `tests/e2e/referencias/`. Sin referencias, `visual.py` sale con 2 y el job `regresion-visual`
   no puede quedar verde.
+- Las 20 referencias estan commiteadas desde el 4/12 (run 47366658653). El `.gitignore` de la raiz ignora `*.png`,
+  asi que `tests/e2e/referencias/.gitignore` las vuelve a incluir; sin ese archivo los PNG no entran a git
+  (el mismo tropiezo que los iconos de Leaflet, commit f463304).
 - `png.py` lee y compara los PNG **sin dependencias** (zlib + struct, filtros None/Sub/Up/Average/Paeth): no
   hizo falta instalar Pillow ni nada parecido.
 
@@ -127,21 +130,35 @@ Playwright de Python **1.64.1**, axe-core **4.14.1**, `@lhci/cli` **0.16.1**.
 - **Estado hoy: 1 violacion grave abierta.** `[serious] color-contrast` en la pestana Lugares en claro: el
   enlace usa `--lake:#0E7C86` sobre `--paper:#E9F0F5` y da 4.29:1 cuando hace falta 4.5:1. La causa esta en el
   CSS de `index.html`, que la fase M5 no toca, asi que el job de la CI corre con `continue-on-error` (el test
-  se ejecuta y se informa igual, no se saltea) hasta que se cambie el color. Un color que cumple y casi no se
-  nota: **`#0C6E77`** (5.2:1 sobre `#E9F0F5` y 5.98:1 sobre blanco). Arreglado eso, se borra el
-  `continue-on-error` y el job pasa a bloquear. Tambien queda un aviso `[moderate] heading-order` en Viajes.
+  se ejecuta, sale con 1 y su informe queda en el artefacto y en el resumen del run; no se saltea ni se le
+  apaga la regla) hasta que se cambie el color. Un color que cumple y casi no se nota: **`#0C6E77`** (5.2:1
+  sobre `#E9F0F5` y 5.98:1 sobre blanco). Arreglado eso, se borra el `continue-on-error` y el job pasa a
+  bloquear. Tambien queda un aviso `[moderate] heading-order` en Viajes.
+- `axe_resumen.py` escribe el resumen en `$GITHUB_STEP_SUMMARY` (cuantos graves, cuantos avisos y cuales), asi
+  que el estado real se lee en el run aunque el job figure en verde.
 
-## lighthouserc.json — presupuesto de rendimiento
+## lighthouserc.json + servir.py — presupuesto de rendimiento
 
-`npx --yes "@lhci/cli@0.16.1" autorun --config tests/e2e/lighthouserc.json` contra `index.html` servido en
-`127.0.0.1:8080`, mediana de 3 corridas, celular emulado.
+`python tests/e2e/servir.py 8080 &` y despues
+`npx --yes "@lhci/cli@0.16.1" autorun --config tests/e2e/lighthouserc.json`, mediana de 5 corridas, celular emulado.
 
-| Metrica | Umbral | Nivel |
-|---|---|---|
-| LCP | <= 2500 ms | error |
-| CLS | <= 0.1 | error |
-| Peso del documento | <= 327 185 bytes (`index.html` de hoy + 10 %) | error |
-| TBT / FCP / errores de consola | 300 ms / 2000 ms / 0 | warn |
+- `servir.py` es un servidor estatico de la stdlib (sin dependencias) que comprime el texto **como Cloudflare**
+  y manda `Cache-Control: no-store`. Las dos cosas cambian el numero: sin gzip el LCP daba 3302 ms porque viajaban
+  297 441 bytes que en produccion no viajan asi; sin `no-store` la 2a y 3a corrida median una visita repetida
+  (2843, 2254 y 1154 ms en el mismo commit). Con las dos, las corridas 2 a 5 dan 2252-2255 ms.
+- La primera corrida es siempre la peor (Chrome arranca de cero): por eso son 5 y la asercion usa la mediana.
+
+| Metrica | Umbral | Nivel | Medido el 4/12 |
+|---|---|---|---|
+| LCP | <= 2500 ms | error | 2253 ms |
+| CLS | <= 0.1 | error | 0.075 |
+| TBT / FCP / errores de consola | 300 ms / 2000 ms / 0 | warn | 44 ms / 1127 ms / 0 |
+
+- **El peso de `index.html` no es una asercion de Lighthouse.** `resource-summary:document:size` no existe en el
+  informe (solo `resource-summary` con `details.items`), asi que una asercion sobre ella pasa siempre sin mirar
+  nada. El presupuesto vive en `tests/js/peso.test.js`: **<= 327 185 bytes** (los 297 441 de hoy + 10 %).
+- `lighthouse_resumen.py` escribe LCP, FCP, TBT y CLS de cada corrida en `$GITHUB_STEP_SUMMARY`, para que los
+  numeros se lean en el run aunque el presupuesto pase.
 
 El informe queda en `evidencia/lighthouse/` (fuera de git) y como artefacto `lighthouse-informe`. La decision
 completa (costo, prueba de 1 dia, salida y como deshacer) esta en `docs/specs/lighthouse-ci.md`.
