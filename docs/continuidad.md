@@ -11,7 +11,7 @@ de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» q
 |---|---|---|
 | 1 | «Para tus fechas» no debe mostrar tarjetas: hoy muestra «Ver 3 presupuestos», «Actualizar precios» y «Armar otras 3 opciones», que van solo despues de armar presupuestos; es mucha informacion y confunde | hecho en PR 101 (M2): la tarjeta y sus botones solo con presupuestos armados; sin busquedas antes |
 | 2 | En el celular el numero 10 se parte: el 1 queda arriba del 0 | hecho en PR 102 (no se pudo ver el «10» literal a 390 con letra normal; si en su celular sigue, pedir captura y la letra del sistema) |
-| 3 | Modo oscuro: alternar colores entre tarjetas para que no se vea todo uniforme; paleta de colores similares, quizas alternando con otras para mas contraste | pendiente |
+| 3 | Modo oscuro: alternar colores entre tarjetas para que no se vea todo uniforme; paleta de colores similares, quizas alternando con otras para mas contraste | hecho en PR 103 |
 | 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | pendiente |
 | 5 | Sale «Llegaste al tope de consultas de hoy. Probá mañana.» Sospecha sin comprobar: las busquedas automaticas de «Para tus fechas» gastan el cupo; el mensaje debe decir cual tope es y cuando se renueva | pendiente |
 
@@ -714,3 +714,13 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Clic real | `reporte.py` y `acciones.py` (390/1366) | fallos 0, errores 0, popups propios 0 |
   | Capturas | `evidencia/m2/cmp-*` (no se commitea) | comparador a 390 con letra 16 y 24 px: cifras enteras |
   | No verificado | el celular real del dueño; revision por agente (CSS de bajo riesgo) | pendiente |
+
+- 4/12/2026 — **Reporte punto 3: modo oscuro (PR 103, rama `fix/modo-oscuro`).** `#view .card:nth-child(4n+2/3/4)` cambian `--card` y `--card2` solo en oscuro (3 tonos parecidos; el 4n+4 `#283D6B` contrasta 1,52:1 con el fondo). Todos AA con ink, muted, lake, ruta y roca. Guardias: `tests/js/oscuro.test.js` (calcula contraste) y caso `oscuro` de `tests/e2e/reporte.py`.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes del codigo | `oscuro.test.js` | 2 fallas (sin tonos) |
+  | Suite | `node --test "tests/js/*.test.js"` | 493 tests, 492 pass, fail 0, 1 todo |
+  | Clic real | `reporte.py` y `acciones.py` | fallos 0, errores 0 |
+  | Captura | `evidencia/oscuro/` (390 y 1366) | 4 tonos distintos en Planear |
+  | No verificado | celular real; agente revisor (solo CSS) | pendiente |
