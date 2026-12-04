@@ -71,3 +71,78 @@
 ## acciones.py (M1c)
 
 `python tests/e2e/acciones.py [--solo 390|1366] [--sw sw|sin-sw]`: clic real en la ficha del lugar, host `ruta.test`, con y sin service worker, `/ir` simulado con 302 y todo host externo abortado (y sin DNS). Una linea `OK <boton> -> <destino> [vp][sw]` por caso; sale con 1 si algo falla. Usa el headless nuevo (`channel="chromium"`) porque el viejo ignora el flag de origen seguro.
+
+---
+
+# M5: red completa (compatibilidad, regresion visual, accesibilidad y rendimiento)
+
+Todo lo de esta seccion corre **en la CI de Linux** (`.github/workflows/tests.yml`, jobs `e2e-app`, `humo`,
+`accesibilidad`, `regresion-visual` y `rendimiento`) y se puede correr a mano en la PC. Nada de esto se instala
+en la app: `index.html` sigue sin dependencias. Versiones fijas, ninguna con menos de 14 dias:
+Playwright de Python **1.64.1**, axe-core **4.14.1**, `@lhci/cli` **0.16.1**.
+
+## humo.py — los 3 motores (compatibilidad)
+
+`python tests/e2e/humo.py [--motor chromium|firefox|webkit] [--vp 390|1366] [--tema light|dark]`
+
+- 9 casos (H1 a H9) por combinacion motor x ancho x tema: la app carga y pinta `#view`, estan las 5 pestanas,
+  las 5 pintan contenido, navegar no tira errores, no hay scroll horizontal, se ven los lugares sembrados, la
+  fila abre la ficha y no el formulario, el tema se aplica y la consola queda limpia. Sin flags: 3 motores x
+  2 anchos x 2 temas = **108 lineas de caso**.
+- Chromium usa el host `ruta.test` (con `--host-resolver-rules` y origen seguro) igual que `acciones.py`;
+  **Firefox y WebKit no soportan esos flags**, asi que ahi se usa `127.0.0.1`. La `GUARDIA` de `acciones.py`
+  se reusa tal cual: el correo de Windows nunca se abre, en ningun motor.
+- Sale con 1 si algun caso falla, y lista cada falla con el motor, el ancho y el tema.
+
+## visual.py + png.py — regresion visual (5 pestanas x 2 anchos x claro/oscuro)
+
+`python tests/e2e/visual.py [--generar] [--solo 390|1366] [--tema light|dark] [--tab planear]`
+
+- 20 capturas (planear, lugares, viajes, tips y cuentas en 390x844 y 1366x768, claro y oscuro) comparadas
+  pixel a pixel contra `tests/e2e/referencias/`. Un pixel cuenta como distinto si algun canal se corre mas de
+  10/255; la pantalla falla si pasa de **0,15 %** de los pixeles (`TOLERANCIA` y `UMBRAL` en `visual.py`).
+- Determinismo: reloj fijo (`page.clock.set_fixed_time`), zona horaria e idioma fijos, sin service worker,
+  todo host ajeno abortado, animaciones terminadas, cursor oculto y los mapas tapados con un rectangulo liso
+  (Leaflet depende de la red y del momento en que carga).
+- **Las referencias se generan solo en Linux** (el dibujo de las tipografias cambia entre sistemas). En Windows
+  `--generar` avisa y sale con 2. Para generarlas: Actions -> **Referencias visuales** -> Run workflow
+  (`.github/workflows/referencias-visuales.yml`), bajar el artefacto `referencias-visuales` y commitear los PNG
+  tal cual en `tests/e2e/referencias/`. Sin referencias, `visual.py` sale con 2 y el job `regresion-visual`
+  no puede quedar verde.
+- `png.py` lee y compara los PNG **sin dependencias** (zlib + struct, filtros None/Sub/Up/Average/Paeth): no
+  hizo falta instalar Pillow ni nada parecido.
+
+## axe.py — accesibilidad en la CI
+
+`python tests/e2e/axe.py [--json informe.json]`
+
+- axe-core (Deque, MPL-2.0) sobre las 5 pestanas x celular/compu x claro/oscuro. Se busca en la variable
+  `AXE`, despues en `node_modules/axe-core` del repo y al final en `~/.claude/herramientas/axe` (la unica copia
+  que hay en la PC). En la CI se instala **fuera del repo** con
+  `npm install --prefix "$RUNNER_TEMP/axe" --no-save axe-core@4.14.1` y se pasa por `AXE`: `package.json` no
+  cambia y la app no lo ve.
+- Sale con 1 si hay violaciones `serious` o `critical`; las `moderate` y `minor` se listan como avisos.
+  `--json` escribe el informe completo (id, impacto, ayuda, elementos, donde y ejemplos), que la CI deja como
+  artefacto `axe-informe` y resume en el run con `axe_resumen.py`.
+- **Estado hoy: 1 violacion grave abierta.** `[serious] color-contrast` en la pestana Lugares en claro: el
+  enlace usa `--lake:#0E7C86` sobre `--paper:#E9F0F5` y da 4.29:1 cuando hace falta 4.5:1. La causa esta en el
+  CSS de `index.html`, que la fase M5 no toca, asi que el job de la CI corre con `continue-on-error` (el test
+  se ejecuta y se informa igual, no se saltea) hasta que se cambie el color. Un color que cumple y casi no se
+  nota: **`#0C6E77`** (5.2:1 sobre `#E9F0F5` y 5.98:1 sobre blanco). Arreglado eso, se borra el
+  `continue-on-error` y el job pasa a bloquear. Tambien queda un aviso `[moderate] heading-order` en Viajes.
+
+## lighthouserc.json — presupuesto de rendimiento
+
+`npx --yes "@lhci/cli@0.16.1" autorun --config tests/e2e/lighthouserc.json` contra `index.html` servido en
+`127.0.0.1:8080`, mediana de 3 corridas, celular emulado.
+
+| Metrica | Umbral | Nivel |
+|---|---|---|
+| LCP | <= 2500 ms | error |
+| CLS | <= 0.1 | error |
+| Peso del documento | <= 327 185 bytes (`index.html` de hoy + 10 %) | error |
+| TBT / FCP / errores de consola | 300 ms / 2000 ms / 0 | warn |
+
+El informe queda en `evidencia/lighthouse/` (fuera de git) y como artefacto `lighthouse-informe`. La decision
+completa (costo, prueba de 1 dia, salida y como deshacer) esta en `docs/specs/lighthouse-ci.md`.
+
