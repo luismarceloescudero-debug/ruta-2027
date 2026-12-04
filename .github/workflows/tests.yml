@@ -51,6 +51,8 @@ jobs:
       - name: Semgrep sobre el Worker, el nucleo y el script de index.html (0 hallazgos)
         run: |
           node -e 'const s=require("fs").readFileSync("index.html","utf8");const m=[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);process.stdout.write(m.join(";"))' > "$RUNNER_TEMP/app.js"
+          # Si la extraccion sale vacia o corta (otro formato de <script>), Semgrep daria 0 hallazgos sin mirar nada.
+          test "$(wc -c < "$RUNNER_TEMP/app.js")" -gt 200000 || { echo "::error::el script extraido de index.html es muy chico"; exit 1; }
           semgrep scan --error --metrics=off --disable-version-check --config .semgrep/reglas.yml worker src "$RUNNER_TEMP/app.js"
 
   # --- M5: red completa. Todo lo de abajo corre en Linux a proposito (las referencias visuales solo valen ahi).
