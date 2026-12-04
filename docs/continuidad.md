@@ -757,5 +757,6 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   |---|---|---|
   | Rojo antes | `real.py` contra un `index.html` sin los clics en filas | 12 FALLA (se vuelve verde al restaurarlo) |
   | Clic real | `python tests/e2e/real.py` | fallos 0 en 390 y 1366 |
-  | Recorrido | `python tests/e2e/botones.py` (celular y compu) | ver el PR |
+  | Recorrido | `python tests/e2e/botones.py --solo celular` y `--solo compu` (cada uno entero, sin tocar archivos mientras corre) | celular 416 clics y compu 724 clics, SIN FALLAS (los dos). Una corrida mientras yo regeneraba `index.html` dio falsos cortes: no tocar archivos durante la corrida |
+  | No hecho | revision con agentes (PR solo de tests; el rojo con el clic roto prueba que detectan) | — |
 
