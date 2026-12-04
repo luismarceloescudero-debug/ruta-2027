@@ -51,3 +51,16 @@ test("capasMapa: la atribucion de OpenStreetMap esta siempre", () => {
   assert.match(N.capasMapa({ ida: IDA }).atribucion, /OpenStreetMap/);
   assert.match(N.MAPA_ATRIB, /OpenStreetMap/);
 });
+
+test("capasMapa: los huecos se calculan por linea (la vuelta puede ir por otro camino) y dicen a cual pertenecen", () => {
+  const ida = [[-32.0, -68.0], [-36.0, -68.0]];
+  const vuelta = [[-36.0, -68.0], [-34.0, -66.0], [-32.0, -68.0]];
+  const est = [[-32.01, -68.0, "A"], [-35.99, -68.0, "B"]]; // solo cubren la ida
+  const c = N.capasMapa({ ida, vuelta, estaciones: est });
+  assert.ok(c.huecos.some((h) => h.linea === "vuelta"), "la vuelta por otro camino tiene hueco");
+  assert.ok(c.huecos.every((h) => h.linea === "ida" || h.linea === "vuelta"));
+});
+test("capasMapa: una parada que esta en la ida y en la vuelta se dibuja una sola vez", () => {
+  const p = { lugar: "Mendoza", tipo: "origen", lat: -32.89, lng: -68.85 };
+  assert.equal(N.capasMapa({ ida: IDA, paradas: [p, { ...p }] }).paradas.length, 1);
+});

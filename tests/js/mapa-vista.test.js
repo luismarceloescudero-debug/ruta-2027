@@ -13,16 +13,19 @@ function app(estado) {
 }
 const slot = (ctx) => String(run(ctx, "mapaSlot(__o,{ida:'principal',vuelta:'principal'})"));
 
-test("sin Leaflet (todavia o porque no cargo) queda el iframe de Google y no hay mapa propio", () => {
-  for (const e of ["", "cargando", "no"]) {
+test("sin Leaflet: mientras carga se avisa (sin pedirle nada a Google) y si no cargo queda el iframe de respaldo", () => {
+  for (const e of ["", "cargando"]) {
     const h = slot(app(e));
-    assert.match(h, /<iframe /, e);
-    assert.doesNotMatch(h, /data-lf=/, e);
+    assert.match(h, /Cargando el mapa…/, e);
+    assert.doesNotMatch(h, /<iframe |data-lf=/, e);
   }
+  const no = slot(app("no"));
+  assert.match(no, /<iframe /);
+  assert.doesNotMatch(no, /data-lf=|Cargando el mapa/);
 });
 test("con Leaflet cargado: contenedor del mapa propio, leyenda de ida llena y vuelta punteada, y sin iframe", () => {
   const h = slot(app("ok"));
-  assert.match(h, /<div class="lf-mapa" data-lf="m[0-9a-z]+" role="application" aria-label="Mapa de la ruta de ida y vuelta"/);
+  assert.match(h, /<div class="lf-mapa" data-lf="m[0-9a-z]+" role="region" aria-label="Mapa de la ruta de ida y vuelta"/);
   assert.doesNotMatch(h, /<iframe /);
   assert.match(h, /Ida \(línea llena\)/);
   assert.match(h, /Vuelta \(línea punteada\)/);
