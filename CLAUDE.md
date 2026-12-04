@@ -4,6 +4,18 @@
 
 - `docs/continuidad.md` (regla global «Entre sesiones»). `docs/` es público dentro del repo: nada de claves ni datos personales reales.
 
+### Una sola cuenta, varios dispositivos (PC, nube, Android)
+
+El dueño abre sesiones desde la PC, la nube y el celular, y una no ve la otra. Lo único que comparten es `main` en GitHub.
+- **Fuente de verdad:** la sección «Pedidos abiertos» al principio de `docs/continuidad.md` en `origin/main`. No cuentan la
+  memoria de una sesión, una tarjeta propuesta, un despertar agendado ni un worktree local.
+- **Al empezar:** `git fetch origin` y leer «Pedidos abiertos» y las últimas entradas de `origin/main:docs/continuidad.md`
+  (no la copia local, que puede estar vieja), más las ramas y PR abiertos.
+- **Pedido nuevo del dueño:** anotarlo en «Pedidos abiertos» (fecha, origen, texto casi literal) y llevarlo a `main` en ese
+  mismo turno, antes de trabajar (PR solo de docs, mergeado sin esperar).
+- **Al avanzar, pausar (límite de uso, contexto) o cerrar:** poner el estado de cada punto (pendiente / en curso en rama X /
+  hecho en PR N) y llevarlo a `main`. El código a medias va commiteado y pusheado en su rama; nada queda solo en la PC.
+
 ## Cómo se trabaja: REA (Reverse Engineer Apps)
 
 Antes de construir una función nueva, mirá cómo la resuelven apps que ya existen (Wanderlog, TripIt, Google Travel,
