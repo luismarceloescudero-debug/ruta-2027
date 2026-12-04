@@ -125,9 +125,12 @@ async function githubLogin(req, env, url, r) {
   await env.DB.prepare("DELETE FROM oauth_estados WHERE vence < ?").bind(ahora).run();
   // M9: con la tabla llena ya no se rechaza (llenarla desde varias redes bloqueaba el ingreso del dueño): se descartan los que
   // vencen primero hasta dejar lugar. La tabla sigue acotada a ESTADOS_MAX y cada red sigue con su tope diario (AUTH_TOPE).
-  await env.DB.prepare("DELETE FROM oauth_estados WHERE sh IN (SELECT sh FROM oauth_estados ORDER BY vence ASC LIMIT max(0, (SELECT COUNT(*) FROM oauth_estados) - ?))").bind(ESTADOS_MAX - 1).run();
+  // Descarte y alta en el mismo lote (transaccion): dos ingresos a la vez no dejan la tabla en 501.
   const state = aleatorio(), verifier = aleatorio(), nonce = aleatorio();
-  await env.DB.prepare("INSERT INTO oauth_estados (sh, verif, nh, vence) VALUES (?, ?, ?, ?)").bind(await sha(state), verifier, await sha(nonce), ahora + ESTADO_VIDA).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM oauth_estados WHERE sh IN (SELECT sh FROM oauth_estados ORDER BY vence ASC LIMIT max(0, (SELECT COUNT(*) FROM oauth_estados) - ?))").bind(ESTADOS_MAX - 1),
+    env.DB.prepare("INSERT INTO oauth_estados (sh, verif, nh, vence) VALUES (?, ?, ?, ?)").bind(await sha(state), verifier, await sha(nonce), ahora + ESTADO_VIDA),
+  ]);
   const reto = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   const q = new URLSearchParams({ client_id: cid(env), redirect_uri: REDIRECT_URI, state, code_challenge: reto, code_challenge_method: "S256", allow_signup: "false" });
   const h = new Headers({ location: "https://github.com/login/oauth/authorize?" + q, "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });

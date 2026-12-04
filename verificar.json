@@ -28,6 +28,6 @@
     {"nombre": "/ir rechaza un host ajeno (400)", "ruta": "/ir?u=https%3A%2F%2Fejemplo.malo.test%2F", "sin_redirigir": true, "estado": 400},
     {"nombre": "Entrar con GitHub redirige (302; falla tambien si el login no esta configurado)", "ruta": "/auth/github/login", "sin_redirigir": true, "estado": 302, "cabecera_contiene": {"location": "github.com"}},
     {"nombre": "M9: las respuestas JSON llevan nosniff", "ruta": "/api/estado", "tipo_contiene": "application/json", "cabecera_contiene": {"x-content-type-options": "nosniff"}},
-    {"nombre": "M9: solo el mismo sitio enmarca la app (sin localhost)", "ruta": "/", "cabecera_contiene": {"content-security-policy": "frame-ancestors 'self'"}, "cabecera_no_contiene": {"content-security-policy": "localhost"}}
+    {"nombre": "M9: solo el mismo sitio enmarca la app (sin localhost)", "ruta": "/", "cabecera_contiene": {"content-security-policy": "frame-ancestors 'self'"}, "cabecera_no_contiene": {"content-security-policy": "localhost", "Content-Security-Policy": "frame-ancestors 'self' "}}
   ]
 }
