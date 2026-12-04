@@ -80,8 +80,13 @@ export async function cspPara(html) {
 // Solo estos nombres (y los iconos/fuentes dentro de sus carpetas), para no abrir el KV a claves arbitrarias.
 export function estaticoValido(ruta) {
   if (ruta === "sw.js" || ruta === "manifest.webmanifest") return true;
-  return /^icons\/[\w-]+\.png$/.test(ruta) || /^fonts\/[\w-]+\.woff2$/.test(ruta) || OCR_ARCHIVOS.has(ruta);
+  return /^icons\/[\w-]+\.png$/.test(ruta) || /^fonts\/[\w-]+\.woff2$/.test(ruta) || OCR_ARCHIVOS.has(ruta) || MAPA_ARCHIVOS.has(ruta);
 }
+// Mapa (M4a): Leaflet 1.9.4 (BSD-2-Clause) copiado fijo en vendor/leaflet/ y el extracto de estaciones de OpenStreetMap (ODbL) en datos/.
+// Lista cerrada (hay un test que la compara con las carpetas del repo). Las teselas del mapa llegan de tile.openstreetmap.org por img-src (https:).
+const MAPA_ARCHIVOS = new Set(["vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css", "vendor/leaflet/LICENSE.txt",
+  "vendor/leaflet/images/layers.png", "vendor/leaflet/images/layers-2x.png", "vendor/leaflet/images/marker-icon.png",
+  "vendor/leaflet/images/marker-icon-2x.png", "vendor/leaflet/images/marker-shadow.png", "datos/estaciones-patagonia.json"]);
 // OCR del celular (Tesseract, codigo abierto): lista cerrada de archivos que la CI sube desde tools/preparar_ocr.js (hay un test que las compara).
 const OCR_ARCHIVOS = new Set(["ocr/tesseract.min.js", "ocr/worker.min.js", "ocr/tesseract-core-lstm.wasm.js", "ocr/tesseract-core-simd-lstm.wasm.js",
   "ocr/tesseract-core-relaxedsimd-lstm.wasm.js", "ocr/lang/spa.traineddata.gz", "ocr/LICENCIAS.txt"]);
@@ -92,9 +97,11 @@ function estaticoCabeceras(ruta) {
     : ruta.endsWith(".png") ? "image/png"
     : ruta.endsWith(".woff2") ? "font/woff2"
     : ruta.endsWith(".txt") ? "text/plain; charset=utf-8"
+    : ruta.endsWith(".css") ? "text/css; charset=utf-8"
+    : ruta.endsWith(".json") ? "application/json; charset=utf-8"
     : "application/octet-stream"; // el idioma .gz va SIN content-encoding: la libreria lo descomprime sola
   // Los iconos y fuentes son inmutables (nombre con hash/version); el SW y el manifest se revalidan siempre.
-  const cache = /\.(png|woff2)$/.test(ruta) ? "public, max-age=31536000, immutable" : ruta.startsWith("ocr/") ? "public, max-age=604800" : "no-cache";
+  const cache = /\.(png|woff2)$/.test(ruta) ? "public, max-age=31536000, immutable" : ruta.startsWith("ocr/") || ruta.startsWith("vendor/") ? "public, max-age=604800" : ruta.startsWith("datos/") ? "public, max-age=86400" : "no-cache";
   return { "content-type": tipo, "x-content-type-options": "nosniff", "cache-control": cache };
 }
 

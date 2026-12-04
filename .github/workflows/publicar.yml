@@ -68,6 +68,9 @@ jobs:
           for f in icons/*.png; do test -f "$f" && subir "$f"; done
           for f in fonts/*.woff2; do test -f "$f" && subir "$f"; done
           for f in $(find ocr -type f | sort); do subir "$f"; done
+          # Mapa (M4a): Leaflet 1.9.4 de vendor/ (ORIGEN.txt es solo para el repo) y el extracto de estaciones de OpenStreetMap
+          for f in $(find vendor/leaflet -type f ! -name ORIGEN.txt | sort); do subir "$f"; done
+          subir datos/estaciones-patagonia.json
       - name: Comprobar que se ve
         run: curl -fsS "$SITIO/" | grep -q "Ruta 2027"
       - name: Comprobar que la version quedo estampada (si queda el marcador __BUILD__, el sed fallo)
@@ -78,6 +81,8 @@ jobs:
           tipo sw.js | grep -q javascript || { echo "::error::/sw.js no es JavaScript: redeployar el Worker"; exit 1; }
           tipo manifest.webmanifest | grep -q manifest || { echo "::error::/manifest.webmanifest no es manifest: redeployar el Worker"; exit 1; }
           tipo ocr/tesseract.min.js | grep -q javascript || { echo "::error::/ocr/tesseract.min.js no es JavaScript: redeployar el Worker"; exit 1; }
+          tipo vendor/leaflet/leaflet.js | grep -q javascript || { echo "::error::/vendor/leaflet/leaflet.js no es JavaScript: redeployar el Worker"; exit 1; }
+          tipo datos/estaciones-patagonia.json | grep -q json || { echo "::error::/datos/estaciones-patagonia.json no es JSON: redeployar el Worker"; exit 1; }
       - name: Verificar en vivo (CSP, estaticos, API y que el Worker sea el del repo); deja la tabla en el resumen
         run: python3 tools/verificar_vivo.py verificar.json
       - name: Probar la API en vivo (sincronización)
