@@ -12,8 +12,8 @@ de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» q
 | 1 | «Para tus fechas» no debe mostrar tarjetas: hoy muestra «Ver 3 presupuestos», «Actualizar precios» y «Armar otras 3 opciones», que van solo despues de armar presupuestos; es mucha informacion y confunde | hecho en PR 101 (M2): la tarjeta y sus botones solo con presupuestos armados; sin busquedas antes |
 | 2 | En el celular el numero 10 se parte: el 1 queda arriba del 0 | hecho en PR 102 (no se pudo ver el «10» literal a 390 con letra normal; si en su celular sigue, pedir captura y la letra del sistema) |
 | 3 | Modo oscuro: alternar colores entre tarjetas para que no se vea todo uniforme; paleta de colores similares, quizas alternando con otras para mas contraste | hecho en PR 103 |
-| 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | pendiente |
-| 5 | Sale «Llegaste al tope de consultas de hoy. Probá mañana.» Sospecha sin comprobar: las busquedas automaticas de «Para tus fechas» gastan el cupo; el mensaje debe decir cual tope es y cuando se renueva | pendiente |
+| 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | PENDIENTE, siguiente sesion. Hipotesis fuerte (sin probar): el tope de IA de 30/dia se cruza justo en la 3.ª llamada paralela (Confort = nivel 2) y los reintentos (`conReintento` + 2.º intento de `runLevel`) tambien gastan cupo; `runLevel` deja `P.ops[i]=null` => «Sin opción». Lentitud: cada llamada puede esperar hasta 150 s en el Worker (`ESPERA_IA`) |
+| 5 | Sale «Llegaste al tope de consultas de hoy. Probá mañana.» Sospecha sin comprobar: las busquedas automaticas de «Para tus fechas» gastan el cupo; el mensaje debe decir cual tope es y cuando se renueva | hecho en PR 104 (tope de IA 30/dia; el mensaje ya dice cual y cuando) |
 
 **Despues, en este orden:** pruebas con los lugares reales (solo lectura), `botones.py` y las filas de Planear; luego
 M4c → M3 reducida → M7 → M4a (mapa, recomendar Leaflet) → M5 → M9 → M10 → M12.
@@ -724,3 +724,15 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Clic real | `reporte.py` y `acciones.py` | fallos 0, errores 0 |
   | Captura | `evidencia/oscuro/` (390 y 1366) | 4 tonos distintos en Planear |
   | No verificado | celular real; agente revisor (solo CSS) | pendiente |
+
+- 4/12/2026 — **Reporte punto 5: de que tope se trata (PR 104, rama `fix/presupuesto-y-tope`).** Dato real (D1, SOLO SELECT, tabla `ia_uso`): el 3/12 el codigo del dueño sumo **44 pedidos de IA** (tope 30/dia; el contador sigue sumando los rechazados) y **20 de `/api/web`** (tope 60). Es decir, el tope que se alcanzo es el de **IA**, 30 por dia por codigo, que se renueva a medianoche UTC = **21:00 de Argentina**. No se pudo separar cuantos de los 44 fueron de «Para tus fechas» y cuantos de «Armar presupuesto» (3 por clic, mas reintentos). Cambios: el Worker devuelve `tope` (ia|web|ruta), `limite` y `renueva` en cada 429 de tope; el cliente (`msgIA`, `ULT_TOPE`) dice cual y cuando; la busqueda automatica de precios ya no usa IA como respaldo (solo «Actualizar precios»).
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes del codigo | worker.test, web.test, msgia.test (2), recomendar.test | 5 fallas por la razon correcta |
+  | Suite | `node --test "tests/js/*.test.js"` | 496 tests, 495 pass, fail 0, 1 todo |
+  | Clic real | `reporte.py --caso tope` y `acciones.py` (390/1366) | mensaje «Llegaste al tope de consultas a la IA de hoy (30 por día). Se renueva a las 21:00 (hora de Argentina).»; fallos 0 |
+  | Datos reales | SELECT a `ia_uso` por el conector de Cloudflare (nada se guardo en el repo) | 44 IA y 20 web el 3/12 |
+  | No verificado | Worker en vivo con los campos nuevos (lo redeploya la CI al mergear; mirar `/version`); revision del agente | ver PR |
+
+**TRASPASO (4/12, contexto del orquestador al 61 %).** Hecho en `main`: M2 (101), cifras (102), modo oscuro (103). En PR: 104. **Sigue, en una sesion nueva y en este orden:** punto 4 (armar presupuesto vacio y lento: reproducir con los 481 lugares reales leidos por SELECT a un archivo gitignored, test en rojo, medir con red lenta), luego `tests/e2e/real.py` con lugares reales, arreglar `botones.py`, e2e de `.result` y `.rc-r`, y M4c → M3 reducida → M7 → M4a → M5 → M9 → M10 (BLOQUEADO POR EL DUEÑO: sus viajes) → M12. Las pruebas usan el GUARDIA de `tests/e2e/acciones.py` (el correo de Windows nunca se abre); `tests/e2e/reporte.py` es la base de los e2e del reporte.
