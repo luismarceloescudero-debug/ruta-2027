@@ -138,11 +138,17 @@ jobs:
       - name: Presupuesto (LCP, CLS, peso del index.html), mediana de 3 corridas
         env:
           CHROME_PATH: /usr/bin/google-chrome
+        # Se sirve con tests/e2e/servir.py y no con `python -m http.server`: el de la stdlib manda el
+        # HTML sin comprimir, y medido asi el LCP daba 3302 ms por 297 KB que en el sitio real viajan
+        # comprimidos. El presupuesto tiene que medirse sobre el camino que existe en produccion.
         run: |
           mkdir -p evidencia
-          python3 -m http.server 8080 --bind 127.0.0.1 &
+          python3 tests/e2e/servir.py 8080 &
           sleep 1
           npx --yes "@lhci/cli@${LHCI_CLI}" autorun --config tests/e2e/lighthouserc.json
+      - name: Los numeros del dia en el run
+        if: always()
+        run: python3 tests/e2e/lighthouse_resumen.py evidencia/lighthouse >> "$GITHUB_STEP_SUMMARY"
       - name: Guardar el informe
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
