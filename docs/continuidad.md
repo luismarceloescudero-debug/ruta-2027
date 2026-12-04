@@ -878,7 +878,7 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
 
   | Fase | Estado |
   |---|---|
-  | M0a, M6, M1a, M1c, M4b, M2, M4c, M3, M7, M4a, M5, M9 | **Hechas, en `main` y en vivo** (PR 90, 91, 94, 97, 99, 101, 107/108, 110, 111, 113, 115, 116) |
+  | M0a, M6, M1a, M1c, M4b, M2, M4c, M3, M7, M4a, M5, M9 | **Hechas, en `main` y en vivo** (el PR de cada una esta en su entrada de arriba; M9 = PR 116) |
   | M1b (`destino()` en el APK) | Espera al dueño: APK nuevo con `EXPO_TOKEN` y probarlo en el celular |
   | M8 (3 dispositivos + login real, E3) | Espera al dueño: probar en Chrome, iPhone, PWA y APK |
   | M10 (contraste con viajes reales) | **POSPUESTA por el dueño hasta mediados de 2027** (no hay viajes todavia; `dorado.test.js` sigue como `todo`) |
