@@ -166,6 +166,13 @@ body{padding-left:var(--rail)}
 .mchip[aria-pressed="true"]{background:var(--c);color:#0B1426}
 .mapa-vp{position:relative;aspect-ratio:16/10;max-height:70vh;overflow:hidden;border-radius:14px;background:var(--card2);border:2px solid var(--line)}
 .mapa-vp iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.mapa-vp{isolation:isolate}
+.lf-mapa{position:absolute;inset:0;z-index:0;background:var(--card2)}
+.mapa-lg{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;font-size:.875rem}
+.mapa-lg span{display:inline-flex;align-items:center;gap:6px}
+.mapa-lg i{display:inline-block;width:26px;height:0;border-top:4px solid var(--c)}
+.mapa-lg i.pt{width:12px;height:12px;border:0;border-radius:50%;background:var(--c)}
+.mapa-lg i.da{border-top-style:dashed}
 .mapa-acc{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
 .mapa-acc .btn{display:inline-flex;align-items:center;text-decoration:none}
 .check a{color:var(--lake);font-weight:700}
@@ -640,7 +647,7 @@ function render(){
   else if(S.tab==="tips")v.innerHTML=viewTips();
   else if(S.tab==="cuentas")v.innerHTML=viewCuentas();
   else v.innerHTML=viewViajes();
-  bindView();
+  bindView();lfMontar();
   if(aeId){const el=document.getElementById(aeId);if(el){el.focus();try{if(selS!=null)el.setSelectionRange(selS,selS);}catch{}}}
 }
 
@@ -1275,7 +1282,29 @@ function huecosSinEstacion(geom,cercanas,maxKm){
   }
   return out;
 }
-if(typeof module!=="undefined")module.exports={estacionesCerca,huecosSinEstacion,ESTACIONES_ATRIB,estLlOk,estKmAcum,xmlEsc,coordOk,ptRuta,c6,gpxViaje,urlTramo,nombreArchivoGpx,leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
+// M4a: lo que dibuja el mapa de la ruta (Leaflet). Puro: sin S, DOM ni red. Devuelve datos, nunca HTML.
+const MAPA_ATRIB="© colaboradores de OpenStreetMap (openstreetmap.org/copyright)";
+const MAPA_COL={ida:"#FFC857",vuelta:"#5EEAD4"};
+function capasMapa(d){
+  d=d&&typeof d==="object"?d:{};
+  const pts=a=>(Array.isArray(a)?a:[]).filter(estLlOk).map(p=>[+p[0],+p[1]]);
+  const ida=pts(d.ida),vuelta=pts(d.vuelta),lineas=[];
+  if(ida.length>=2)lineas.push({id:"ida",nombre:"Ida",color:MAPA_COL.ida,dash:"",pts:ida});
+  if(vuelta.length>=2)lineas.push({id:"vuelta",nombre:"Vuelta",color:MAPA_COL.vuelta,dash:"8 10",pts:vuelta});
+  const ll=x=>x&&estLlOk([x.lat,x.lng]);
+  const paradas=(Array.isArray(d.paradas)?d.paradas:[]).filter(x=>x&&x.lugar&&ll(x)).map(x=>({lugar:String(x.lugar),tipo:String(x.tipo||""),lat:+x.lat,lng:+x.lng,horas:+x.horas||0}));
+  const alojs=(Array.isArray(d.alojs)?d.alojs:[]).filter(ll).map(x=>({nombre:String(x.nombre||"Alojamiento"),rol:String(x.rol||""),noches:+x.noches||0,precio:+x.precio||0,lat:+x.lat,lng:+x.lng}));
+  const estaciones=[];let huecos=[],resumen="";
+  const ex=Array.isArray(d.estaciones)?d.estaciones:null;
+  if(ex&&ex.length&&ida.length>=2){
+    const vistas=new Set();
+    for(const l of lineas)for(const e of estacionesCerca(l.pts,ex,2)){const k=e.lat+","+e.lng;if(!vistas.has(k)){vistas.add(k);estaciones.push(e);}}
+    huecos=huecosSinEstacion(ida,estacionesCerca(ida,ex,2),250);
+    resumen=`${estaciones.length} ${estaciones.length===1?"estación":"estaciones"} a menos de 2 km de la ruta`+(huecos.length?`; ${huecos.length===1?"un tramo":huecos.length+" tramos"} de más de 250 km sin estación (en rojo en el mapa).`:"; ningún tramo de más de 250 km sin estación.");
+  }
+  return {lineas,paradas,alojs,estaciones,huecos,resumenEstaciones:resumen,atribucion:MAPA_ATRIB};
+}
+if(typeof module!=="undefined")module.exports={capasMapa,MAPA_ATRIB,MAPA_COL,estacionesCerca,huecosSinEstacion,ESTACIONES_ATRIB,estLlOk,estKmAcum,xmlEsc,coordOk,ptRuta,c6,gpxViaje,urlTramo,nombreArchivoGpx,leerBuild,versionTxt,CONSULTA_TOPE_DIA,MAIL_RE,MESES_TXT,consultasDe,diasEntre,isoOk,limpiaLinea,rangoFechasTxt,armarConsulta,puedeConsultar,contactoValido,anotarConsulta,sinRespuesta,cotizacionValida,precioCotizado,FINDES,parse,nights,PRM_DEF,prmDe,hav,PASOS,ruta,aARS,leerMonto,PRECIO_PERSONA,precioNoche,aMoneda,PRM_FECHA,COSTO_KM,litrosViaje,cent,DIA_MS,fechaMs,semaforo,peajeDe,INCERT,incertFila,rangoDeFilas,veredictoDe,topeDe,peorSem,ipcFactor,conPrecioFecha,precioGuardado,costoViaje,PASOS_URL,pasosEnRuta,mesesDe,alertas,alertasRuta,norm,totFilas,okPt,enc,PAIS_RE,lugarQ,viaChile,pasosChile,varianteChile,variantesRuta,kmTramo,puntoEnFrac,nochesEnRuta,nochesLinea,esPasoAl,idxBase,kmCreible,hTramo,ajusteViaje,sanearDetalle};
 /*NUCLEO:fin*/
 /*ALMACEN:inicio*/
 // Guardian de datos de Ruta 2027: decide DONDE se guardan lugares y viajes (Claude, Worker o este navegador).
@@ -2473,9 +2502,9 @@ async function elegirRuta(i,dir,id,pasos){
 }
 function mapaSlot(o,sel){
   const key=mapaKey(o);if(!key)return "";
-  return `<div class="mapa" data-mapa="${key}">${mapaInner(key,sel)}</div>`;
+  return `<div class="mapa" data-mapa="${key}">${mapaInner(key,sel,o)}</div>`;
 }
-function mapaInner(key,rs){
+function mapaInner(key,rs,o){
   const M=S.mapa[key];if(!M)return "";
   const v=rs?varSentido(M,rs,"ida"):M.vs[0],src=urlEmbed(v.coords),ab=gmDirLL(v.coords),c0=M.vs[0].coords;
   const grupo=(dir,t,act)=>`<div class="mchips" role="group" aria-label="Ruta de ${dir}"><span class="mlbl">${t}</span>${M.vs.map((x,i)=>`<button type="button" class="mchip" data-rsel="${dir}|${esc(x.id)}" aria-pressed="${x.id===act}" style="--c:${COL_RUTA[i%3]}">${esc(x.nombre)}</button>`).join("")}</div>`;
@@ -2486,11 +2515,73 @@ function mapaInner(key,rs){
     return ida?fila("sal","Cruce a Chile")+fila("ent","Regreso a Argentina"):fila("ent","Cruce a Chile")+fila("sal","Regreso a Argentina");};
   const chips=rs&&M.vs.length>1?grupo("ida","Ida",rs.ida)+pasosDe("ida")+grupo("vuelta","Vuelta",rs.vuelta)+pasosDe("vuelta"):"";
   const vVu=rs&&varSentido(M,rs,"vuelta");
+  M.lfd={vI:v,vV:vVu||null,o:o||null};
+  const lf=S.lf.estado==="ok";
   const vc=v.id==="chile"?v:vVu&&vVu.id==="chile"?vVu:null;
   const chile=vc?`<p class="check">Cruza a Chile por ${esc(vc.id===v.id&&v.id==="chile"?vc.sal:vc.ent)} y vuelve a Argentina por ${esc(vc.id===v.id&&v.id==="chile"?vc.ent:vc.sal)}. Llevá la documentación del auto y de todos los pasajeros, y confirmá que los pasos estén abiertos en <a href="${PASOS_URL}" target="_blank" rel="noopener noreferrer">Comisión Nacional de Fronteras</a>.</p>`:"";
-  return `${chips}<div class="mapa-vp">${src?`<iframe title="Mapa de la ruta: ${esc(v.nombre)}" src="${esc(src)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`:""}</div>
+  return `${chips}<div class="mapa-vp">${lf?`<div class="lf-mapa" data-lf="${esc(key)}" role="application" aria-label="Mapa de la ruta de ida y vuelta" tabindex="0"></div>`:src?`<iframe title="Mapa de la ruta: ${esc(v.nombre)}" src="${esc(src)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`:""}</div>
+  ${lf?`<p class="mapa-lg"><span><i style="--c:${MAPA_COL.ida}"></i>Ida (línea llena)</span><span><i class="da" style="--c:${MAPA_COL.vuelta}"></i>Vuelta (línea punteada)</span><span><i class="pt" style="--c:#B8A9FF"></i>Paradas</span><span><i class="pt" style="--c:#7BE495"></i>Alojamientos</span><span><i class="pt" style="--c:#FF9F43"></i>Estaciones de servicio</span></p><p class="hint" data-lf-est></p>`:""}
   <div class="mapa-acc"><a class="btn primary" href="${esc(ab)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a><button type="button" class="btn" data-copy="${esc(ab)}">Copiar enlace</button></div>
   ${chile}<p class="hint">El mapa es interactivo: movelo, acercalo y mirá distancia y tiempo de cada ruta. Los tiempos no incluyen tránsito, cierres ni nieve.</p>`;
+}
+/* ---------- M4a: mapa propio con Leaflet 1.9.4 (copia fija en /vendor/leaflet/); si no carga, queda el mapa de Google ---------- */
+S.lf={estado:"",est:null,estEstado:""};
+function lfCargar(){
+  if(S.lf.estado)return;S.lf.estado="cargando";
+  const fin=ok=>{S.lf.estado=ok?"ok":"no";if(ok)render();};
+  try{
+    const l=document.createElement("link");l.rel="stylesheet";l.href="/vendor/leaflet/leaflet.css";document.head.appendChild(l);
+    const sc=document.createElement("script");sc.src="/vendor/leaflet/leaflet.js";sc.onload=()=>fin(!!(window.L&&window.L.map));sc.onerror=()=>fin(false);document.head.appendChild(sc);
+  }catch{fin(false);}
+}
+async function lfEstaciones(){
+  if(S.lf.estEstado)return;S.lf.estEstado="cargando";
+  try{const r=await fetch("/datos/estaciones-patagonia.json");if(!r.ok)throw new Error("est");const j=await r.json();S.lf.est=Array.isArray(j.e)?j.e:[];}catch{S.lf.est=[];}
+  S.lf.estEstado="ok";lfMontar(true);
+}
+const lfGeom=(M,v)=>{const g=M.osrm&&M.osrm[v.key||v.id];return g&&Array.isArray(g.geom)&&g.geom.length>1?g.geom:null;};
+// La linea sale primero de las paradas; cuando llega la ruta por caminos (OSRM, ya cacheada o pedida una vez) se redibuja con ella.
+async function lfPedirGeom(M,vs){
+  M.lfPed=M.lfPed||{};let nuevo=false;
+  for(const v of vs){const k=v.key||v.id;if(lfGeom(M,v)||M.lfPed[k])continue;M.lfPed[k]=1;try{M.osrm[k]=await rutaCaminos(v.coords);nuevo=true;}catch{}}
+  if(nuevo)lfMontar(true);
+}
+function lfPopup(titulo,lineas,lat,lng){
+  const d=document.createElement("div"),b=document.createElement("b");b.textContent=titulo;d.appendChild(b);
+  lineas.filter(Boolean).forEach(t=>{const p=document.createElement("div");p.textContent=t;d.appendChild(p);});
+  const a=document.createElement("a");a.textContent="Navegar hasta acá";a.href=`https://www.google.com/maps/dir/?api=1&destination=${(+lat).toFixed(5)},${(+lng).toFixed(5)}&travelmode=driving`;a.target="_blank";a.rel="noopener noreferrer";d.appendChild(a);return d;
+}
+function lfDibujar(el,M){
+  const L=window.L,{vI,vV,o}=M.lfd||{};if(!L||!vI)return;
+  const gI=lfGeom(M,vI)||vI.coords,gV=vV?(lfGeom(M,vV)||vV.coords):gI.slice().reverse();
+  const r=(o&&o.ruta)||{},aj=((o&&o.alojamientos)||[]).map(a=>{const c=coordsAloj(a),sv=a.id&&S.places.find(x=>x.id===a.id);return c?{nombre:sv?sv.nombre:a.nombre,rol:a.rol,noches:a.noches,precio:+a.precio_noche||0,lat:c[0],lng:c[1]}:null;}).filter(Boolean);
+  const cap=capasMapa({ida:gI,vuelta:gV,paradas:[...(r.ida||[]),...(r.vuelta||[])],alojs:aj,estaciones:S.lf.est});
+  const mapa=L.map(el,{scrollWheelZoom:false});el._lf=mapa;
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'}).addTo(mapa);
+  const todos=[];
+  cap.lineas.forEach(l=>{L.polyline(l.pts,{color:"#0B1426",weight:l.id==="ida"?10:8,opacity:.55}).addTo(mapa);todos.push(...l.pts);});
+  cap.lineas.forEach(l=>L.polyline(l.pts,{color:l.color,weight:l.id==="ida"?6:4,opacity:1,dashArray:l.dash||null}).addTo(mapa));
+  const {g,c}=estKmAcum(gI);
+  cap.huecos.forEach(h=>{const sub=[h.desde,...g.filter((_,i)=>c[i]>h.kmDesde&&c[i]<h.kmHasta),h.hasta];if(sub.every(llOk))L.polyline(sub,{color:"#E5484D",weight:7,opacity:.9}).addTo(mapa).bindTooltip(`${Math.round(h.km)} km sin estación`);});
+  const punto=(x,color,rad,pop)=>L.circleMarker([x.lat,x.lng],{radius:rad,color:"#0B1426",weight:2,fillColor:color,fillOpacity:1}).addTo(mapa).bindPopup(pop);
+  cap.estaciones.forEach(e=>punto(e,"#FF9F43",5,lfPopup(e.nombre||"Estación de servicio",["Estación de servicio (OpenStreetMap): puede estar cerrada, revisá antes de confiar."],e.lat,e.lng)));
+  cap.paradas.forEach(x=>{punto(x,"#B8A9FF",8,lfPopup(x.lugar,[x.horas?`${x.horas.toLocaleString("es-AR",{maximumFractionDigits:1})} h de manejo desde la parada anterior`:""],x.lat,x.lng));todos.push([x.lat,x.lng]);});
+  cap.alojs.forEach(x=>{punto(x,"#7BE495",8,lfPopup(x.nombre,[x.rol,x.noches?`${x.noches} ${x.noches===1?"noche":"noches"}`:"",x.precio?`${money(x.precio,(o&&o.moneda)||S.plan.moneda)} la noche`:""],x.lat,x.lng));todos.push([x.lat,x.lng]);});
+  if(todos.length)mapa.fitBounds(todos,{padding:[24,24]});else mapa.setView([-38,-68],4);
+  setTimeout(()=>{try{mapa.invalidateSize();}catch{}},0);
+  const p=el.closest(".mapa"),t=p&&p.querySelector("[data-lf-est]");
+  if(t)t.textContent=cap.resumenEstaciones?cap.resumenEstaciones+" "+ESTACIONES_ATRIB:"";
+  lfPedirGeom(M,[vI,vV].filter(Boolean));
+}
+function lfMontar(forzar){
+  if(document.querySelector(".mapa[data-mapa]")&&!S.lf.estado)lfCargar();
+  if(S.lf.estado!=="ok"||!window.L)return;
+  document.querySelectorAll("[data-lf]").forEach(el=>{
+    const M=S.mapa[el.dataset.lf];if(!M||!M.lfd||(el._lf&&!forzar))return;
+    if(el._lf){try{el._lf.remove();}catch{}el._lf=null;}
+    try{lfDibujar(el,M);}catch{if(el._lf){try{el._lf.remove();}catch{}el._lf=null;}}
+  });
+  lfEstaciones();
 }
 /* Búsquedas de alojamiento ya filtradas según el nivel del presupuesto */
 const AL_FILTRO=[{ord:"price",pun:70,est:[]},{ord:"review_score_and_price",pun:80,est:[]},{ord:"bayesian_review_score",pun:90,est:[4,5]}];
