@@ -27,6 +27,9 @@ Humo en Chromium, Firefox y WebKit (108 casos), regresion visual de 5 pestanas x
 **No mergeado: espera el visto bueno del dueño.** Queda **1 violacion grave de axe abierta** (contraste
 4.29:1 en Lugares en claro) que necesita una linea de `index.html`, fuera del alcance de M5.
 
+**Actualizacion 4/12 (tarde, tarea programada) — M5 mergeada (PR 115) y M9 (seguridad) en su PR, rama `fase/m9-seguridad`.**
+**M10 POSPUESTA por el dueño hasta mediados de 2027** (todavia no hay viajes reales para cargar). Despues de M9 sigue M12 (cierre del ciclo).
+
 **Esperan al dueño:** probar el APK del 3/12 (ver reel, ficha, Iniciar viaje, GPX); ficha de Playwright (M0b); regla del
 recargo de tarjeta; cual ID de D1 queda. **PC:** worktree trabado `agent-a7c269a098a406b2c` a la Papelera.
 
@@ -839,3 +842,29 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
     - **`CHROME_PATH=/usr/bin/google-chrome`** funciona en `ubuntu-latest` hoy; si cambia la imagen del runner, el job falla con un error claro.
   - **Dos cosas que la CI encontro y se arreglaron en el camino:** (1) el primer run de Lighthouse dio **LCP 3302 ms** y no era la app: `python -m http.server` mandaba los 297 441 bytes de `index.html` sin comprimir, un camino que en produccion no existe; con gzip son 101 875 bytes y el LCP real es 2253 ms. (2) el presupuesto de peso era **un guard falso**: estaba como asercion sobre `resource-summary:document:size`, una auditoria que no existe en el informe de Lighthouse (solo hay `resource-summary` con `details.items`), asi que pasaba siempre sin mirar nada; ahora es `tests/js/peso.test.js` y se verifico que falla de verdad (con el limite en 1000 da 1 fail).
   - **No rehacer:** las referencias visuales solo valen generadas en la misma plataforma que compara (por eso `--generar` se niega en Windows); si se cambia un diseno a proposito hay que volver a correr «Referencias visuales» y commitear los 20 PNG, no "arreglar" el umbral.
+
+- 4/12/2026 (tarde, tarea programada) — **M9 «seguridad» (Fase E) en el PR de la rama `fase/m9-seguridad`.** Informe completo
+  en `docs/specs/m9-seguridad.md` (E1 a E10, peor caso diario, ficha de Semgrep). Arreglos con su test en rojo primero:
+  `nosniff` en todo JSON (`resp()`), `frame-ancestors 'self'` (sin localhost), `oauth_estados` lleno ya no bloquea el ingreso
+  (descarta los que vencen primero, en un solo lote) y el viejo `index.html:1719` (Firecrawl en `webBuscar`) por `safeUrl()`.
+  Guardias nuevas: `tests/js/inyeccion.test.js` (E4) y aislamiento entre dos codigos (E2) en `tests/js/seguridad-m9.test.js`.
+  CI: job «Seguridad» con `npm audit --audit-level=high` y Semgrep CE 1.186.0 con reglas propias (`.semgrep/reglas.yml`, casos en
+  `.semgrep/pruebas/`, comprobados por `tools/semgrep_casos.py`). `verificar_vivo.py` acepta `cabecera_no_contiene`; 28 chequeos.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Tests en rojo antes del arreglo | `node --test` de los 2 archivos nuevos | 4 fail (los 4 pendientes), E2 y E4 ya pasaban (son guardias) |
+  | Suite completa | `node --test "tests/js/*.test.js"` | 560 pass, 0 fail, 1 todo |
+  | npm audit | local y en la CI | 0 vulnerabilidades |
+  | Semgrep | job «Seguridad» | 8 de 8 casos detectados; 0 hallazgos en `worker/`, `src/` y el script de `index.html` (hubo 1 falso positivo, la regla se ajusto) |
+  | Clic real | e2e de la CI (`acciones.py`, `reporte.py`, humo 3 motores, axe, visual, Lighthouse) | verde; `reporte.py --caso armar` («4 llamadas justas») fallo UNA vez y paso al repetir con el mismo codigo: inestable |
+  | Revision | `code-reviewer` y luego `security-auditor`, de a uno | sin bloqueos; 5 cosas chicas del primero arregladas; lo del segundo queda anotado en el informe |
+  | En vivo (antes del merge) | `verificar_vivo.py` contra el sitio viejo | 25/28: fallan justo los 2 chequeos nuevos de M9 y la huella (esperado hasta el deploy) |
+
+  - **No verificado:** el camino de Firecrawl dentro de Claude con clic real (solo corre dentro de un artefacto; lo cubre el test
+    unitario); calificacion de Mozilla Observatory; `data:` en el WebView del APK; precio actual de DeepSeek.
+  - **Lo decide el dueño:** aceptar el peor caso diario (unos US$ 0,27 por codigo habilitado por dia, ver el informe); anotar
+    el vencimiento del token de Cloudflare (20/11/2027); E10 «borrar mi cuenta entera» (no existe todavia).
+  - **No rehacer:** `frame-ancestors` sin localhost deja sin sitio en vivo a la vista WEB de Expo (`movil/src/Web.web.tsx`, solo
+    desarrollo); el APK usa WebView y no cambia. `semgrep --test` no acepta reglas y casos en carpetas distintas: por eso `tools/semgrep_casos.py`.
+
