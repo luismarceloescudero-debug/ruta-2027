@@ -29,12 +29,14 @@ rules:
     paths:
       include: ["worker/"]
     mode: taint
+    # En el Worker el pedido entrante se llama siempre `req` y su URL `url` (la respuesta de un fetch propio no es fuente).
     pattern-sources:
-      - pattern: $REQ.json()
-      - pattern: $REQ.text()
-      - pattern: $REQ.formData()
-      - pattern: $REQ.headers.get(...)
-      - pattern: $U.searchParams.get(...)
+      - pattern: req.json()
+      - pattern: req.text()
+      - pattern: req.formData()
+      - pattern: req.url
+      - pattern: req.headers.get(...)
+      - pattern: url.searchParams.get(...)
     pattern-sinks:
       - patterns:
           - pattern: fetch($X, ...)
