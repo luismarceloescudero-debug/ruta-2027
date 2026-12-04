@@ -28,7 +28,9 @@ Humo en Chromium, Firefox y WebKit (108 casos), regresion visual de 5 pestanas x
 4.29:1 en Lugares en claro) que necesita una linea de `index.html`, fuera del alcance de M5.
 
 **Actualizacion 4/12 (tarde, tarea programada) — M5 mergeada (PR 115) y M9 (seguridad) en su PR, rama `fase/m9-seguridad`.**
-**M10 POSPUESTA por el dueño hasta mediados de 2027** (todavia no hay viajes reales para cargar). Despues de M9 sigue M12 (cierre del ciclo).
+**M10 POSPUESTA por el dueño hasta mediados de 2027** (todavia no hay viajes reales para cargar).
+**Actualizacion 4/12 (noche) — M9 MERGEADA (PR 116) y en vivo; M12 escrita: el ciclo M0-M12 queda CERRADO en lo que depende de Claude.**
+Estado final y lista de lo que queda en manos del dueño: ver la entrada «M12» al final de este archivo.
 
 **Esperan al dueño:** probar el APK del 3/12 (ver reel, ficha, Iniciar viaje, GPX); ficha de Playwright (M0b); regla del
 recargo de tarjeta; cual ID de D1 queda. **PC:** worktree trabado `agent-a7c269a098a406b2c` a la Papelera.
@@ -867,4 +869,51 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
     el vencimiento del token de Cloudflare (20/11/2027); E10 «borrar mi cuenta entera» (no existe todavia).
   - **No rehacer:** `frame-ancestors` sin localhost deja sin sitio en vivo a la vista WEB de Expo (`movil/src/Web.web.tsx`, solo
     desarrollo); el APK usa WebView y no cambia. `semgrep --test` no acepta reglas y casos en carpetas distintas: por eso `tools/semgrep_casos.py`.
+
+- 4/12/2026 (noche, tarea programada) — **M9 MERGEADA (PR 116, commit 0608211) y en vivo.** `Publicar` desplego el Worker y
+  verifico en vivo; despues, a mano: `verificar_vivo.py` **28/28** (incluye los 2 chequeos nuevos de M9) y `/version` =
+  `python tools/huella_worker.py` = `8e9421c8…0a66`. CI del PR: 18 de 18 checks en verde (`gh pr checks 116 --watch`).
+
+- 4/12/2026 (noche) — **M12: cierre del ciclo (Fase H).** Estado final, fase por fase:
+
+  | Fase | Estado |
+  |---|---|
+  | M0a, M6, M1a, M1c, M4b, M2, M4c, M3, M7, M4a, M5, M9 | **Hechas, en `main` y en vivo** (PR 90, 91, 94, 97, 99, 101, 107/108, 110, 111, 113, 115, 116) |
+  | M1b (`destino()` en el APK) | Espera al dueño: APK nuevo con `EXPO_TOKEN` y probarlo en el celular |
+  | M8 (3 dispositivos + login real, E3) | Espera al dueño: probar en Chrome, iPhone, PWA y APK |
+  | M10 (contraste con viajes reales) | **POSPUESTA por el dueño hasta mediados de 2027** (no hay viajes todavia; `dorado.test.js` sigue como `todo`) |
+  | M11 (paquete legal para el abogado) | No empezada: depende de contratar o no un profesional (decision del dueño) |
+
+  `/goal` final de `ciclo-objetivo.md` §1, corrido sobre 0608211:
+
+  | Punto | Como | Resultado |
+  |---|---|---|
+  | 1 | `node --test "tests/js/*.test.js"` | 560 pass, 0 fail, 1 todo (MAPE de dorado, sin viajes: admitido) |
+  | 2 | `node tools/armar.js --check` | sale con 0 |
+  | 3 | `humo.spec.mjs` | **ese archivo nunca se creo**: la red quedo en Python (`humo.py` en 3 motores, `acciones.py`, `reporte.py`), verde en la CI de 0608211 |
+  | 4 | `gh run list --branch main --limit 4` | Tests y Publicar en success para 0608211 |
+  | 5 | `verificar_vivo.py verificar.json` | 28/28 |
+  | 6 | `humo_vivo.mjs` | **no existe**; lo vivo lo cubre `verificar_vivo.py` (punto 5) |
+  | 7 | `grep -c "ROJO" docs/auditoria/mapa-cifras.md` | **16, no 0**: las 14 filas tienen test de la cifra desde M7 (`cifras-rojo.test.js`), pero la columna sigue diciendo ROJO |
+  | 8 | `npm audit --omit=optional` | 0 vulnerabilidades |
+  | 9 | `git status` y `git worktree list` | `main` limpio; quedan **6 worktrees de fases cerradas trabados** por otro proceso (ver abajo) |
+
+  **Decision de M12:** el ciclo queda cerrado en todo lo que puede hacer Claude. Los puntos 3, 6 y 7 son de redaccion del
+  `/goal` (archivos que se reemplazaron por otros, o el nombre de una columna) y no tapan ningun error. El 9 lo destraba el dueño.
+
+  **Lo que queda en manos del dueño (por orden):**
+  1. **Aceptar el peor caso diario de gasto** (E8): unos US$ 0,27 por codigo habilitado por dia con DeepSeek (confirmar el precio en platform.deepseek.com).
+  2. **Anotar en el calendario** que el token de Cloudflare de la CI vence el **20/11/2027**.
+  3. **Probar en el celular** el APK del 3/12 (reel, ficha, Iniciar viaje, GPX) y el login en Chrome, iPhone, PWA y APK (M8 y M1b).
+  4. **Cerrar las sesiones o terminales viejas de Claude** y despues mandar a la Papelera `.claude/worktrees/` cranky-williamson-6484da,
+     e2e-real-m4c-d8dc92, jovial-feynman-e1f8f8, m3-m7-m4a-1d3521, quirky-almeida-a7a723 y m5-red (vacia); todas tienen su PR mergeado
+     y 0 cambios sin guardar. Despues: `git worktree prune`.
+  5. **Decidir:** regla del recargo de tarjeta; cual ID de D1 queda; ficha de Playwright (M0b); contratar o no un abogado (M11);
+     «borrar mi cuenta entera» (E10, no existe todavia); la violacion de contraste de axe en Lugares (1 linea de CSS, con visto bueno).
+  6. **Mediados de 2027:** cargar los viajes reales en `tests/fixtures/dorado.json` y retomar M10.
+
+  **Para la proxima sesion de Claude (sin el dueño):** cambiar la columna ROJO de `mapa-cifras.md` a «cubierto (M7)» con su test
+  por fila; lo «para despues» de `docs/specs/m9-seguridad.md` (limitador de pedidos antes de D1, IPv6 /48 en el tope de login,
+  hashes de las dependencias de Semgrep); Dependabot PR 70 (fast-check 4.11.0).
+  **Remote Control:** esta corrida programada no lo pudo prender (pide aprobacion de una persona).
 
