@@ -1,5 +1,5 @@
 // IA: puente con Claude, Workers AI o DeepSeek (POST /api/ia) y lectura del primer JSON de la respuesta.
-import { resp, hayIA, permitidos, usoHoy, tope } from "./comun.js";
+import { resp, hayIA, permitidos, usoHoy, tope, topeResp } from "./comun.js";
 
 const MODELO = "claude-sonnet-5-5";
 const MODELO_DEEPSEEK = "deepseek-chat"; // se cambia sin tocar codigo con el secreto/variable IA_MODELO
@@ -40,7 +40,7 @@ export async function apiIA(req, env, u) {
   const usaAI = !!env.AI && !usaClaude && (imgs.length > 0 || !env.DEEPSEEK_API_KEY);
   const visionDS = imgs.length > 0 && !usaClaude && !usaAI && !!env.DEEPSEEK_API_KEY;
   if (imgs.length && !usaClaude && !usaAI && !visionDS) return resp({ code: "sin_imagenes" }, 422);
-  if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return resp({ code: "tope_diario" }, 429);
+  if ((await usoHoy(env, u)) > tope(env.IA_TOPE_DIA, TOPE_DIA)) return topeResp("ia", tope(env.IA_TOPE_DIA, TOPE_DIA));
   let r, leer;
   const signal = AbortSignal.timeout(ESPERA_IA);
   try {

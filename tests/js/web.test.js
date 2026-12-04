@@ -113,7 +113,7 @@ test("/api/web: tope diario, errores del proveedor y resultados vacíos quedan a
     assert.equal(db.aud.at(-1).estado, "error");
     await pedir(w, env, "/api/web", { body: { q: "consulta tres" } });
     const c = await pedir(w, env, "/api/web", { body: { q: "consulta cuatro" } });
-    assert.equal(c.status, 429); assert.equal((await c.json()).code, "tope_diario");
+    assert.equal(c.status, 429); const cW = await c.json(); assert.equal(cW.code, "tope_diario"); assert.equal(cW.tope, "web"); assert.ok(cW.limite >= 1 && Date.parse(cW.renueva) > Date.now());
   });
 });
 

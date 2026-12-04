@@ -1,5 +1,5 @@
 // Busqueda web en tiempo real (Tavily o Firecrawl): normalizacion, filtro por pais, auditoria de cada busqueda y POST /api/web.
-import { sha, usoHoy, tope, permitidos, resp } from "./comun.js";
+import { sha, usoHoy, tope, permitidos, resp, topeResp } from "./comun.js";
 
 // ---------- Búsqueda web en tiempo real + auditoría + chequeos diarios ----------
 // Proveedor: TAVILY_API_KEY (plan gratis recurrente) o FIRECRAWL_API_KEY; sin ninguna, Tavily en modo keyless
@@ -79,7 +79,7 @@ export async function apiWeb(req, env, u) {
     const c = await env.SITIO.get(clave);
     if (c) { let d = null; try { d = JSON.parse(c); } catch {} if (d) { return resp({ resultados: d.resultados, cache: true, prov: d.prov }); } }
   }
-  if ((await usoHoy(env, u + ":web")) > tope(env.WEB_TOPE_DIA, TOPE_WEB)) return resp({ code: "tope_diario" }, 429);
+  if ((await usoHoy(env, u + ":web")) > tope(env.WEB_TOPE_DIA, TOPE_WEB)) return topeResp("web", tope(env.WEB_TOPE_DIA, TOPE_WEB));
   const t0 = Date.now();
   try {
     const d = await buscarWeb(env, q, limite, ex, pais);

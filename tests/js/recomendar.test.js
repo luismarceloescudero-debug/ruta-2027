@@ -419,6 +419,15 @@ test("15n. IA sin saldo, no autorizada o con tope: la tarjeta sigue con lo guard
     assert.doesNotMatch(String(run(ctx, "recHTML(__r)")), /error|undefined|NaN|\[object/i);
   }
 });
+test("tope IA: la busqueda automatica de precios nunca gasta cupo de IA (solo «Actualizar precios» puede)", async () => {
+  const { ctx } = conRed(LUJAN(), redIA({ monto: 82500, moneda: "ARS", dominio: "hotelx.com.ar" }));
+  run(ctx, "S.plan.ops=[{titulo:'t',destino:'d',fechas:'f',resumen:'r',moneda:'ARS',total:1,entra:true,lugares:[],costos:[],alojamientos:[],ruta:{ida:[],vuelta:[]},_t:0},null,null]");
+  await run(ctx, "recAuto(__dest)");
+  assert.ok(ctx.__llamadas.some((c) => c.url.endsWith("/api/web")), "la busqueda automatica si mira la web");
+  assert.equal(ctx.__llamadas.filter((c) => c.url.endsWith("/api/ia")).length, 0, "pero 0 llamadas a /api/ia");
+  await run(ctx, "recRefrescar(__dest,{forzar:true})");
+  assert.ok(ctx.__llamadas.some((c) => c.url.endsWith("/api/ia")), "el boton «Actualizar precios» si puede usar la IA");
+});
 test("15o/15i. el tope de 12 por dia cuenta web + IA juntas", async () => {
   const { ctx } = conRed(LUJAN(), redIA({ monto: 82500, moneda: "ARS", dominio: "hotelx.com.ar" }));
   run(ctx, "S.rec.uso={d:hoyISO(),n:11}");

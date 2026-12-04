@@ -1,5 +1,5 @@
 // Rutas por caminos con OpenRouteService (respaldo de OSRM): POST /api/ruta.
-import { resp, sha, usoHoy, tope } from "./comun.js";
+import { resp, sha, usoHoy, tope, topeResp } from "./comun.js";
 
 const TOPE_RUTA = 100; // rutas por usuario y por dia (RUTA_TOPE_DIA); ORS gratis da 2.000/dia en total
 
@@ -10,7 +10,7 @@ export async function apiRuta(req, env, u) {
   if (!Array.isArray(cs) || cs.length < 2 || cs.length > 8 || !cs.every((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 90 && Math.abs(c[1]) <= 180)) return resp({ code: "invalido" }, 400);
   const pts = cs.map((c) => [+(+c[1]).toFixed(4), +(+c[0]).toFixed(4)]), clave = "ruta:" + (await sha(JSON.stringify(pts)));
   try { const c = await env.SITIO.get(clave); if (c) return resp(JSON.parse(c)); } catch {}
-  if ((await usoHoy(env, u + ":ruta")) > tope(env.RUTA_TOPE_DIA, TOPE_RUTA)) return resp({ code: "tope_diario" }, 429);
+  if ((await usoHoy(env, u + ":ruta")) > tope(env.RUTA_TOPE_DIA, TOPE_RUTA)) return topeResp("ruta", tope(env.RUTA_TOPE_DIA, TOPE_RUTA));
   try {
     const r = await fetch("https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson", { method: "POST", headers: { authorization: env.ORS_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ coordinates: pts, geometry_simplify: true }), signal: AbortSignal.timeout(15000) });
     if (!r.ok) return resp({ code: "ruteo_error" }, 502);

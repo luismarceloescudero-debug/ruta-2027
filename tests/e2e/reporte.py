@@ -38,6 +38,10 @@ class Caso:
             return route.abort()
         if u.path.startswith("/api/"):
             self.api.append(u.path)
+            if u.path == "/api/estado":
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ia": True, "id": "x"}))
+            if u.path == "/api/ia" and getattr(self, "ia_tope", None):
+                return route.fulfill(status=429, content_type="application/json", body=json.dumps(self.ia_tope))
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"resultados": [], "cache": False}))
         return route.continue_()
 
@@ -121,7 +125,22 @@ def caso_oscuro(b, port, vp):
     return c
 
 
-CASOS = {"m2": caso_m2, "cifras": caso_cifras, "oscuro": caso_oscuro}
+def caso_tope(b, port, vp):
+    """Punto 5: al llegar al tope el mensaje dice CUAL tope es (IA, 30 por dia) y cuando se renueva (21:00 de Argentina)."""
+    c = Caso(b, port, vp, plan={"monto": "800000"})
+    c.ia_tope = {"code": "tope_diario", "tope": "ia", "limite": 30, "renueva": "2026-12-05T00:00:00.000Z"}
+    c.abrir()
+    c.pg.wait_for_timeout(400)
+    c.pg.click("#armar"); c.pg.wait_for_timeout(1500)
+    txt = c.pg.inner_text("#view")
+    c.ok("tope de consultas a la IA" in txt and "30 por día" in txt and "21:00" in txt and "Argentina" in txt, "tope: el mensaje dice cual tope es, cuantos y cuando se renueva", txt[txt.find("Llegaste"):txt.find("Llegaste") + 140] if "Llegaste" in txt else "sin mensaje de tope")
+    c.ok("Probá mañana" not in txt, "tope: ya no dice solo «Probá mañana»")
+    c.ok(not c.errores, "tope sin errores de consola", str(c.errores))
+    c.ctx.close()
+    return c
+
+
+CASOS = {"m2": caso_m2, "cifras": caso_cifras, "oscuro": caso_oscuro, "tope": caso_tope}
 
 
 def main():

@@ -545,7 +545,13 @@ const ERR_SES={codigo_invalido:"Ese código no es válido: son 26 letras y núme
 const nuevaClave=()=>{const A="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";return [...crypto.getRandomValues(new Uint8Array(26))].map(x=>A[x&31]).join("");};
 function msgIA(c,que,por){
   if(c==="rate_limited")return "La IA está ocupada. Esperá un minuto y probá de nuevo.";
-  if(c==="tope_diario")return "Llegaste al tope de consultas de hoy. Probá mañana.";
+  if(c==="tope_diario"){ // dice CUAL tope es y cuando se renueva (el contador del Worker es por dia UTC: 21:00 en Argentina)
+    const d=typeof ULT_TOPE!=="undefined"&&ULT_TOPE&&typeof ULT_TOPE==="object"?ULT_TOPE:null;
+    const N={ia:"consultas a la IA",web:"búsquedas en internet",ruta:"cálculos de ruta"};
+    let hora="21:00";try{if(d&&d.renueva)hora=new Date(d.renueva).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"America/Argentina/Buenos_Aires"})||hora;}catch{}
+    const que2=d&&N[d.tope],lim=d&&+d.limite>0?` (${+d.limite} por día)`:"";
+    return `Llegaste al tope de ${que2||"consultas"} de hoy${que2?lim:""}. Se renueva a las ${hora} (hora de Argentina).`;
+  }
   if(c==="ia_timeout"||c==="timeout")return "La IA tardó demasiado en contestar. Probá de nuevo en un rato.";
   if(c==="ia_no_autorizada")return "La IA no está activa para tu código. Mirá Cuentas.";
   if(c==="ia_sin_saldo")return "La IA no tiene saldo: la cuenta de DeepSeek necesita crédito. Cuando se cargue, vuelve a andar sola.";
@@ -554,10 +560,12 @@ function msgIA(c,que,por){
   return por||"No salió. Probá de nuevo.";
 }
 const conReintento=async(fn,espera=1500,max=2)=>{for(let i=0;;i++){try{return await fn();}catch(e){if(i>=max||!["ia_error","invalid_json","network","rate_limited"].includes(e&&e.code))throw e;await new Promise(r=>setTimeout(r,espera*(i+1)));}}};
+let ULT_TOPE=null; // detalle del ultimo 429 de tope diario (cual tope, cuantos por dia, cuando se renueva)
 async function apiFetch(m,ruta,body,clave){
   const k=clave||claveGuardada();
   const r=await fetch(ruta,{method:m,credentials:"same-origin",signal:AbortSignal.timeout?AbortSignal.timeout(ruta==="/api/ia"?170000:30000):undefined,headers:{...(k?{authorization:"Clave "+k}:{}),"x-r27":"1",...(body!==undefined?{"content-type":"application/json"}:{})},body:body===undefined?undefined:JSON.stringify(body)}).catch(e=>{throw {code:e&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"network"};});
   let j=null;try{j=await r.json();}catch{}
+  if(j&&j.code==="tope_diario")ULT_TOPE={tope:j.tope,limite:j.limite,renueva:j.renueva};
   if(!r.ok||j===null)throw {code:(j&&j.code)||"network"};
   return j;
 }
@@ -1576,14 +1584,14 @@ async function recIAExtraer(items,d){
   const ars=aARS(+a.monto,a.moneda,prm());
   return ars>=8000&&ars<=3000000?{ars,persona:PRECIO_PERSONA.test(recTxt(it.title)+" "+recTxt(it.desc)),dom:host(it.url),url:safeUrl(it.url),ia:true}:null;
 }
-async function recBuscarUno(d){
+async function recBuscarUno(d,o){
   if(recUso()>=REC_TOPE)return {tope:true};
   recGastar();let items=[];
   try{const r=await apiFetch("POST","/api/web",{q:`alojamiento ${d.nombre} precio por noche`.slice(0,300),limite:4,ex:["instagram.com","facebook.com"],tipo:"precio",pais:d.pais});
     items=(r.resultados||[]).map(x=>({url:safeUrl(x&&x.url),title:recTxt(x&&x.titulo).slice(0,120),desc:recTxt(x&&x.resumen).slice(0,300)})).filter(x=>x.url);
   }catch(e){return {err:e&&e.code||"network"};}
   let hit=recExtraer(items,d.pais);
-  if(!hit&&items.length){
+  if(!hit&&items.length&&!(o&&o.sinIA)){ // la busqueda automatica nunca gasta cupo de IA: solo «Actualizar precios»
     if(recUso()>=REC_TOPE)return {tope:true};
     recGastar();try{hit=await recIAExtraer(items,d);}catch(e){return {err:e&&e.code||"network"};}
   }
@@ -1597,9 +1605,9 @@ async function recRefrescar(destinos,o){
   S.rec.cargando=true;S.rec.msg="";recPintar();let fallo="";
   for(const d of L){
     S.rec.intentos[d.clave]=Date.now();
-    const x=await recBuscarUno(d);
-    if(x.tope){fallo="Llegaste al tope de consultas de hoy: quedan los precios guardados.";break;}
-    if(x.err){fallo=x.err==="tope_diario"?"Se acabaron las búsquedas de hoy: quedan los precios guardados.":"No pude actualizar los precios ahora: quedan los guardados.";if(x.err==="tope_diario"||x.err==="ia_no_autorizada"||x.err==="ia_sin_saldo"||x.err==="sin_buscador")break;continue;}
+    const x=await recBuscarUno(d,{sinIA:!!o.auto});
+    if(x.tope){fallo=`Llegaste al tope de actualizaciones de precios de hoy (${REC_TOPE} por día, se cuentan en este dispositivo y se renuevan a medianoche de tu hora). Quedan los precios guardados.`;break;}
+    if(x.err){fallo=x.err==="tope_diario"?msgIA("tope_diario")+" Quedan los precios guardados.":"No pude actualizar los precios ahora: quedan los guardados.";if(x.err==="tope_diario"||x.err==="ia_no_autorizada"||x.err==="ia_sin_saldo"||x.err==="sin_buscador")break;continue;}
     if(x.hit){S.rec.vivos[d.clave]={ars:x.hit.ars,persona:!!x.hit.persona,ts:Date.now(),dom:x.hit.dom,url:x.hit.url,ia:!!x.hit.ia};}
     else if(!fallo)fallo="No encontré precios publicados de alguno: quedan los guardados.";
     recGuardar();recPintar();
@@ -1609,7 +1617,7 @@ async function recRefrescar(destinos,o){
 async function recAuto(destinos){
   if(!recPuede()||S.rec.cargando)return;
   const t=Date.now(),L=(destinos||[]).filter(d=>{const v=S.rec.vivos[d.clave];return (!v||t-(+v.ts||0)>=REC_DIA)&&t-(+S.rec.intentos[d.clave]||0)>=REC_DIA;});
-  if(L.length)await recRefrescar(L,{});
+  if(L.length)await recRefrescar(L,{auto:true});
 }
 function recEtiqueta(p,ahora){
   if(!p)return "sin precio cargado";
@@ -1761,7 +1769,7 @@ async function webBuscar(key,query,opts){
     try{
       const r=await apiFetch("POST","/api/web",{q:query,limite:(opts&&opts.limit)||4,ex:(opts&&opts.ex)||[],tipo:(opts&&opts.tipo)||"web",...(opts&&opts.pais?{pais:opts.pais}:{})});
       S.web[key]={items:(r.resultados||[]).filter(x=>safeUrl(x.url)).map(x=>({url:safeUrl(x.url),title:String(x.titulo||x.url).slice(0,120),desc:String(x.resumen||"").slice(0,240)})),cache:!!r.cache};
-    }catch(e){S.web[key]={err:e.code==="sin_buscador"?"El buscador en vivo todavía no está activado: falta cargar su clave en el servidor.":e.code==="tope_diario"?"Llegaste al tope de búsquedas de hoy. Probá mañana.":e.code==="ia_no_autorizada"?"El buscador no está activo para tu código. Mirá Cuentas.":"El buscador no respondió. Probá en un rato."};}
+    }catch(e){S.web[key]={err:e.code==="sin_buscador"?"El buscador en vivo todavía no está activado: falta cargar su clave en el servidor.":e.code==="tope_diario"?msgIA("tope_diario"):e.code==="ia_no_autorizada"?"El buscador no está activo para tu código. Mirá Cuentas.":"El buscador no respondió. Probá en un rato."};}
     render();if(dlg.open&&S._sheetRefresh)S._sheetRefresh();return;
   }
   try{
