@@ -1,5 +1,5 @@
 {
-  "_comentario": "Lighthouse CI de Ruta 2027 (M5). Presupuesto y decisiones en docs/specs/lighthouse-ci.md. La version de @lhci/cli y de Chrome las fija el workflow .github/workflows/tests.yml; aca no se instala nada.",
+  "_comentario": "Lighthouse CI de Ruta 2027 (M5). Presupuesto y decisiones en docs/specs/lighthouse-ci.md. La version de @lhci/cli y de Chrome las fija el workflow .github/workflows/tests.yml; aca no se instala nada. Se sirve con tests/e2e/servir.py, que comprime el texto como Cloudflare: medir sin gzip daba 3302 ms de LCP por los 297 KB sin comprimir, que en produccion no viajan asi.",
   "ci": {
     "collect": {
       "url": ["http://127.0.0.1:8080/index.html"],
@@ -17,7 +17,7 @@
         "total-blocking-time": ["warn", { "maxNumericValue": 300 }],
         "first-contentful-paint": ["warn", { "maxNumericValue": 2000 }],
         "resource-summary:document:size": ["error", { "maxNumericValue": 327185 }],
-        "errors-in-console": ["warn", { "maxNumericValue": 0 }]
+        "errors-in-console": ["warn", { "minScore": 1 }]
       }
     },
     "upload": {
