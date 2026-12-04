@@ -10,7 +10,7 @@ de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» q
 | # | Pedido | Estado |
 |---|---|---|
 | 1 | «Para tus fechas» no debe mostrar tarjetas: hoy muestra «Ver 3 presupuestos», «Actualizar precios» y «Armar otras 3 opciones», que van solo despues de armar presupuestos; es mucha informacion y confunde | hecho en PR 101 (M2): la tarjeta y sus botones solo con presupuestos armados; sin busquedas antes |
-| 2 | En el celular el numero 10 se parte: el 1 queda arriba del 0 | pendiente (pedir captura si hace falta) |
+| 2 | En el celular el numero 10 se parte: el 1 queda arriba del 0 | hecho en PR 102 (no se pudo ver el «10» literal a 390 con letra normal; si en su celular sigue, pedir captura y la letra del sistema) |
 | 3 | Modo oscuro: alternar colores entre tarjetas para que no se vea todo uniforme; paleta de colores similares, quizas alternando con otras para mas contraste | pendiente |
 | 4 | Armar presupuesto: una opcion quedo vacia en Confort; al recargar, vacias Economico y Confort; tarda mucho en el celular | pendiente |
 | 5 | Sale «Llegaste al tope de consultas de hoy. Probá mañana.» Sospecha sin comprobar: las busquedas automaticas de «Para tus fechas» gastan el cupo; el mensaje debe decir cual tope es y cuando se renueva | pendiente |
@@ -704,3 +704,13 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Clic real | `python tests/e2e/reporte.py` y `python tests/e2e/acciones.py` (390/1366, con y sin SW, guardia mailto) | fallos 0; errores de consola 0; popups propios 0 |
   | Revision | autorrevision (cambio de 3 lineas); sin agente | no hay agente: cambio trivial |
   | No verificado | celular real; con datos reales (ver pruebas reales mas abajo) | pendiente |
+
+- 4/12/2026 — **Reporte punto 2: cifras partidas (PR 102, rama `fix/numero-10`).** Causa: `overflow-wrap:anywhere` en contenedores de cifras y comparador fijo en 3 columnas. Con letra agrandada (125 % y 150 %) a 390 px «ARS 1.000.000» se cortaba en dos lineas; el «10» literal no se logro ver con letra normal. Arreglo CSS: cifras con `overflow-wrap:normal` y `tabular-nums`, `.cmp` con `auto-fit minmax(6.5rem,1fr)`. Guardias: `tests/js/cifras.test.js` y caso `cifras` de `tests/e2e/reporte.py`.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes del codigo | `cifras.test.js` (2 fallas) y `reporte.py --caso cifras` | FALLA a 20px y 24px en 390 |
+  | Suite | `node --test "tests/js/*.test.js"`, `armar.js --check` | 489 tests, 488 pass, fail 0, 1 todo; armar 0 |
+  | Clic real | `reporte.py` y `acciones.py` (390/1366) | fallos 0, errores 0, popups propios 0 |
+  | Capturas | `evidencia/m2/cmp-*` (no se commitea) | comparador a 390 con letra 16 y 24 px: cifras enteras |
+  | No verificado | el celular real del dueño; revision por agente (CSS de bajo riesgo) | pendiente |
