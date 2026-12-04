@@ -768,3 +768,12 @@ Origen: revision de la skill `shipping-and-launch`; lo demas de esa lista no apl
   | Revision (1 agente `code-reviewer`) | cuentas, bordes, rendimiento (1646 x 1000 puntos = 106 ms) | 4 hallazgos (0,0 en geom, maxKm invalido, ida y vuelta, cobertura): arreglados o documentados |
   | No verificado | que el extracto cubra todo el corredor; nada visual (no hay cambio visible) | — |
   - Nota de proceso: por un `git add -A` la primera version de M4c (sin los arreglos de la revision) entro a `main` con el PR 107 (CI verde); este PR trae los arreglos y la documentacion. Sin efecto visible: nadie usa todavia esas funciones.
+
+- 4/12/2026 (noche) — **M3 reducida hecha: «Buscar precios en internet».** El boton de «Para tus fechas» ya no dice «Actualizar precios» (decia mal lo que hace: busca en la web, no consulta a nadie); mientras busca dice «Buscando precios…» y debajo va la ayuda «Busca el precio por noche publicado en la web para estos 3 destinos. No consulta a nadie ni reserva.». Las filas de lugares de esa tarjeta y «Ya reservado en estas fechas» ya abrian la ficha (PR 107, `real.py` casos `result` y `rcr`); no se toco.
+
+  | Que se probo | Como | Resultado |
+  |---|---|---|
+  | Rojo antes | 2 tests M3 en `tests/js/recomendar.test.js` sin el cambio | 2 de 2 en rojo |
+  | Suite | `node --test "tests/js/*.test.js"`; `node tools/armar.js --check` | 515 pass, 0 fail; coincide |
+  | Clic real | `python tests/e2e/real.py` (390 y 1366) y `reporte.py` | fallos=0 en las dos |
+  | No hecho | revision con agente (cambio de texto de un boton); capturas para el dueño | — |

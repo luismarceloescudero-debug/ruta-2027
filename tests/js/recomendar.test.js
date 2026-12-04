@@ -419,14 +419,14 @@ test("15n. IA sin saldo, no autorizada o con tope: la tarjeta sigue con lo guard
     assert.doesNotMatch(String(run(ctx, "recHTML(__r)")), /error|undefined|NaN|\[object/i);
   }
 });
-test("tope IA: la busqueda automatica de precios nunca gasta cupo de IA (solo «Actualizar precios» puede)", async () => {
+test("tope IA: la busqueda automatica de precios nunca gasta cupo de IA (solo «Buscar precios en internet» puede)", async () => {
   const { ctx } = conRed(LUJAN(), redIA({ monto: 82500, moneda: "ARS", dominio: "hotelx.com.ar" }));
   run(ctx, "S.plan.ops=[{titulo:'t',destino:'d',fechas:'f',resumen:'r',moneda:'ARS',total:1,entra:true,lugares:[],costos:[],alojamientos:[],ruta:{ida:[],vuelta:[]},_t:0},null,null]");
   await run(ctx, "recAuto(__dest)");
   assert.ok(ctx.__llamadas.some((c) => c.url.endsWith("/api/web")), "la busqueda automatica si mira la web");
   assert.equal(ctx.__llamadas.filter((c) => c.url.endsWith("/api/ia")).length, 0, "pero 0 llamadas a /api/ia");
   await run(ctx, "recRefrescar(__dest,{forzar:true})");
-  assert.ok(ctx.__llamadas.some((c) => c.url.endsWith("/api/ia")), "el boton «Actualizar precios» si puede usar la IA");
+  assert.ok(ctx.__llamadas.some((c) => c.url.endsWith("/api/ia")), "el boton «Buscar precios en internet» si puede usar la IA");
 });
 test("tope IA: la busqueda automatica que no encuentra precio no muestra el aviso «No encontré precios»", async () => {
   const { ctx } = conRed(LUJAN(), web([]));
@@ -445,7 +445,7 @@ test("15o/15i. el tope de 12 por dia cuenta web + IA juntas", async () => {
   await run(ctx, "recRefrescar(__dest,{forzar:true})");
   assert.equal(ctx.__llamadas.length, 1, "con el tope agotado no hay mas red");
 });
-test("15h/4a. con precio de menos de 24 h no hay fetch automatico; 'Actualizar precios' si consulta", async () => {
+test("15h/4a. con precio de menos de 24 h no hay fetch automatico; 'Buscar precios en internet' si consulta", async () => {
   const { ctx } = conRed(LUJAN(), web([OFICIAL]));
   await run(ctx, "recRefrescar(__dest,{})");
   const antes = ctx.__llamadas.length;
@@ -506,17 +506,17 @@ test("la tarjeta va dentro de Planear (con presupuestos armados), despues del ra
   assert.ok(i > k && i < j, "orden: fechas, tarjeta, boton");
 });
 // M2 (pedido del dueño 3/12): antes de armar presupuestos no se ve «Para tus fechas» ni sus botones, y no hay busquedas solas.
-test("M2a. sin presupuestos armados no hay tarjeta «Para tus fechas», ni «Actualizar precios», ni «Armar otras 3 opciones»", () => {
+test("M2a. sin presupuestos armados no hay tarjeta «Para tus fechas», ni «Buscar precios en internet», ni «Armar otras 3 opciones»", () => {
   for (const ops of ["null", "[null,null,null]"]) {
     const ctx = prep([ALOJ("$100.000 la noche")]);
     run(ctx, "S.plan.ops=" + ops);
     const h = String(run(ctx, "viewPlanear()"));
     assert.doesNotMatch(h, /id="rec"/, "ops=" + ops);
-    assert.doesNotMatch(h, /Para tus fechas|Actualizar precios|Armar otras 3 opciones/, "ops=" + ops);
+    assert.doesNotMatch(h, /Para tus fechas|Buscar precios en internet|Armar otras 3 opciones/, "ops=" + ops);
     assert.match(h, /Ver 3 presupuestos/, "el boton para armarlos tiene que seguir");
   }
 });
-test("M2b. con presupuestos armados la tarjeta aparece, con «Actualizar precios» y «Armar otras 3 opciones»", () => {
+test("M2b. con presupuestos armados la tarjeta aparece, con «Buscar precios en internet» y «Armar otras 3 opciones»", () => {
   const ctx = prep([ALOJ("$100.000 la noche")]);
   run(ctx, OP_MIN);
   const h = String(run(ctx, "viewPlanear()"));
@@ -547,4 +547,21 @@ test("F9a. una cotizacion que cubre las fechas manda sobre el precio guardado y 
   assert.equal(fila.origen, "cotizacion"); assert.equal(fila.sem, "verde");
   const { r: fuera } = rec([ALOJ("$30.000 la noche", { precioFecha: "2026-11-26", cotizacion: { ...COT, hasta: "2027-03-26" } })]);
   assert.equal(fuera.destinos[0].filas.find((f) => f.rubro === "alojamiento").origen, "guardado");
+});
+
+// ---------------------------------------------------------------- M3 reducida: el boton dice lo que hace
+test("M3. el boton se llama «Buscar precios en internet», con su ayuda, y ya no dice «Actualizar precios»", () => {
+  const ctx = prep([ALOJ("$100.000 la noche")]);
+  run(ctx, OP_MIN);
+  const h = String(run(ctx, "viewPlanear()"));
+  assert.match(h, /id="recAct"[^>]*>Buscar precios en internet</);
+  assert.match(h, /Busca el precio por noche publicado en la web para estos 3 destinos\. No consulta a nadie ni reserva\./);
+  assert.doesNotMatch(h, /Actualizar precios/);
+});
+test("M3. mientras busca, el boton dice «Buscando precios…»", () => {
+  const ctx = prep([ALOJ("$100.000 la noche")]);
+  run(ctx, OP_MIN + ";S.rec.cargando=true");
+  const h = String(run(ctx, "viewPlanear()"));
+  assert.match(h, /Buscando precios…/);
+  assert.doesNotMatch(h, /Actualizando precios/);
 });

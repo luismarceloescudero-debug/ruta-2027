@@ -65,7 +65,7 @@ def caso_m2(b, port, vp):
     c.abrir()
     txt = c.pg.inner_text("#view")
     c.ok(c.pg.locator("#rec").count() == 0, "m2 sin presupuestos: no hay tarjeta Para tus fechas")
-    c.ok("Actualizar precios" not in txt and "Armar otras 3 opciones" not in txt, "m2 sin presupuestos: sin Actualizar precios ni Armar otras 3 opciones")
+    c.ok("Buscar precios en internet" not in txt and "Armar otras 3 opciones" not in txt, "m2 sin presupuestos: sin Actualizar precios ni Armar otras 3 opciones")
     c.ok(c.pg.locator("#armar").count() == 1 and "Ver 3 presupuestos" in c.pg.inner_text("#armar"), "m2 el boton Ver 3 presupuestos sigue")
     c.pg.wait_for_timeout(1500)
     c.ok(not [p for p in c.api if p in ("/api/web", "/api/ia")], "m2 sin presupuestos: 0 busquedas a /api/web e /api/ia", str(c.api))
