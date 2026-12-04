@@ -1,5 +1,5 @@
 # Reglas propias de Ruta 2027 para Semgrep CE (M9). Fijas en el repo: la CI NO baja reglas del registro de Semgrep
-# ni manda nada (--metrics=off). Cada regla tiene su caso en .semgrep/pruebas/ (semgrep --test lo comprueba).
+# ni manda nada (--metrics=off). Cada regla tiene su caso en .semgrep/pruebas/ (las comprueba tools/semgrep_casos.py; semgrep --test no acepta esta estructura).
 # El HTML sin esc() y los enlaces sin safeUrl() los cubren los tests de node (esc-vistas, xss, inyeccion, seguridad-m9).
 rules:
   - id: r27-eval
