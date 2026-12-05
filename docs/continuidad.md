@@ -38,6 +38,21 @@ Estado final y lista de lo que queda en manos del dueño: ver la entrada «M12»
   - **5/12, con autorizacion del dueño (camino «unir en la base»):** el dueño entro con GitHub en Firefox del celular y no tenia el codigo. Se leyo D1 (solo lectura): 2 codigos con 484 docs cada uno (difieren en 1 doc), uno sin uso desde el 17-24/11 y otro (`a70a0949…`) con uso de IA y auditoria hasta el 5/12; ningun vinculo. Se inserto **1 fila en `vinculos`** que une su cuenta de GitHub con `a70a0949…` (el activo). Para que tome: «Salir» y «Entrar con GitHub» de nuevo. Deshacer: `DELETE FROM vinculos` de esa fila. El otro codigo (`0328ff48…`) queda intacto: sigue la decision «cual ID de D1 queda».
   - **Punto 2 (captura del dueño, 5/12):** en Cuentas, «Tus dispositivos», el aviso «Entraste con GitHub. Falta un paso…» sale **dos veces** (el `loginMsg` «vincular» y el parrafo fijo de `SES.ok`). Arreglo: no mostrar `S.loginMsg` cuando es «vincular» y ya se muestra el parrafo. Estado: **pendiente**.
 
+**DEVOLUCION DEL DUEÑO, 5/12/2026 (sesion de nube), «RUTA 2027 - PLAN MODIFICACIONES»** (texto casi literal; plan en `docs/specs/devolucion-5-12-plan.md`):
+
+| # | Pedido | Estado |
+|---|---|---|
+| D1 | Planear: sale «Sin» en «Para tus fechas» | pendiente |
+| D2 | En un presupuesto (Mendoza - San Rafael): quitar reels de la zona; tras «guardado por vos» el mapa incrustado sale en blanco, no parece un mapa funcional | pendiente |
+| D3 | Sale «Llegaste al tope de consultas a la IA de hoy (30 por dia). Se renueva a las 21:00 (hora de Argentina).» | pendiente (decidir: subir el tope o gastar menos) |
+| D4 | Tips y Lugares son parecidos | pendiente |
+| D5 | Viajes: sumar elegir presupuestos favoritos; que se suma de los presupuestos de Planear al darle favorito | pendiente |
+| D6 | Lugares: tarjetas mas grandes, transicion con efecto tipo zoom hiperbolico; arrancar en Region, luego provincia, luego tipos de alojamiento, luego actividades; itinerario por horas con enlaces y reseñas de cada uno, y volver atras rapido | pendiente |
+| D7 | Mapas y rutas: enlaces directos a la publicacion de Airbnb y Booking, con fallback a la provincia o region si no se encuentra el alojamiento; mostrar la ruta sin errores | pendiente |
+| D8 | Lugares, «Quiero ir»: consulta disponibilidad y copia el mensaje, pero no hay boton de contacto (del lugar o del reel): sumar WhatsApp, Gmail, Instagram o la fuente de la oferta | pendiente |
+| D9 | Reservar: «Reservar en Booking» y «Buscar en Airbnb» deberian abrir la publicacion original, no una busqueda por region; o abrir el formulario de contacto relleno, un email en borrador o un chat con el texto de la consulta de precio y disponibilidad | pendiente |
+| D10 | **Muy importante:** al actualizar precios o no, que los calculos no tengan errores | pendiente |
+
 **PEDIDO ABIERTO (4/12 noche, dueño, PC): M13 «endurecimiento menor + guion de prueba», para probar la app el 5/12.** Condiciones del dueño: bucle medible, limite de intentos, no gastar limite de sesion (uso al 89 % en 5 h y 92 % semanal el 4/12: NO correrlo con Claude grande; usar `claude-mixto.ps1` o `delegar.ps1 -Flash` con DeepSeek, mirando el saldo). Alcance: (1) las 4 bajas de `security-auditor` (HSTS/`X-Frame-Options`/`Permissions-Policy`; `img-src` a `tile.openstreetmap.org`; `wrangler` con lockfile; nada mas); (2) la violacion de contraste de axe en Lugares (1 linea de CSS); (3) `docs/prueba-dueño.md`: guion paso a paso de lo que el dueño prueba en celular y compu. Bucle: por cada item, test en rojo → arreglo → `node --test` + `verificar_vivo` verdes; **maximo 3 intentos por item**: al 3.º fallido se anota en este archivo y se sigue con el proximo; **corte total a 90 % de uso**. Si toca `worker/*.js`: redeploy y huella ANTES del merge. Estado: **pendiente**.
 
 **Esperan al dueño:** probar el APK del 3/12 (ver reel, ficha, Iniciar viaje, GPX); ficha de Playwright (M0b); regla del
