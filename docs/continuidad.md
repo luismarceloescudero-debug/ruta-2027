@@ -42,7 +42,7 @@ Estado final y lista de lo que queda en manos del dueño: ver la entrada «M12»
 
 | # | Pedido | Estado |
 |---|---|---|
-| D1 | Planear: sale «Sin» en «Para tus fechas» | pendiente |
+| D1 | Planear: «Sin Para tus Fechas» (se lee: sacar esa tarjeta de Planear; a confirmar, P1 del plan) | pendiente |
 | D2 | En un presupuesto (Mendoza - San Rafael): quitar reels de la zona; tras «guardado por vos» el mapa incrustado sale en blanco, no parece un mapa funcional | pendiente |
 | D3 | Sale «Llegaste al tope de consultas a la IA de hoy (30 por dia). Se renueva a las 21:00 (hora de Argentina).» | pendiente (decidir: subir el tope o gastar menos) |
 | D4 | Tips y Lugares son parecidos | pendiente |
@@ -52,6 +52,8 @@ Estado final y lista de lo que queda en manos del dueño: ver la entrada «M12»
 | D8 | Lugares, «Quiero ir»: consulta disponibilidad y copia el mensaje, pero no hay boton de contacto (del lugar o del reel): sumar WhatsApp, Gmail, Instagram o la fuente de la oferta | pendiente |
 | D9 | Reservar: «Reservar en Booking» y «Buscar en Airbnb» deberian abrir la publicacion original, no una busqueda por region; o abrir el formulario de contacto relleno, un email en borrador o un chat con el texto de la consulta de precio y disponibilidad | pendiente |
 | D10 | **Muy importante:** al actualizar precios o no, que los calculos no tengan errores | pendiente |
+
+**Plan escrito (5/12, nube):** `docs/specs/devolucion-5-12-plan.md`. Orden: Etapa 1 errores (D2 mapa en blanco y reels, D10 calculos, D7 ruta, D1) → Etapa 2 contacto y reserva (D8, D9, D7 enlaces) → Etapa 3 favoritos (D5) → Etapa 4 Lugares por niveles y Tips (D6, D4, con prototipo primero). **Esperan al dueño:** P1 a P6 del plan (sacar «Para tus fechas», que guarda un favorito, subir o no el tope de IA, buscar la publicacion por internet, captura del error de ruta, que hacer con Tips). Codigo: no empezado.
 
 **PEDIDO ABIERTO (4/12 noche, dueño, PC): M13 «endurecimiento menor + guion de prueba», para probar la app el 5/12.** Condiciones del dueño: bucle medible, limite de intentos, no gastar limite de sesion (uso al 89 % en 5 h y 92 % semanal el 4/12: NO correrlo con Claude grande; usar `claude-mixto.ps1` o `delegar.ps1 -Flash` con DeepSeek, mirando el saldo). Alcance: (1) las 4 bajas de `security-auditor` (HSTS/`X-Frame-Options`/`Permissions-Policy`; `img-src` a `tile.openstreetmap.org`; `wrangler` con lockfile; nada mas); (2) la violacion de contraste de axe en Lugares (1 linea de CSS); (3) `docs/prueba-dueño.md`: guion paso a paso de lo que el dueño prueba en celular y compu. Bucle: por cada item, test en rojo → arreglo → `node --test` + `verificar_vivo` verdes; **maximo 3 intentos por item**: al 3.º fallido se anota en este archivo y se sigue con el proximo; **corte total a 90 % de uso**. Si toca `worker/*.js`: redeploy y huella ANTES del merge. Estado: **pendiente**.
 
