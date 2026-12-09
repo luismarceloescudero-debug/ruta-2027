@@ -178,7 +178,7 @@ Fichas `decision-del-dueno` de Rust y de `typescript`. Exportar D1 (solo lectura
 `topeDe`, `ipcFactor`) y `tests/js/nucleo-propiedades.test.js`.
 - Comprueba: `node tools/comparar-nucleo.mjs privado/datos-reales` → `diferencias sin explicar: 0`
 
-### 3. Errores sembrados
+### 3. Errores sembrados — HECHO 9/12 (20 sembrados; 16 atrapados, 4 huecos cerrados con `tests/js/sembrados.test.js`)
 `tools/mutar-nucleo.mjs` cambia a propósito una cosa en `nucleo.js` (un signo, un `||0`, una moneda) y cuenta cuántas atrapan los
 tests de hoy. Da la línea de base de la opción 1.
 - Comprueba: `node tools/mutar-nucleo.mjs` → tabla con el puntaje
