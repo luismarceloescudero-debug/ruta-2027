@@ -37,6 +37,14 @@ for (const v of leer("d1-viajes.json")) {
     add("real", "costoViaje", [{ transporte, pers, noches }, { km: v.km, pais: "Argentina", cruza: false, nochesDest: noches, nochesPaso: 0, precioNoche: pn, acts: null }, R], v.id + " " + transporte + " " + pers);
   }
 }
+// Hito 5: rutas de OSRM y las 1646 estaciones reales (cercanas a cada ruta y huecos de mas de 120 km), mas 200 casos inventados.
+const estaciones = (leer("estaciones-patagonia.json").e) || [];
+const geomsReales = leer("rutas-osrm.json");
+for (const r of geomsReales) { add("real", "estacionesCerca", [r.geom, estaciones, 2], r.id); add("real", "huecosSinEstacion", [r.geom, N.estacionesCerca(r.geom, estaciones, 2), 120], r.id); }
+const pto = fc.tuple(fc.integer({ min: -4200, max: -3250 }).map(x => x / 100), fc.integer({ min: -7260, max: -6650 }).map(x => x / 100));
+fc.sample(fc.tuple(fc.array(pto, { minLength: 2, maxLength: 30 }), fc.array(pto, { maxLength: 60 })), { numRuns: 200, seed: semilla + 50 }).forEach(([g, e]) => {
+  const es = e.map(([a, b], i) => [a, b, "E" + i]); add("generado", "estacionesCerca", [g, es, 2]); add("generado", "huecosSinEstacion", [g, N.estacionesCerca(g, es, 2), 60]);
+});
 const dinero = fc.tuple(fc.integer({ min: 8000, max: 900000 }), fc.boolean()).map(([n, pt]) => pt ? n.toLocaleString("es-AR") : String(n));
 const texto = fc.tuple(dinero, fc.integer({ min: 1, max: 9 }), fc.integer({ min: 2, max: 14 }), fc.integer({ min: 1, max: 8 }), fc.nat(9)).map(([m, k, noches, p, t]) =>
   [`$${m}`, `USD ${k * 20}`, `$${m} por persona`, `$${m} cabaña para ${k}`, `$${m} (${p} personas, ${noches} noches)`, `${noches} noches a $${m}`, `CLP ${m} la noche`, `$${m} por semana`, `desde $${m}`, `${m} x noche, ${noches} noches mínimo`][t]);
@@ -60,6 +68,8 @@ const cl = x => JSON.parse(JSON.stringify(x === undefined ? null : x));
 const t0 = performance.now();
 const js = casos.map(c => { const a = cl(c.args);
   const v = N[c.fn](...a);
+  if (c.fn === "estacionesCerca") return v.map(x => [x.lat, x.lng, x.km, x.dist]);
+  if (c.fn === "huecosSinEstacion") return v.map(x => [x.kmDesde, x.kmHasta, x.km]);
   if (c.fn === "precioNoche") return v == null ? null : Math.round(v * 100);
   if (c.fn === "aMoneda") return Math.round(v * 100);
   if (c.fn === "costoViaje") return { total: v.centavos, filas: v.filas.map(f => f.centavos) };
@@ -87,6 +97,10 @@ casos.forEach((c, i) => {
   const a = js[i], b = py[i]; let dif, tol = 1;
   if (c.fn === "costoViaje") { dif = a.filas.length === b.filas.length ? dist(a.total, b.total) : Infinity; tol = Math.max(1, b.filas.length); }
   else if (c.fn === "rangoDeFilas") { dif = Math.max(dist(a.min, b.min), dist(a.prob, b.prob), dist(a.max, b.max)); tol = Math.max(1, c.args[0].length); }
+  else if (c.fn === "estacionesCerca" || c.fn === "huecosSinEstacion") {
+    const esE = c.fn === "estacionesCerca", k = esE ? [[0, 0], [1, 0], [2, 10], [3, 100]] : [[0, 10], [1, 10], [2, 10]]; // [posicion, escala a unidades de redondeo]
+    dif = a.length !== b.length ? Infinity : Math.max(0, ...a.flatMap((x, j) => k.map(([i, m]) => dist(Math.round(x[i] * (m || 1)), Math.round(b[j][i] * (m || 1))) * (m ? 1 : 1e6))));
+  }
   else dif = dist(a, b);
   ins.run(c.id, c.origen, c.fn, c.nota || (c.fn === "precioNoche" ? c.args[0].precio : ""), JSON.stringify(a), JSON.stringify(b), dif === Infinity ? 1e18 : dif, tol, "");
 });

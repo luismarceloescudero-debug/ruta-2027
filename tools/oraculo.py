@@ -2,7 +2,7 @@
 Uso: python tools/oraculo.py casos.json resultados.json   (solo libreria estandar)
 Cada caso: {"id", "fn", "args"}. Devuelve {"id", "v"} con la plata en CENTAVOS enteros (redondeo: .5 hacia arriba, como Math.round).
 Lo que DEBE dar la cuenta: si JS difiere, el comparador clasifica la diferencia."""
-import json, re, sys
+import json, math, re, sys
 from fractions import Fraction as F
 
 def num(x): return F(str(x)) if x is not None else F(0)
@@ -76,12 +76,43 @@ def rango(filas):
         v = F(f["centavos"], 100); mn += v * (1 - p); pr += v; mx += v * (1 + p)
     return {"min": cent(mn), "prob": cent(pr), "max": cent(mx)}
 
+# ---- Ruta y estaciones (hito 5). Reglas de la app, con otra formula para los km: cuerda 3D en vez de haversine ----
+def r1(x): return math.floor(x * 10 + 0.5) / 10
+def km_cuerda(a, b):
+    def v(p): la, lo = math.radians(p[0]), math.radians(p[1]); return (math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la))
+    return 2 * 6371 * math.asin(math.dist(v(a), v(b)) / 2)
+def acum(geom):
+    g = [(float(p[0]), float(p[1])) for p in geom if abs(float(p[0])) <= 90 and abs(float(p[1])) <= 180 and not (float(p[0]) == 0 and float(p[1]) == 0)]
+    c = [0.0]
+    for i in range(1, len(g)): c.append(c[-1] + km_cuerda(g[i - 1], g[i]))
+    return g, c
+def estaciones_cerca(geom, estaciones, lim):
+    g, c = acum(geom); out = []
+    if len(g) < 2: return out
+    for e in estaciones:
+        la, lo = float(e[0]), float(e[1]); k = math.cos(la * math.pi / 180) * 111.195; mejor = None
+        for i in range(1, len(g)):
+            ax, ay, bx, by = (g[i-1][1] - lo) * k, (g[i-1][0] - la) * 111.195, (g[i][1] - lo) * k, (g[i][0] - la) * 111.195
+            dx, dy = bx - ax, by - ay; L = dx * dx + dy * dy
+            t = min(1, max(0, -(ax * dx + ay * dy) / L)) if L > 0 else 0
+            d = math.hypot(ax + dx * t, ay + dy * t)
+            if mejor is None or d < mejor[0]: mejor = (d, c[i-1] + t * (c[i] - c[i-1]))
+        if mejor and mejor[0] <= lim: out.append([la, lo, r1(mejor[1]), math.floor(mejor[0] * 100 + 0.5) / 100])
+    return sorted(out, key=lambda x: x[2])
+def huecos(geom, cercanas, lim):
+    g, c = acum(geom); tot = c[-1]
+    if len(g) < 2 or not tot > 0: return []
+    marcas = [0] + sorted(float(x["km"]) for x in cercanas if 0 < float(x["km"]) < tot) + [tot]
+    return [[r1(a), r1(b), r1(b - a)] for a, b in zip(marcas, marcas[1:]) if b - a > lim]
+
 def correr(c):
     a = c["args"]
     if c["fn"] == "precioNoche": return precio_noche(a[0], r_de(a[1]), a[2])
     if c["fn"] == "aMoneda": return a_moneda(a[0], a[1], a[2], r_de(a[3]))
     if c["fn"] == "costoViaje": return costo_viaje(a[0], a[1], r_de(a[2]))
     if c["fn"] == "rangoDeFilas": return rango(a[0])
+    if c["fn"] == "estacionesCerca": return estaciones_cerca(a[0], a[1], a[2])
+    if c["fn"] == "huecosSinEstacion": return huecos(a[0], a[1], a[2])
     raise ValueError(c["fn"])
 
 if __name__ == "__main__":
