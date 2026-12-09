@@ -168,7 +168,7 @@ bueno del dueño.
 JS, Python, tabla `sqlite3` e informe HTML vacío pero con su diseño. Es la «primera prueba funcional».
 - Comprueba: `node tools/comparar-nucleo.mjs privado/datos-reales --solo-js-py` → San Rafael 2.510.646 en los dos
 
-### 1. Datos reales a la PC y fichas
+### 1. Datos reales a la PC y fichas — HECHO 9/12 (datos y cifras de control); ficha de Rust en `docs/specs/ficha-rust.md`, la de `typescript` falta
 Fichas `decision-del-dueno` de Rust y de `typescript`. Exportar D1 (solo lectura) y reconstruir las 3 escapadas en
 `privado/datos-reales/`.
 - Comprueba: mismo comando → San Rafael 2.510.646 y Villa Traful 3.038.391 en JS y Python
@@ -187,7 +187,7 @@ tests de hoy. Da la línea de base de la opción 1.
 `rust/nucleo`: las mismas funciones, plata en `i64` de centavos, monedas como `enum`, un binario JSON→JSON. Entra al comparador.
 - Comprueba: `cargo test --manifest-path rust/nucleo/Cargo.toml` → `test result: ok`, y comparador `--rust` → `sin explicar: 0`
 
-### 5. Ruta y estaciones
+### 5. Ruta y estaciones — HECHO 9/12 en JS y Python (Rust, cuando haya ficha)
 `hav`, `estacionesCerca`, `huecosSinEstacion` con las 1646 estaciones y las rutas de OSRM, en JS, Python y Rust.
 - Comprueba: `node tools/comparar-nucleo.mjs privado/datos-reales --ruta` → mismas estaciones por tramo en todos
 
