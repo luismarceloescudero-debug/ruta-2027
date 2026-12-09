@@ -77,8 +77,7 @@ casos.forEach((c, i) => {
 });
 db.exec("COMMIT");
 db.exec(`UPDATE resultados SET clase = CASE WHEN dif = 0 THEN 'igual' WHEN dif <= tol THEN 'redondeo aceptado' ELSE 'sin explicar' END`);
-// Error de JS conocido PN-NOCHES: «$X (… N noches)» es el total de la estadia y JS lo toma como precio de UNA noche.
-db.exec(`UPDATE resultados SET clase = 'error de JS: PN-NOCHES' WHERE clase = 'sin explicar' AND fn = 'precioNoche' AND nota GLOB '*[0-9] noches*' AND nota NOT GLOB '*noche,*' AND nota NOT LIKE '%a $%' AND nota NOT LIKE '%la noche%' AND nota NOT LIKE '%x noche%' AND nota NOT LIKE '%por noche%'`);
+// Errores de JS ya explicados van aca con su codigo (UPDATE ... SET clase = 'error de JS: <codigo>'). Hoy no hay ninguno: PN-NOCHES se arreglo el 9/12.
 const q = s => db.prepare(s).all();
 const porClase = q("SELECT fn, clase, count(*) n FROM resultados GROUP BY fn, clase ORDER BY fn, clase");
 const sinExp = q("SELECT count(*) n FROM resultados WHERE clase='sin explicar'")[0].n;
