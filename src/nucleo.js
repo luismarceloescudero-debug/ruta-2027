@@ -42,6 +42,9 @@ function precioNoche(p,r,pers){
   let v=leerMonto(s);if(!v)return null;
   const cur=/USD|US\$|u\$s/i.test(s)?"USD":/CLP/i.test(s)||p.region==="Chile"?"CLP":/R\$|BRL/i.test(s)||p.region==="Brasil"?"BRL":/UYU/i.test(s)?"UYU":"ARS";
   v=aARS(v,cur,r);
+  // «$X (2 personas, N noches)»: el monto es de TODA la estadia (N>=2, sin «la/por/x noche», monto antes que las noches); por noche es X/N.
+  const nn=s.match(/(\d+)\s*noches/i);
+  if(nn&&+nn[1]>=2&&!/(por|la|x|\/|cada)\s*noche\b/i.test(s)){const q=s.search(/\$|USD|US\$|u\$s|CLP|R\$|UYU|\d/i);if(q>=0&&q<nn.index)v/=+nn[1];}
   // «para 4» es lo que cuesta la unidad (cabaña, habitacion) y entran 4: 2 personas pagan una unidad, no la mitad.
   const cap=+((s.match(/para\s*(\d+)/i)||[])[1]||0);
   if(PRECIO_PERSONA.test(s))v*=pers;else v*=Math.max(1,Math.ceil(pers/(cap>0?cap:2)));
