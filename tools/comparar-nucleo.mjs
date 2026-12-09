@@ -22,6 +22,21 @@ const casos = []; const add = (origen, fn, args, nota = "") => casos.push({ id: 
 const R = { ...N.PRM_DEF };
 const rows = fs.existsSync(path.join(dir, "precios-ig.json")) ? JSON.parse(fs.readFileSync(path.join(dir, "precios-ig.json"), "utf8")) : [];
 for (const [, tipo, precio, region] of rows) for (const pers of [1, 2, 4]) add("real", "precioNoche", [{ tipo, precio, region: region || "Cuyo" }, R, pers], precio);
+// Cifras de control: las lineas de gasto reales de las escapadas del 5/12 con lo que mostro la app (rango_app, en centavos).
+const escapadas = fs.existsSync(path.join(dir, "escapadas.json")) ? JSON.parse(fs.readFileSync(path.join(dir, "escapadas.json"), "utf8")) : [];
+const controles = new Map();
+for (const e of escapadas) { add("control", "rangoDeFilas", [e.filas], e.id); controles.set(casos.length - 1, e); }
+// D1 en solo lectura (cuenta activa): todos los lugares con precio y los 2 viajes guardados, armados como costoViaje de la app.
+const leer = f => fs.existsSync(path.join(dir, f)) ? JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) : [];
+for (const l of leer("d1-lugares.json")) for (const pers of [2, 4]) add("real", "precioNoche", [{ tipo: l.tipo, precio: l.precio, region: l.region }, R, pers], l.precio);
+for (const v of leer("d1-viajes.json")) {
+  const noches = Math.round((Date.parse(v.hasta) - Date.parse(v.desde)) / 864e5);
+  const aloj = v.lugares.map(l => ({ ...l, tipo: l.tipo })).find(l => l.tipo === "alojamiento" && l.precio);
+  for (const [transporte, pers] of [["auto", 2], ["auto", 4], ["micro", 2], ["avion", 2]]) {
+    const pn = aloj ? N.precioNoche(aloj, R, pers) : null;
+    add("real", "costoViaje", [{ transporte, pers, noches }, { km: v.km, pais: "Argentina", cruza: false, nochesDest: noches, nochesPaso: 0, precioNoche: pn, acts: null }, R], v.id + " " + transporte + " " + pers);
+  }
+}
 const dinero = fc.tuple(fc.integer({ min: 8000, max: 900000 }), fc.boolean()).map(([n, pt]) => pt ? n.toLocaleString("es-AR") : String(n));
 const texto = fc.tuple(dinero, fc.integer({ min: 1, max: 9 }), fc.integer({ min: 2, max: 14 }), fc.integer({ min: 1, max: 8 }), fc.nat(9)).map(([m, k, noches, p, t]) =>
   [`$${m}`, `USD ${k * 20}`, `$${m} por persona`, `$${m} cabaña para ${k}`, `$${m} (${p} personas, ${noches} noches)`, `${noches} noches a $${m}`, `CLP ${m} la noche`, `$${m} por semana`, `desde $${m}`, `${m} x noche, ${noches} noches mínimo`][t]);
@@ -76,11 +91,18 @@ casos.forEach((c, i) => {
   ins.run(c.id, c.origen, c.fn, c.nota || (c.fn === "precioNoche" ? c.args[0].precio : ""), JSON.stringify(a), JSON.stringify(b), dif === Infinity ? 1e18 : dif, tol, "");
 });
 db.exec("COMMIT");
-db.exec(`UPDATE resultados SET clase = CASE WHEN dif = 0 THEN 'igual' WHEN dif <= tol THEN 'redondeo aceptado' ELSE 'sin explicar' END`);
+// Cifras de control: JS y el oraculo tienen que dar lo que mostro la app (el total probable al peso; minimo y maximo a 1 peso por el redondeo de la pantalla).
+const ctrl = [];
+for (const [id, e] of controles) {
+  const dentro = v => v && Math.abs(v.prob - e.esperado.prob) === 0 && Math.abs(v.min - e.esperado.min) <= 100 && Math.abs(v.max - e.esperado.max) <= 100;
+  ctrl.push({ id: e.id, esperado: e.esperado.prob / 100, js: js[id].prob / 100, py: py[id].prob / 100, ok: dentro(js[id]) && dentro(py[id]) });
+  if (!(dentro(js[id]) && dentro(py[id]))) db.prepare("UPDATE resultados SET clase = 'control distinto' WHERE caso = ?").run(id);
+}
+db.exec(`UPDATE resultados SET clase = CASE WHEN dif = 0 THEN 'igual' WHEN dif <= tol THEN 'redondeo aceptado' ELSE 'sin explicar' END WHERE clase <> 'control distinto'`);
 // Errores de JS ya explicados van aca con su codigo (UPDATE ... SET clase = 'error de JS: <codigo>'). Hoy no hay ninguno: PN-NOCHES se arreglo el 9/12.
 const q = s => db.prepare(s).all();
 const porClase = q("SELECT fn, clase, count(*) n FROM resultados GROUP BY fn, clase ORDER BY fn, clase");
-const sinExp = q("SELECT count(*) n FROM resultados WHERE clase='sin explicar'")[0].n;
+const sinExp = q("SELECT count(*) n FROM resultados WHERE clase IN ('sin explicar','control distinto')")[0].n;
 const hist = q("SELECT CASE WHEN dif=0 THEN '0' WHEN dif<=1 THEN '1' WHEN dif<=100 THEN '2-100' WHEN dif<=100000 THEN '101-100000' ELSE 'mas' END cubo, count(*) n FROM resultados GROUP BY 1");
 const errores = q("SELECT DISTINCT nota, js, py FROM resultados WHERE clase LIKE 'error de JS%' AND origen='real' ORDER BY nota");
 const peores = q("SELECT fn, origen, nota, js, py, dif FROM resultados WHERE clase='sin explicar' ORDER BY dif DESC LIMIT 5");
@@ -92,7 +114,9 @@ console.log(`tiempo: JS ${msJs.toFixed(0)} ms, Python exacto ${msPy.toFixed(0)} 
 console.table(porClase);
 errores.forEach(e => console.log(`error de JS (real): «${e.nota}» JS=${e.js} centavos, exacto=${e.py}`));
 peores.forEach(e => console.log("sin explicar:", JSON.stringify(e)));
-console.log("cifras de control (San Rafael 2.510.646, Villa Traful 3.038.391): pendiente, faltan las entradas de las escapadas (hito 1)");
+const peso = n => n.toLocaleString("es-AR");
+if (!ctrl.length) console.log("cifras de control: FALTAN (no hay escapadas.json en la carpeta de datos)");
+ctrl.forEach(c => console.log(`cifra de control ${c.id}: app $${peso(c.esperado)} | JS $${peso(c.js)} | oraculo $${peso(c.py)} ${c.ok ? "OK" : "DISTINTA"}`));
 console.log(`diferencias sin explicar: ${sinExp}`);
 fs.writeFileSync(path.join(salida, "informe-nucleo.html"), informe({ total: casos.length, reales, semilla, msJs, msPy, porClase, hist, errores, peores, sinExp, fecha: new Date().toISOString().slice(0, 10) }));
 console.log(`informe: ${path.join(salida, "informe-nucleo.html")}`);
