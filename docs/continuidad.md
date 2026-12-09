@@ -5,6 +5,8 @@
 Estado verificado el 4/12/2026 en GitHub: despues del PR 99 (3/12 17:45 UTC) no hubo ramas, PR ni commits. La sesion
 de la PC dejo una tarjeta «Ruta 2027: arreglos del reporte + ciclo M2 a M12» que nunca se inicio.
 
+**Pedido del dueño, 9/12/2026 (sesion de la PC):** «que pruebe en Rust o con otra arquitectura, datos reales», y despues: varios lenguajes y arquitecturas, elegir el mejor, herramientas de analisis potentes, open source, diseño moderno, ciclo de bucle, app funcional a la primera. **Estado: plan escrito (v2) en `docs/specs/plan-nucleo-rust.md`, nada ejecutado.** Hitos 0 a 3 (JS contra Python exacto, datos reales, errores sembrados) no instalan nada y pueden arrancar ya. **Espera al dueño:** fichas `decision-del-dueno` para instalar Rust y `typescript` (DuckDB y Polars solo si hacen falta). Rust, cargo y duckdb **no estan** en la PC; Python 3.12 y Node 24 si.
+
 **Reporte del dueño, 3/12/2026 18:45 UTC (desde la sesion de la PC):**
 
 | # | Pedido | Estado |
