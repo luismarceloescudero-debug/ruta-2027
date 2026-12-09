@@ -163,7 +163,7 @@ bueno del dueño.
 
 ## Hitos
 
-### 0. Esqueleto andando (sin instalar nada)
+### 0. Esqueleto andando (sin instalar nada) — HECHO 9/12 (comando sin `--solo-js-py`: siempre corre JS y Python)
 `tools/comparar-nucleo.mjs` y `tools/oraculo.py` (Python exacto con `decimal`). Un caso real (San Rafael) de punta a punta:
 JS, Python, tabla `sqlite3` e informe HTML vacío pero con su diseño. Es la «primera prueba funcional».
 - Comprueba: `node tools/comparar-nucleo.mjs privado/datos-reales --solo-js-py` → San Rafael 2.510.646 en los dos
