@@ -48,7 +48,7 @@ mismas 20 de JS, así que 9 de 9 (sin contar las equivalentes) y 20 de 20 no se 
 ## Hallazgo que sigue abierto (cero errores de cálculo)
 
 Rust trata un dato malo como error (`ERR`: moneda o transporte desconocido, número roto). **JS todavía lo vuelve pesos o 0 en
-silencio**: `aARS` toma cualquier moneda desconocida como pesos y `aMoneda` hace `+v||0`. No es un error de hoy (los datos reales
+silencio**: `aARS` toma cualquier moneda desconocida como pesos y `aMoneda` convierte un valor malo en 0 con `+v` y un «o 0». No es un error de hoy (los datos reales
 no lo disparan), pero es la parte del plan que dice «ninguna cifra puede salir mal». **Siguiente paso recomendado**, en su propio
 PR: un test que falle con moneda desconocida y que `aARS`/`aMoneda` lo avisen (por ejemplo devolviendo `NaN` o `null` explícito y
 mostrando «dato sin moneda» en la pantalla), y `node tools/armar.js`. Toca `index.html`, por eso espera el visto bueno del dueño.
