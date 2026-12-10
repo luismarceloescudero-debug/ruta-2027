@@ -183,7 +183,7 @@ Fichas `decision-del-dueno` de Rust y de `typescript`. Exportar D1 (solo lectura
 tests de hoy. Da la línea de base de la opción 1.
 - Comprueba: `node tools/mutar-nucleo.mjs` → tabla con el puntaje
 
-### 4. Rust
+### 4. Rust — HECHO 9/12 (sin crates; ver `docs/specs/ficha-crates-rust.md`)
 `rust/nucleo`: las mismas funciones, plata en `i64` de centavos, monedas como `enum`, un binario JSON→JSON. Entra al comparador.
 - Comprueba: `cargo test --manifest-path rust/nucleo/Cargo.toml` → `test result: ok`, y comparador `--rust` → `sin explicar: 0`
 
