@@ -1,6 +1,11 @@
 # Ficha `decision-del-dueno`: instalar Rust para probar el núcleo (hito 4)
 
-Estado: **BLOQUEADO por ficha. No se instaló nada.** Espera el OK del dueño.
+Estado: **APROBADO por el dueño e INSTALADO el 9/12/2026 (PC, «Instalar Rust»).**
+- **Rust 1.100.1** (`1.100.1-x86_64-pc-windows-gnu`, perfil minimal, publicado el 25/11/2026) con `rustup-init.exe` de `static.rust-lang.org`; SHA-256 `f6289656…9103` igual al publicado. Sin `curl | sh`, sin tocar el PATH del usuario.
+- **Enlazador (la parte pesada, decidida al aprobar):** camino liviano GNU, sin Build Tools de Microsoft. **MinGW portátil WinLibs** (GCC 16.2.0, release `16.2.0posix-23.1.3-14.0.0-ucrt-r3`, GPL/MinGW-w64, 276 MB) extraído en `C:\Users\Usuario\.winlibs`; SHA-256 `3c693050…b6a1` igual al publicado. Se bajó a una carpeta de trabajo fuera del repo.
+- **Para usarlo en una terminal:** `$env:PATH = "C:\Users\Usuario\.cargo\bin;C:\Users\Usuario\.winlibs\mingw64\bin;$env:PATH"` y despues `cargo ...`.
+- **Verificado:** `rustc --version` y `cargo --version` dan 1.100.1; se compilo y ejecuto un programa de prueba con `i64`. **No verificado todavia:** `cargo test` del crate `rust/nucleo` (aun no existe) y crates (`proptest` pide su ficha).
+- **Deshacer:** `rustup self uninstall` y mover `C:\Users\Usuario\.winlibs` a la Papelera.
 Fecha: 2026-12-09. Plan: `docs/specs/plan-nucleo-rust.md` (v2), hito 4.
 
 1. **Para qué.** Reescribir las cuentas de `src/nucleo.js` con la plata en `i64` de centavos y las monedas como `enum`, y
