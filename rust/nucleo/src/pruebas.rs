@@ -98,3 +98,31 @@ fn propiedades_con_semilla_fija() {
     }
     assert!(rango_de_filas(&[fila("nafta", "oficial", "verde", -1)]).is_err()); // un monto negativo no se acepta callado
 }
+
+use crate::texto::{leer_monto_txt, precio_noche};
+fn pn(p: &str, pers: i64) -> Option<i64> { precio_noche("alojamiento", p, "Cuyo", &prm(), pers).unwrap() }
+#[test]
+fn leer_monto_como_js() {
+    assert_eq!(leer_monto_txt("2 noches a $90.000").unwrap(), Some(90_000));
+    assert_eq!(leer_monto_txt("abre 9 a 18, $15.000").unwrap(), Some(15_000));
+    assert_eq!(leer_monto_txt("desde 120.000 por noche").unwrap(), Some(120_000));
+    assert_eq!(leer_monto_txt("USD 150,50 por noche").unwrap(), Some(150));
+    assert_eq!(leer_monto_txt("sin plata").unwrap(), None);
+}
+#[test]
+fn precio_noche_como_js() { // los mismos ejemplos de tests/js/precio-noches.test.js
+    assert_eq!(pn("$240.000 (2 personas, 4 noches)", 2), Some(6_000_000));
+    assert_eq!(pn("$90.000 por 3 noches", 2), Some(3_000_000));
+    assert_eq!(pn("USD 300 (2 personas, 5 noches)", 2), Some(300 * 157_000 / 5));
+    assert_eq!(pn("2 noches a $90.000", 2), Some(9_000_000));
+    assert_eq!(pn("$80.000 la noche, minimo 3 noches", 2), Some(8_000_000));
+    assert_eq!(pn("USD 150 por noche, 4 noches", 2), Some(150 * 157_000));
+    assert_eq!(pn("$70.000 (1 noche)", 2), Some(7_000_000));
+    assert_eq!(pn("$25.000 cabaña para 2", 2), Some(2_500_000));
+    assert_eq!(pn("$35.000 por persona", 2), Some(7_000_000));
+    assert_eq!(pn("$100.000 cabaña para 4", 6), Some(20_000_000)); // 6 personas, 2 cabañas
+    assert_eq!(pn("$210.000 por semana", 2), Some(3_000_000));
+    assert_eq!(pn("$210.000 fin de semana", 2), Some(21_000_000));
+    assert_eq!(pn("$500", 2), None); // fuera de lo creible
+    assert_eq!(precio_noche("comida", "$50.000", "Cuyo", &prm(), 2).unwrap(), None);
+}
