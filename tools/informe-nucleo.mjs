@@ -30,7 +30,7 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}td,th{padding:8px 6p
 <section class="kpis"><div class="card kpi"><b>${d.total}</b><span>casos (${d.reales} reales)</span></div>
 <div class="card kpi ${d.sinExp ? "pos" : "cero"}"><b>${d.sinExp}</b><span>diferencias sin explicar</span></div>
 <div class="card kpi"><b>${d.errores.length}</b><span>errores reales de JS</span></div>
-<div class="card kpi"><b>${d.msJs.toFixed(0)} ms</b><span>JS · exacto en Python: ${d.msPy.toFixed(0)} ms</span></div></section>
+<div class="card kpi"><b>${d.msJs.toFixed(0)} ms</b><span>JS · exacto en Python: ${d.msPy.toFixed(0)} ms${d.msRs == null ? "" : " · Rust: " + d.msRs.toFixed(0) + " ms"}</span></div></section>
 <section class="card"><h2>Resultado por cuenta</h2><svg style="max-width:480px" viewBox="0 0 360 ${fns.length * 34 + 10}" role="img" aria-label="Casos por cuenta y clase de diferencia">${barras}</svg><div class="leg">${leyenda}</div></section>
 <section class="card"><h2>Tamaño de la diferencia (centavos)</h2><svg viewBox="0 0 380 156" role="img" aria-label="Histograma de diferencias en centavos">${hist}</svg><p>Hasta 1 centavo por fila se acepta como redondeo de coma flotante.</p></section>
 <section class="card"><h2>Errores reales encontrados en JS</h2><table><tr><th>Texto del precio</th><th class="n">JS</th><th class="n">Exacto</th></tr>${errores}</table></section>
