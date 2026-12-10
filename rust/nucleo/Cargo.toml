@@ -1,0 +1,12 @@
+[package]
+name = "nucleo"
+version = "0.1.0"
+edition = "2021"
+description = "Cuentas de plata de Ruta 2027 en Rust: centavos enteros, fracciones exactas, sin crates externos"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
