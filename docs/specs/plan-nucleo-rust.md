@@ -191,7 +191,7 @@ tests de hoy. Da la línea de base de la opción 1.
 `hav`, `estacionesCerca`, `huecosSinEstacion` con las 1646 estaciones y las rutas de OSRM, en JS, Python y Rust.
 - Comprueba: `node tools/comparar-nucleo.mjs privado/datos-reales --ruta` → mismas estaciones por tramo en todos
 
-### 6. Medir y decidir
+### 6. Medir y decidir — HECHO 9/12 (ver `docs/specs/decision-nucleo.md`; WASM y `tsc` no medidos, piden ficha)
 Página aparte con WASM (fuera de `index.html`) para peso y LCP; `tsc --noEmit` para la opción 2; después
 `docs/specs/decision-nucleo.md` con la tabla y capturas del informe, y mostrárselo al dueño.
 - Comprueba: `npx lhci autorun` sobre la página de prueba → LCP y KB anotados; visto bueno del dueño
