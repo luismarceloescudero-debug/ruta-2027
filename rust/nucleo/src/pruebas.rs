@@ -126,3 +126,29 @@ fn precio_noche_como_js() { // los mismos ejemplos de tests/js/precio-noches.tes
     assert_eq!(pn("$500", 2), None); // fuera de lo creible
     assert_eq!(precio_noche("comida", "$50.000", "Cuyo", &prm(), 2).unwrap(), None);
 }
+
+use crate::protocolo::linea;
+const R_TXT: &str = "usd=1570\tclp=1.65\tbrl=285\tuyu=39\tnafta=2150\tconsumoRuta=7\tconsumoCiudad=10\tfrontera=90000\tmicro=85\tavionFijo=120000\tavionKm=80\taloj0=60000\tcomAR=45000\tcomCL=60000\tcomOT=70000";
+#[test]
+fn protocolo_de_lineas() {
+    assert_eq!(linea(&format!("1\tprecioNoche\talojamiento\t$240.000 (2 personas, 4 noches)\tCuyo\t2\t{R_TXT}")), "1\tOK\t6000000");
+    assert_eq!(linea(&format!("2\tprecioNoche\tcomida\t$1\tCuyo\t2\t{R_TXT}")), "2\tOK\tnull");
+    assert_eq!(linea(&format!("3\taMoneda\t10\tUSD\tARS\t{R_TXT}")), "3\tOK\t1570000");
+    assert_eq!(linea(&format!("4\tcostoViaje\tauto\t2\t2\t234\tArgentina\t0\t2\t0\t100000\t-\t-\t{R_TXT}")), "4\tOK\t54903400;7903400,20000000,27000000");
+    assert_eq!(linea("5\trangoDeFilas\t1\tcomida\tsupuesto\trojo\t10000000"), "5\tOK\t7500000,10000000,12500000");
+    assert!(linea("6\tcostoViaje\tcohete\t2\t2\t-").starts_with("6\tERR\t")); // un dato malo es ERR, no un 0
+    assert!(linea("7\taMoneda\t10\tEUR\tARS").starts_with("7\tERR\t"));
+    assert!(linea("8\tnada").starts_with("8\tERR\t"));
+}
+
+/// Medida (no es un test): `cargo test --release -- --ignored --nocapture medir_costo`. Solo la cuenta, sin leer ni escribir lineas.
+#[test]
+#[ignore]
+fn medir_costo() {
+    let r = prm();
+    let plan = Plan { transporte: Transporte::Auto, pers: 2, noches: 2 };
+    let d = Destino { km: Some(f("234")), pais: Pais::Argentina, cruza: false, noches_dest: 2, noches_paso: 0, precio_noche: Some(f("100000")), acts: None, peajes: None };
+    let (k, t) = (200_000, std::time::Instant::now());
+    let suma: i64 = (0..k).map(|_| costo_viaje(&plan, &d, &r).unwrap().total).sum();
+    println!("costo_viaje: {:.3} us por cuenta ({suma})", t.elapsed().as_secs_f64() * 1e6 / k as f64);
+}
